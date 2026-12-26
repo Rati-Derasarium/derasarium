@@ -96,13 +96,14 @@ export function CompetitionQualification({ template }: { template: CompetitionTe
 }
 export function CompetitionResult({ instance, userId, onRetry, latencyVoid }: { instance: PlayerCompetition | null; userId?: string; onRetry?: () => void; latencyVoid?: boolean }) {
   const { t } = useTranslation(); const result = competitionResult(instance, userId)
+  const isSudoku = instance?.gameId === 'competitive-sudoku'
   const icon = result.kind === 'win' ? '★' : result.kind === 'loss' ? '⚑' : result.kind === 'draw' ? '＝' : result.kind === 'pending' ? '…' : '↩'
   return <section className={`competition-result is-${result.kind}`} aria-live="polite">
     <p className="competition-test-label">{t(instance?.currency === 'COINS' ? 'competition.coinsLabel' : 'competition.testLabel')}</p>
     <div className="competition-result-icon" aria-hidden="true">{icon}</div><h2>{t(`competition.results.${result.kind}`)}</h2>
     {(latencyVoid || instance?.tournament?.refundReason === 'LATENCY_ADMISSION_FAILED') && <p role="status">{t('competition.latencyVoid')}</p>}
     {result.kind === 'pending' ? <><p>{t('competition.resultPending')}</p>{onRetry && <button type="button" className="ac-btn ac-btn--secondary" onClick={onRetry}>{t('competition.retry')}</button>}</> : <>
-      <dl className="competition-terms"><div><dt>{t('competition.yourScore')}</dt><dd>{result.yourScore ?? '—'}</dd></div><div><dt>{t('competition.opponentScore')}</dt><dd>{result.opponentScore ?? '—'}</dd></div></dl>
+      <dl className="competition-terms"><div><dt>{t(isSudoku ? 'competition.yourAdjustedTime' : 'competition.yourScore')}</dt><dd>{result.yourScore ?? '—'}</dd></div><div><dt>{t(isSudoku ? 'competition.opponentAdjustedTime' : 'competition.opponentScore')}</dt><dd>{result.opponentScore ?? '—'}</dd></div></dl>
       {'prizeMinor' in result && <p className="competition-award">{t('competition.prize')} <strong>{moneyLabelForDisplay(result.prizeMinor ?? 0, result.currency)}</strong></p>}
       {'returnedMinor' in result && <p>{result.returnedMinor === undefined ? t('competition.returnPending') : t('competition.entryReturned', { amount: moneyLabelForDisplay(result.returnedMinor, result.currency) })}</p>}
     </>}

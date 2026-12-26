@@ -93,7 +93,7 @@ export async function ensureTournamentCatalog(now=Date.now()) {
   return tournamentTx(async c=>{
     // competition_product_configs enforces CHECK(game_id IN ('space-blaster','cyber-hopper')) in migration 0013.
     // Keep GEL knockout config materialization scoped to those supported games; Coins tournaments
-    // use ensureCoinTournamentCatalog() across all 10 certified games without touching this table.
+    // use ensureCoinTournamentCatalog() across all certified games without touching this table.
     const games=getCertifiedGameIds().filter(game=>(GEL_KNOCKOUT_CONFIG_GAMES as readonly string[]).includes(game));
     let configs=(await c.query('SELECT game_id,revision,config FROM competition_product_configs WHERE game_id=ANY($1::text[]) AND active',[games])).rows;
     if(configs.length!==games.length){

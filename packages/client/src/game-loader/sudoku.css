@@ -1,8 +1,10 @@
-.ac-game-shell__stage:has(.sudoku) {
+.ac-game-shell__stage:has(.sudoku),
+.competition-play__stage:has(.sudoku) {
   touch-action: pan-y pinch-zoom;
 }
 
-.ac-game-shell__stage .sudoku {
+.ac-game-shell__stage .sudoku,
+.competition-play__stage .sudoku {
   position: absolute;
   inset: 0;
   overflow: auto;

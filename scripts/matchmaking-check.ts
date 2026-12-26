@@ -1,3 +1,4 @@
+import { sudokuMoves } from "./sudoku-test-solver";
 // Brick Breaker retains the client score submission and watchdog contract exercised here.
 // Standalone verification for the matchmaking queue/match lifecycle — same
 // convention as scripts/determinism-check.ts: runs outside a real Socket.IO
@@ -663,22 +664,7 @@ console.log("\nTest 14: rematch after resolved match\n");
   while (!latest(0).sudoku && Date.now() < timeout) await new Promise(resolve => setTimeout(resolve, 40));
   const grid = latest(0).sudoku!.givens.slice();
   check("Sudoku players receive the same starting puzzle", grid.join() === latest(1).sudoku!.board.join());
-  const moves: [number, number][] = [];
-  while (grid.includes(0)) {
-    const next = grid.findIndex((value, i) => {
-      if (value) return false;
-      const digits = new Set([1, 2, 3, 4, 5, 6]);
-      grid.forEach((digit, j) => {
-        if (Math.floor(i / 6) === Math.floor(j / 6) || i % 6 === j % 6 ||
-          (Math.floor(i / 12) === Math.floor(j / 12) && Math.floor(i % 6 / 3) === Math.floor(j % 6 / 3))) digits.delete(digit);
-      });
-      if (digits.size !== 1) return false;
-      grid[i] = [...digits][0];
-      moves.push([i, grid[i]]);
-      return true;
-    });
-    if (next < 0) throw Error("Sudoku puzzle requires guessing");
-  }
+  const moves = sudokuMoves(grid);
   input(0, moves[0][0], moves[0][1] % 6 + 1);
   for (const [cell, digit] of moves) {
     input(0, cell, digit);

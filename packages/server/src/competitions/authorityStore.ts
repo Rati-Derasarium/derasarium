@@ -12,7 +12,7 @@ import { TournamentService } from './tournamentService';
 
 export const nonceHash = (nonce: string) => createHash('sha256').update(nonce).digest('hex');
 
-const engineTimedGames = new Set(['prism-drop', '2048-blitz', 'brick-breaker', 'neon-snake']);
+const engineTimedGames = new Set(['prism-drop', '2048-blitz', 'brick-breaker', 'neon-snake', 'competitive-sudoku']);
 
 export function defaultAuthorityCapTicks(gameId: string): number {
   if (!engineTimedGames.has(gameId)) return AUTHORITY_CAP_TICKS;
@@ -38,7 +38,7 @@ function recoverResult(gameId: string, sessions: SessionResult[]): { reason: str
     const opponent = sessions.find(s => s !== forfeiter)!;
     // An arcade opponent may already have a natural terminal receipt. Older
     // direct PvP disconnects wrote DISCONNECT for the surviving player.
-    if (['OPPONENT_FORFEIT', 'OPPONENT_NO_SHOW', 'COLLISION', 'CAP_REACHED', 'DISCONNECT'].includes(opponent.reason!)) {
+    if ((gameId === 'competitive-sudoku' && opponent.reason === 'SOLVED') || ['OPPONENT_FORFEIT', 'OPPONENT_NO_SHOW', 'COLLISION', 'CAP_REACHED', 'DISCONNECT'].includes(opponent.reason!)) {
       return {
         reason: opponent.reason === 'OPPONENT_NO_SHOW' ? 'READY_NO_SHOW' : 'SERVER_RESULTS',
         systemVoid: false,

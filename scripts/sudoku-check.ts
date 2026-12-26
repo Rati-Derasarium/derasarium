@@ -1,3 +1,4 @@
+import { startSudokuRace, sudokuServerPlugin as plugin } from "../packages/server/src/games/sudoku";
 import assert from "node:assert/strict";
 import { getGameManifest, type AuthorityControls, type AuthoritySnapshot, SUDOKU_DUEL_VERSION } from "@derasarium/shared";
 import { generatePuzzle, enterDigit, startGrid, adjustedMs } from "../games/competitive-sudoku/rules";
@@ -166,8 +167,101 @@ check("unfinished grids draw at the deadline, late moves rejected", () => {
   const result = frames(start + 300000);
   assert.ok(result.done && result.frames.every(f => f.gameOver && f.score === 0));
 });
-check("practice and head-to-head enabled without tournament certification", () => {
+check("practice, head-to-head and server-certified tournaments enabled", () => {
   const game = getGameManifest("competitive-sudoku");
-  assert.deepEqual(game?.modes, ["practice", "casual"]);
-  assert.equal(game?.certified, false);
+  assert.deepEqual(game?.modes, ["practice", "casual", "tournament"]);
+  assert.equal(game?.certified, true);
+});
+
+function bracketRace() {
+  const states = [plugin.createState(619), plugin.createState(619)];
+  const start = 1000;
+  const cap = 18_000;
+  states.forEach((state, i) => startSudokuRace(state, states[1-i], i ? "Ada" : "Bea", start, cap));
+  const seq = [0, 0];
+  function input(i: number, elapsed: number, cell?: number, digit?: number, cited = elapsed, sequence = ++seq[i]) {
+    const controls: AuthorityControls = {
+      gameId: plugin.gameId, version: plugin.authorityVersion, instanceId: "cup", sessionId: String(i),
+      matchId: "round", epoch: 1, nonce: "session", seq: sequence, snapshot: 1, sudokuCell: cell, sudokuDigit: digit,
+    };
+    plugin.applyInput(states[i], controls, start + elapsed, new Map([[1, start + cited]]));
+  }
+  function frame(i: number, elapsed: number): AuthoritySnapshot {
+    return plugin.serializeSnapshot(states[i], {
+      sessionId: String(i), epoch: 1, seq: 1, createdAt: start + elapsed, emittedAt: start + elapsed,
+      serverTime: start + elapsed, startAt: start, deadline: start + 300000, state: "ACTIVE",
+      tickCount: plugin.getTickCount(states[i]), score: plugin.getScore(states[i]), gameOver: false,
+    });
+  }
+  return { states, cap, input, frame };
+}
+
+check("tournament countdown conceals clues and private inputs stay on the player's board", () => {
+  const { input, frame, states } = bracketRace();
+  assert.equal(frame(0, -1).sudoku, undefined);
+  assert.deepEqual(frame(0, 0).sudoku!.givens, frame(1, 0).sudoku!.givens);
+  assert.throws(() => input(0, 1, first, wrong, -1), /INPUT_STALE/);
+  assert.throws(() => input(0, 600, first, wrong, 0), /INPUT_STALE/);
+  assert.throws(() => input(0, 600, first, 7), /INPUT_SHAPE/);
+  assert.throws(() => input(0, 600, first), /INPUT_SHAPE/);
+  input(0, 600);
+  assert.equal(plugin.getLastInputAt(states[0]), 1600);
+  input(0, 605, first, puzzle.solution[first]);
+  assert.throws(() => input(0, 606, first, wrong, 605, 6), /INPUT_SEQUENCE/);
+  plugin.resetControls(states[0], true);
+  input(0, 608, first, wrong, 608, 1);
+  assert.equal(frame(0, 608).sudoku!.board[first], puzzle.solution[first]);
+  assert.equal(frame(0, 608).sudoku!.mistakes, 0);
+  const rival = frame(1, 608);
+  assert.equal(rival.sudoku!.board[first], 0);
+  assert.equal(rival.sudoku!.opponent.filled, puzzle.givens.filter(Boolean).length + 1);
+  assert.deepEqual(Object.keys(rival.sudoku!.opponent).sort(), ["filled", "mistakes", "name", "solvedMs"]);
+  assert.doesNotMatch(JSON.stringify(rival), /solution|seed/i);
+  assert.ok(["score","board","solvedMs","mistakes","elapsedMs","notes"].every(key => !plugin.allowedControlKeys.includes(key)));
+});
+
+check("tournament rebind cannot erase penalties or reset the entry budget", () => {
+  const { input, states, frame } = bracketRace();
+  for (let n = 0; n < 6; n++) input(0, 0, first, wrong);
+  plugin.resetControls(states[0], true);
+  assert.throws(() => input(0, 99, first, wrong), /INPUT_RATE/);
+  input(0, 100, first, puzzle.solution[first]);
+  assert.equal(frame(0, 100).sudoku!.mistakes, 6);
+  assert.equal(frame(0, 100).sudoku!.board[first], puzzle.solution[first]);
+});
+
+for (const gap of [3000, 5000, 5001]) {
+  check("tournament adjusted finish and catch-up boundary at " + gap + "ms", () => {
+    const { input, states: [a, b], frame, cap } = bracketRace();
+    input(0, 0, first, wrong);
+    let now = 0;
+    const last = blanks.at(-1)!;
+    for (const cell of blanks) {
+      now += 120;
+      input(0, now, cell, puzzle.solution[cell]);
+      if (cell !== last) input(1, now, cell, puzzle.solution[cell]);
+    }
+    assert.ok(plugin.isFinished(a, cap) && !plugin.isFinished(b, cap));
+    assert.equal(frame(0, now).sudoku!.solvedMs, now);
+    assert.equal(frame(0, now).score, 0);
+    const finish = () => input(1, now + gap, last, puzzle.solution[last]);
+    if (gap > 5000) {
+      assert.throws(finish, /NOT_ACTIVE/);
+      for (let tick = 1; tick <= Math.ceil((now + gap) * 60 / 1000); tick++) plugin.tick(b, 1/60, tick * 1000/60);
+    } else finish();
+    assert.equal(plugin.isFinished(b, cap), true);
+    assert.equal(Math.sign(plugin.getScore(a) - plugin.getScore(b)), Math.sign(gap - 5000));
+    assert.equal(displayGameScore(plugin.gameId, plugin.getScore(a), "receipt"), ((now + 5000)/1000).toFixed(3) + "s");
+  });
+}
+
+check("two unfinished tournament boards draw after five minutes and reject late commits", () => {
+  const { input, states, cap } = bracketRace();
+  input(0, 299999, first, puzzle.solution[first]);
+  assert.throws(() => input(1, 300000, first, puzzle.solution[first]), /NOT_ACTIVE/);
+  for (const state of states) {
+    for (let tick = 1; tick <= cap; tick++) plugin.tick(state, 1/60, tick * 1000/60);
+    assert.equal(plugin.isFinished(state, cap), true);
+    assert.equal(plugin.getScore(state), 0);
+  }
 });

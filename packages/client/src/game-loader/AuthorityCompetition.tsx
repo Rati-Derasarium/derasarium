@@ -1,7 +1,15 @@
 import { ConnectReport } from './ConnectReview'
 import { CheckersReport } from './CheckersReview'
 import { ChessReport } from './ChessReview'
-import { LEXIDUEL_PROTOCOL as lexiVersion, CONNECT_4_AUTHORITY_VERSION as connectVersion, BLITZ_CHESS_AUTHORITY_VERSION as chessVersion, CHECKERS_AUTHORITY_VERSION as checkersVersion } from '@derasarium/shared'
+import {
+  LEXIDUEL_PROTOCOL as lexiVersion,
+  CONNECT_4_AUTHORITY_VERSION as connectVersion,
+  BLITZ_CHESS_AUTHORITY_VERSION as chessVersion,
+  CHECKERS_AUTHORITY_VERSION as checkersVersion,
+  getGameTitle,
+  SUDOKU_DURATION_MS,
+  SUDOKU_PENALTY_MS,
+} from '@derasarium/shared'
 import { heistVersion } from '../lib/heistTransport'
 import {SnakeDuel} from './SnakeStage'
 import {blitzChannel} from './blitzChannel'
@@ -28,6 +36,7 @@ import { clientPointToCheckersIndex } from '@derasarium/games/checkers/constants
 import type {
   AuthorityBinding,
   AuthoritySnapshot,
+  SudokuSnapshot,
   ClientToServerEvents,
   CompetitionMatchedPayload,
   CompetitionTemplate,
@@ -76,6 +85,7 @@ import { MemoryHeistMatch, MemoryHeistMatchReport } from './MemoryHeistMatch'
 import { SpotReport } from './SpotReport'
 import { SpotMatch } from './SpotMatch'
 import { PenaltyClashMatch } from './PenaltyClashMatch'
+import { SudokuMatch, SudokuReport } from './SudokuMatch'
 import { TurnBasedPvpMatch } from './TurnBasedPvpMatch'
 
 export const DISMISSED_COMPETITION_KEY = 'derasarium_dismissed_competition'
@@ -97,6 +107,11 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
   const activePointers = useRef(new Map<number, 'left'|'right'|'up'|'down'|'fire'>())
   const movePulses = useRef({ moveUp:false,moveDown:false,moveLeft:false,moveRight:false })
   const [snakeFrame,setSnakeFrame]=useState<AuthoritySnapshot>()
+  const [sudokuFrame, setSudokuFrame] = useState<AuthoritySnapshot>()
+  const [sudokuHistory, setSudokuHistory] = useState<Array<{matchId: string; state: SudokuSnapshot; replay: boolean}>>([])
+  const [sudokuHidden, setSudokuHidden] = useState(false)
+  const sendSudoku = useRef<(frame: AuthoritySnapshot, cell: number, digit: number) => void>(null)
+  const isSudoku = gameId === 'competitive-sudoku'
   const blitzDock=useRef<HTMLDivElement>(null)
   const prismDock = useRef<HTMLDivElement>(null)
   const pendingChessMove = useRef<{ moveFrom?: string; moveTo?: string; resign?: boolean }>({})
@@ -159,7 +174,7 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
   const currencyRef=useRef<CompetitionTemplate['currency'] | undefined>(template?.currency)
   currencyRef.current=instance?.currency??template?.currency
   const triggerSend = useRef<(()=>void)|null>(null)
-  const gameTitle = gameId === 'penalty-clash' ? 'Penalty Clash' : gameId === 'stack-tower' ? 'Stack Tower' : gameId === '2048-blitz' ? '2048 Blitz' : gameId === 'neon-snake' ? 'Neon Snake' : gameId === 'memory-heist' ? 'Memory Heist' : gameId === 'brick-breaker' ? 'Brick Breaker' : gameId === 'blitz-chess' ? 'Blitz Chess' : gameId === 'connect-4' ? 'Connect 4' : gameId === 'checkers' ? 'Checkers' : gameId === 'lexiduel' ? 'LexiDuel Classic' : gameId === 'spot-the-difference' ? 'Spot the Difference' : 'Prism Drop'
+  const gameTitle = gameId === 'lexiduel' ? 'LexiDuel Classic' : getGameTitle(gameId)
   const syncBlasterControls = () => {
     let pLeft = false, pRight = false, pUp = false, pDown = false, pFire = false
     for (const c of activePointers.current.values()) {
@@ -176,7 +191,7 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
     controls.current.fire = keyControls.current.fire || pFire
   }
   useEffect(()=>{
-    const renderer = gameId === 'stack-tower'
+    const renderer = isSudoku ? null : gameId === 'stack-tower'
         ? new StackTowerEngine(1)
         : gameId === '2048-blitz'
           ? new Blitz2048Engine(1)
@@ -194,7 +209,7 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
     chessRendererRef.current = renderer instanceof BlitzChessEngine ? renderer : null
     c4RendererRef.current = renderer instanceof Connect4Engine ? renderer : null
     chkRendererRef.current = renderer instanceof CheckersEngine ? renderer : null
-    renderer.resize(1280, 720)
+    renderer?.resize(1280, 720)
     const prismRenderer = gameId === 'prism-drop' && renderer instanceof PrismDropEngine ? renderer : null
     const prismControls = new PrismDropControls()
     const prismAudio = prismRenderer ? new PrismDropAudio() : null
@@ -248,6 +263,7 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
     const pendingLexiReports = new Set<string>()
     const pendingSpotReports = new Set<string>()
     let towerFrame:AuthoritySnapshot|null=null
+    let sudokuMatchId: string | undefined
     let instanceId:string|null=sessionStorage.getItem(storageKey), seq=0, snapshot:AuthoritySnapshot|null=null, complete=false, pendingRecovery=false
     activeInstanceIdRef.current=instanceId
     exitedRef.current=false
@@ -324,6 +340,7 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
     const commitReveal=(kind:'round-complete'|'terminal')=>{
       clearRevealHold()
       if(kind==='round-complete'){
+        if (isSudoku) setSudokuFrame(undefined)
         binding.current=null;pvpActiveRef.current=false;pvpMatchIdRef.current=null;setPvpMatch(null);setPvpState(null);setPvpEnded(null);setPvpError(null);setLexiState(null);setLexiEnded(null);setLexiError(null);setSpotState(null);setSpotEnded(null);setSpotError(null);setPenaltyState(null);setPenaltyEnded(null);setPenaltyError(null);setMemoryHeistError(null);snapshot=null;presentation=new AuthorityPresentation();setHasSession(false);setActive(false);neutral();pendingRecovery=true;say('knockout.nextRound');void readInstance();return
       }
       complete=true;pvpActiveRef.current=false;pvpMatchIdRef.current=null;setPvpMatch(null);sessionStorage.removeItem(storageKey);setTerminal(true);setActive(false);setCanCancel(false);neutral()
@@ -465,19 +482,27 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
     socket.on('competition:error',p=>say(`errors.${resolveCompetitionErrorReason(competitionErrorKey(p.code),currencyRef.current)}`))
     socket.on('authority:error',p=>{
       if(complete)return
-      if(['NOT_ACTIVE','INPUT_STALE','INPUT_SEQUENCE','ILLEGAL_READY'].includes(p.code))return
+      if(['NOT_ACTIVE','INPUT_STALE','INPUT_SEQUENCE','ILLEGAL_READY'].includes(p.code) || (isSudoku && p.code === 'INPUT_RATE'))return
       if(['RESULT_PENDING_RECOVERY','SESSION_UNAVAILABLE','SESSION_TERMINAL','ACCOUNTING_PENDING'].includes(p.code))pendingRecovery=true
       say(p.code==='CONTROLLER_REPLACED'?'otherWindow':currentStatus==='PENDING_ENTRANTS'?'waiting':currentStatus==='LOCKED'?'starting':'recovering')
       void readInstance()
       if(p.code==='CONTROLLER_REPLACED') {socket.disconnect();setActive(false)}
     })
-    socket.on('authority:session',p=>{if(complete||exitedRef.current)return;binding.current=p;pendingRecovery=false;setHasSession(true);setEnteredPlay(true);waitingInstance.current=null;setCanCancel(false);instanceId=p.instanceId;activeInstanceIdRef.current=p.instanceId;sessionStorage.setItem(storageKey,p.instanceId);seq=0;snapshot=null;setSnakeFrame(undefined);towerFrame=null;blitzSent=0;neutral();presentation=new AuthorityPresentation();socket.emit('authority:ready',p);void readInstance()})
+    socket.on('authority:session',p=>{
+      if(complete||exitedRef.current)return
+      if (isSudoku && sudokuMatchId !== p.matchId) {
+        sudokuMatchId = p.matchId
+        setSudokuFrame(undefined)
+        boardMatched.current?.(p.instanceId)
+      }
+      binding.current=p;pendingRecovery=false;setHasSession(true);setEnteredPlay(true);waitingInstance.current=null;setCanCancel(false);instanceId=p.instanceId;activeInstanceIdRef.current=p.instanceId;sessionStorage.setItem(storageKey,p.instanceId);seq=0;snapshot=null;setSnakeFrame(undefined);towerFrame=null;blitzSent=0;neutral();presentation=new AuthorityPresentation();socket.emit('authority:ready',p);void readInstance()})
     socket.on('authority:snapshot',p=>{
       if(complete)return
       const received=performance.now()
       if(!binding.current||!presentation.accept(p,binding.current.sessionId,binding.current.epoch,received,document.hidden))return
       snapshot=p
       if(gameId==='neon-snake')setSnakeFrame(p)
+      if (isSudoku && p.sudoku && p.startAt !== null && p.serverTime >= p.startAt) setSudokuFrame(p)
       presentation.applied(performance.now())
       const playing=p.state==='ACTIVE'&&p.startAt!==null&&p.serverTime>=p.startAt
       setActive(playing)
@@ -495,6 +520,10 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
       }
       else if(['COMPLETED','VOIDED','FORFEITED'].includes(p.state)){controlEvidence.terminalState=p.state;neutral()}
       setCountdown(p.startAt?Math.max(0,Math.ceil((p.startAt-p.serverTime)/1000)):0)
+      if (isSudoku && p.sudoku) {
+        say(playing ? 'sudokuPlaying' : p.state === 'VOIDED' ? 'recovering' : 'runComplete')
+        return
+      }
       say(p.state==='COMPLETED'?'runComplete':playing?(gameId==='stack-tower'?'stackTowerControls':gameId==='2048-blitz'?'blitz2048Controls':gameId==='neon-snake'?'neonSnakeControls':gameId==='brick-breaker'?'brickBreakerControls':gameId==='blitz-chess'?'blitzChessControls':gameId==='connect-4'?'connect4Controls':gameId==='checkers'?'checkersControls':'prismDropControls'):p.state==='VOIDED'?'recovering':p.startAt?'countdown':'starting')
     })
     socket.on('authority:outcome',p=>{
@@ -502,6 +531,17 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
       if(p.matchId&&expectedMatchId&&p.matchId!==expectedMatchId)return
       setLatencyVoid(p.status==='VOIDED' && p.reason==='LATENCY_ADMISSION_FAILED')
       const skipHold=['CANCELLED','VOIDED','ABANDONED'].includes(p.status??'')
+      if (isSudoku && !skipHold && p.matchId && snapshot?.sudoku && snapshot.state === 'COMPLETED') {
+        const { matchId } = p
+        const state = snapshot.sudoku
+        const adjusted = (player: Pick<SudokuSnapshot, 'solvedMs' | 'mistakes'>) =>
+          player.solvedMs === null ? null : player.solvedMs + player.mistakes * SUDOKU_PENALTY_MS
+        const replay = p.status === 'ROUND_COMPLETE' && adjusted(state) === adjusted(state.opponent)
+          && (state.solvedMs !== null || state.elapsedMs >= SUDOKU_DURATION_MS)
+        setSudokuHistory(history => history.some(round => round.matchId === matchId)
+          ? history
+          : [...history, { matchId, state, replay }])
+      }
       if (prismAudio && !skipHold && !document.hidden) {
         prismAudio.finish(!p.winnerUserId ? 'draw' : p.winnerUserId===userId.current ? 'win' : 'loss')
       }
@@ -526,13 +566,32 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
         return
       }
       commitReveal('terminal')
-      if(typeof p.yourScore==='number'){renderer.score=p.yourScore;const ctx=canvas.current?.getContext('2d');if(ctx)renderer.render(ctx)}
+      if(renderer&&typeof p.yourScore==='number'){renderer.score=p.yourScore;const ctx=canvas.current?.getContext('2d');if(ctx)renderer.render(ctx)}
     })
-    socket.on('disconnect',()=>{setSocketConnected(false);neutral();setPrismPlaying(false);setActive(false);if(!complete)say('reconnecting')})
+    socket.on('disconnect',()=>{if(isSudoku)snapshot=null;setSocketConnected(false);neutral();setPrismPlaying(false);setActive(false);if(!complete)say('reconnecting')})
     socket.on('connect_error',error=>say(authFailure??(error.message==='unauthorized'?`errors.${resolveCompetitionErrorReason('signIn',currencyRef.current)}`:'connectionError')))
+    sendSudoku.current = isSudoku ? (frame, cell, digit) => {
+      if (complete || exitedRef.current || !socket.connected || document.hidden || !binding.current
+        || !snapshot?.sudoku || snapshot.state !== 'ACTIVE' || snapshot.startAt === null || snapshot.serverTime < snapshot.startAt
+        || snapshot.sudoku.solvedMs !== null || snapshot.sudoku.elapsedMs >= SUDOKU_DURATION_MS || snapshot.sudoku.board[cell] !== 0
+        || snapshot.sessionId !== frame.sessionId || snapshot.epoch !== frame.epoch
+        || performance.now() - presentation.receivedAt > 400) return
+      socket.emit('authority:controls', {
+        ...binding.current, seq: ++seq, snapshot: snapshot.seq, sudokuCell: cell, sudokuDigit: digit,
+      })
+    } : null
     const sendControls = () => {
       if(prismRenderer) prismControls.advance(Math.floor(performance.now() * 0.06))
       if(complete||!socket.connected||!binding.current||!snapshot||snapshot.state!=='ACTIVE')return
+      if (isSudoku) {
+        if (snapshot.startAt === null || snapshot.serverTime < snapshot.startAt) return
+        if (performance.now() - presentation.receivedAt > 400) {
+          say('connectionDelayed')
+          return
+        }
+        socket.volatile.emit('authority:controls', { ...binding.current, seq: ++seq, snapshot: snapshot.seq })
+        return
+      }
       if(prismRenderer && (!prismPlaying || document.hidden || performance.now()-presentation.receivedAt>400)) return
       if(diagnosticEnabled&&diagnosticRequested.current&&snapshot.startAt!==null&&snapshot.serverTime>=snapshot.startAt){
         if(!diagnosticStarted)diagnosticStarted=performance.now()
@@ -656,10 +715,11 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
       }).catch(()=>{if(!disposed&&blitzDock.current)blitzDock.current.textContent='Could not load the board. Reload to reconnect.'})
     }
     triggerSend.current = sendControls
-    const send=setInterval(sendControls,prismRenderer?20:50)
+    const send=setInterval(sendControls,isSudoku?250:prismRenderer?20:50)
     const retry=setInterval(()=>{if(pendingRecovery&&!binding.current&&!pvpActiveRef.current&&!complete&&socket.connected&&instanceId)socket.emit('authority:resume',{instanceId})},1500)
     const neutral=()=>{controls.current={left:false,right:false,up:false,down:false,fire:false};keyControls.current={left:false,right:false,up:false,down:false,fire:false};activePointers.current.clear();movePulses.current={moveUp:false,moveDown:false,moveLeft:false,moveRight:false};prismUi?.clear();pendingChessMove.current={};pendingC4Move.current={};pendingChkMove.current={};dropPulse.current=false;firePulse.current=false}
     const visibility=()=>{
+      if (isSudoku) setSudokuHidden(document.hidden)
       if(document.hidden){
         neutral()
         diagnosticRequested.current=false
@@ -700,7 +760,12 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
       if(control==='fire'&&down&&!event.repeat)firePulse.current=true
     }
     const keydown=(e:KeyboardEvent)=>key(e,true),keyup=(e:KeyboardEvent)=>key(e,false)
-    window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('blur',neutral);document.addEventListener('visibilitychange',visibility)
+    if (isSudoku) {
+      setSudokuHidden(document.hidden)
+    } else {
+      window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('blur',neutral)
+    }
+    document.addEventListener('visibilitychange',visibility)
     let drawn:AuthoritySnapshot|null=null
     const draw=()=>{
       if(gameId==='neon-snake'){
@@ -720,7 +785,7 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
         return
       }
       const state=gameId==='stack-tower'?snapshot:presentation.visual(performance.now()),ctx=canvas.current?.getContext('2d')
-      if(state&&ctx){
+      if(state&&ctx&&renderer){
         if(gameId==='checkers'&&renderer instanceof CheckersEngine){
           renderer.hydrateFromSnapshot(state)
         }else if(gameId==='connect-4'&&renderer instanceof Connect4Engine){
@@ -772,15 +837,15 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
       if(!complete&&socket.connected&&state?.state==='ACTIVE'&&performance.now()-presentation.receivedAt>250)say('connectionDelayed')
       animation=requestAnimationFrame(draw)
     }
-    animation=requestAnimationFrame(draw)
+    if (!isSudoku) animation=requestAnimationFrame(draw)
     const diagnosticTimer=diagnosticEnabled?setInterval(()=>setDiagnostics(JSON.stringify({transport:socket.io.engine?.transport.name,visibility:document.visibilityState,controls:controls.current,controlEvidence,...presentation.report()},null,2)),500):undefined
     const observer=diagnosticEnabled&&typeof PerformanceObserver!=='undefined'?new PerformanceObserver(entries=>{for(const entry of entries.getEntries())presentation.longTask(entry.duration)}):undefined
     if(observer&&PerformanceObserver.supportedEntryTypes?.includes('longtask'))observer.observe({entryTypes:['longtask']})
     const poll=setInterval(()=>{if(!document.hidden)void readInstance()},5000)
     if(instanceId)void readInstance()
     socket.connect()
-    return()=>{disposed=true;clearRevealHold();flushRevealRef.current=null;pvpActiveRef.current=false;pvpMatchIdRef.current=null;reading?.abort();ticketRequest?.abort();refreshInstance.current=null;triggerSend.current=null;clearInterval(poll);clearInterval(send);clearInterval(retry);clearInterval(diagnosticTimer);observer?.disconnect();prismCanvasObserver?.disconnect();cancelAnimationFrame(animation);neutral();blitz?.dispose();prismUi?.destroy();prismAudio?.dispose();socket.disconnect();binding.current=null;window.removeEventListener('resize',syncCanvasBacking);window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',neutral);document.removeEventListener('visibilitychange',visibility)}
-  },[templateId,gameId])
+    return()=>{disposed=true;clearRevealHold();flushRevealRef.current=null;pvpActiveRef.current=false;pvpMatchIdRef.current=null;reading?.abort();ticketRequest?.abort();refreshInstance.current=null;triggerSend.current=null;sendSudoku.current=null;clearInterval(poll);clearInterval(send);clearInterval(retry);clearInterval(diagnosticTimer);observer?.disconnect();prismCanvasObserver?.disconnect();cancelAnimationFrame(animation);neutral();blitz?.dispose();prismUi?.destroy();prismAudio?.dispose();socket.disconnect();binding.current=null;window.removeEventListener('resize',syncCanvasBacking);window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',neutral);document.removeEventListener('visibilitychange',visibility)}
+  },[templateId,gameId,isSudoku,diagnosticEnabled])
   const sendTurnMove = useCallback((matchId: string, move: Record<string, unknown>) => {
     connection.current?.emit('turn_match:move', { matchId, move })
   }, [])
@@ -857,8 +922,9 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
   }, [isFullscreenActive])
   const inLobby=Boolean(renderLobby&&!enteredPlay&&!terminal)
   const watchingPrism = gameId==='prism-drop' && hasSession && status==='runComplete' && !terminal
-  const isInterRoundWaiting=Boolean(!watchingPrism && isFullscreenActive&&!terminal&&!isLivePvp&&!active&&!isStartingOrCountdown)
-  const showArcadeCanvas=Boolean(hasSession&&(active||watchingPrism)&&!terminal&&!isStartingOrCountdown&&!isLivePvp)
+  const showSudokuBoard = isSudoku && hasSession && sudokuFrame !== undefined && !terminal && !isStartingOrCountdown
+  const isInterRoundWaiting=Boolean(!showSudokuBoard && !watchingPrism && isFullscreenActive&&!terminal&&!isLivePvp&&!active&&!isStartingOrCountdown)
+  const showArcadeCanvas=Boolean(!isSudoku&&hasSession&&(active||watchingPrism)&&!terminal&&!isStartingOrCountdown&&!isLivePvp)
   const showArcadeControls=showArcadeCanvas && gameId!=='neon-snake' && gameId !== 'prism-drop' && gameId!=='2048-blitz'
   useEffect(() => {
     if (gameId === 'prism-drop' && showArcadeCanvas && document.activeElement === document.body) {
@@ -1131,6 +1197,7 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
                 </button>
               )}
             </div>
+            {sudokuHistory.map(round => <SudokuReport key={round.matchId} state={round.state} replay={round.replay} />)}
             {boardReports}
             {spotHistory.map(game => <SpotReport key={game.matchId} ended={game}/>)}
             {lexiHistory.map(game => <LexiDuelReport key={game.finalState.roundId} ended={game} replay={Boolean(instance?.tournament)}/>)}
@@ -1151,6 +1218,7 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
               {penaltyEnded&&penaltyState&&penaltyEnded.matchId===penaltyState.matchId&&<LiveReport ended={penaltyEnded} seat={penaltyState.yourSeat}/>}
               <CompetitionResult instance={instance} userId={user?.id} latencyVoid={latencyVoid} onRetry={() => refreshInstance.current?.()} />
             </div>
+            {sudokuHistory.map(round => <SudokuReport key={round.matchId} state={round.state} replay={round.replay} />)}
             {boardReports}
             {spotHistory.map(game => <SpotReport key={game.matchId} ended={game}/>)}
             {lexiHistory.map(game => <LexiDuelReport key={game.finalState.roundId} ended={game} replay={Boolean(instance?.tournament)}/>)}
@@ -1175,7 +1243,15 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
       )}
       {gameId==='neon-snake'&&showArcadeCanvas&&snakeFrame&&<div className='ns-tournament'><SnakeDuel frame={snakeFrame} send={(f,d)=>{if(!active||binding.current?.sessionId!==f.sessionId||binding.current?.epoch!==f.epoch)return 0;movePulses.current[({left:'moveLeft',right:'moveRight',up:'moveUp',down:'moveDown'} as const)[d]]=true;triggerSend.current?.();return 1}}/></div>}
       {gameId==='2048-blitz'&&<div ref={blitzDock} className="bz-competition" hidden={!showArcadeCanvas}/>}
-      <canvas
+      {showSudokuBoard && sudokuFrame && (
+        <SudokuMatch
+          key={sudokuFrame.sessionId}
+          frame={sudokuFrame}
+          locked={!active || !socketConnected || sudokuHidden || statusIsCritical}
+          send={(frame, cell, digit) => sendSudoku.current?.(frame, cell, digit)}
+        />
+      )}
+      {!isSudoku && <canvas
         hidden={!showArcadeCanvas||gameId==='2048-blitz'||gameId==='neon-snake'}
         ref={canvas}
         width={1280}
@@ -1244,7 +1320,7 @@ export function AuthorityCompetition({ gameId = 'prism-drop', templateId, templa
         const col = clientPointToColumn(e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY)
         if (col !== null) engine.hoverCol = col
       } : undefined}
-    />
+    />}
     </div>
     {gameId==='prism-drop'&&<div className="prism-competition-dock" ref={prismDock} hidden={!showArcadeCanvas || watchingPrism}/>}
     {showArcadeControls&&<div className="competition-play-controls ac-game-surface">

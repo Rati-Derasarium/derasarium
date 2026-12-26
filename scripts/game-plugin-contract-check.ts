@@ -112,8 +112,8 @@ async function main() {
   );
 
   check(
-    "The 12 existing games remain Tournament Certified and Sudoku is casual only",
-    getCertifiedGameIds().sort().join(",") === "2048-blitz,blitz-chess,brick-breaker,checkers,connect-4,lexiduel,memory-heist,neon-snake,penalty-clash,prism-drop,spot-the-difference,stack-tower",
+    "All 13 games are Tournament Certified",
+    getCertifiedGameIds().sort().join(",") === "2048-blitz,blitz-chess,brick-breaker,checkers,competitive-sudoku,connect-4,lexiduel,memory-heist,neon-snake,penalty-clash,prism-drop,spot-the-difference,stack-tower",
   );
 
   check(
@@ -256,6 +256,11 @@ async function main() {
             snapshot: 1,
             moveUp: true,
           }
+        : gameId === "competitive-sudoku"
+        ? {
+            sessionId: "s1", instanceId: "i1", matchId: "m1", gameId,
+            version: plugin.authorityVersion, nonce: "n1", epoch: 1, seq: 1, snapshot: 1,
+          }
         : gameId === "2048-blitz"
         ? {
             sessionId: "s1",
@@ -350,6 +355,8 @@ async function main() {
         ? typeof snap.paddleX === "number" && typeof snap.ballX === "number" && Array.isArray(snap.bricks)
         : gameId === "neon-snake"
         ? Array.isArray(snap.snake) && snap.snake.length >= 4 && Boolean(snap.food) && typeof snap.ticksRemaining === "number"
+        : gameId === "competitive-sudoku"
+        ? snap.sudoku?.board.length === 36 && snap.sudoku.givens.length === 36 && !("solution" in snap.sudoku)
         : gameId === "2048-blitz"
         ? Array.isArray(snap.board) && snap.board.length === 16 && typeof snap.ticksRemaining === "number"
         : gameId === "stack-tower"

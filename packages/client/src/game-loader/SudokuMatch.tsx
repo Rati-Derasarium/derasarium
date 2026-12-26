@@ -12,6 +12,7 @@ export function SudokuMatch({ frame, send, locked }: {
       {...frame.sudoku}
       durationMs={SUDOKU_DURATION_MS}
       locked={locked || frame.state !== 'ACTIVE'}
+      finished={frame.state !== 'ACTIVE' && frame.sudoku.solvedMs === null}
       onEntry={(cell, digit) => send(frame, cell, digit)}
     />
   )
@@ -35,12 +36,13 @@ export function SudokuTime({ solvedMs, mistakes }: Pick<SudokuSnapshot, 'solvedM
   )
 }
 
-export function SudokuReport({ state }: { state: SudokuSnapshot }) {
+export function SudokuReport({ state, replay = false }: { state: SudokuSnapshot; replay?: boolean }) {
   return (
     <section aria-label="Sudoku times" style={{ marginBottom: 'var(--space-5)' }}>
       <p>{state.solvedMs === null && state.opponent.solvedMs === null
-        ? 'Neither player solved the grid in five minutes.'
+        ? 'Neither player solved the grid.'
         : 'Each mistake added five seconds to the solve time.'}</p>
+      {replay && <p>{state.solvedMs === null ? 'The match replays with a new grid.' : 'Adjusted times tied. The match replays with a new grid.'}</p>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 'var(--space-3)', overflowWrap: 'anywhere' }}>
         <div>You<SudokuTime {...state} /></div>
         <div>{state.opponent.name}<SudokuTime {...state.opponent} /></div>

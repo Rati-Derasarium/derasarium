@@ -2,7 +2,8 @@ import { playerPoints } from '../spot/scoring';
 import { displayGameScore, penaltyTournamentScore } from '../games/playerScores';
 import { prismRival } from "../matchmaking/prismDuel";
 import { logger } from '../utils/safeLogger';
-import { randomBytes } from 'node:crypto';
+import { startSudokuRace } from '../games/sudoku';
+import { randomBytes, randomInt } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { FIXED_TIMESTEP_SEC, LEXIDUEL_DURATION_MS, MEMORY_HEIST_OBSERVE_MS, MEMORY_HEIST_QUESTION_MS, MEMORY_HEIST_REVEAL_MS, MEMORY_HEIST_ROUNDS, SPOT_LOAD_MS, SPOT_REVEAL_MS, SPOT_ROUND_MS, SPOT_ROUNDS, type AuthorityBinding, type AuthorityControls, type AuthoritySnapshot, type AuthorityState, type TurnMatchEndReason, type TurnMatchSeat } from '@derasarium/shared';
 import { getServerGamePlugin, type ServerGamePlugin } from '../games/registry';
@@ -368,6 +369,12 @@ export class AuthorityRuntime {
           r.metrics.startMs=performance.now()-began;
           if(r.stopped)return;
           Object.assign(r,timing); r.startMono=performance.now()+timing.startAt-Date.now();
+          if (r.gameId === 'competitive-sudoku') {
+            for (const seat of r.players) {
+              const other = r.players.find(p => p !== seat)!;
+              startSudokuRace(seat.gameState, other.gameState, other.socket?.data.username || 'Rival', r.startMono, r.capTicks);
+            }
+          }
           r.players.forEach(a=>{a.state='ACTIVE';});
         } catch (err) {
           logger.error('[authority] Failed to start run',JSON.stringify({instanceId:r.instanceId,matchId:r.matchId,error:err instanceof Error?err.message:String(err)}));
@@ -530,9 +537,12 @@ export class AuthorityRuntime {
     const pvpKind=resolveDirectPvpKind(record.gameId);
     const pvpMode=pvpKind!=='none';
     const now=performance.now();
+    // Match history carries the public seed. Generate the clues from an
+    // independent server-only seed for each attempt, including draw replays.
+    const gameSeed=record.gameId==='competitive-sudoku'?randomInt(1,2147483647):record.seed;
     const r:Run={...record,capTicks:record.capTicks??this.options.capTicks??defaultAuthorityCapTicks(record.gameId),gameId:record.gameId,version:record.version,seed:record.seed,pvpMode,pvpKind,plugin,players:record.sessions.map(s=>{
       const sock=this.resolvePlayerSocket(record.instanceId,s.userId);
-      return { ...s,username:sock?.data.username??s.userId,state:'CREATED',gameState:pvpMode?null:plugin.createState(record.seed),disconnectedAt:now,snapshots:new Map(),snapshotSeq:0,pending:Promise.resolve() };
+      return { ...s,username:sock?.data.username??s.userId,state:'CREATED',gameState:pvpMode?null:plugin.createState(gameSeed),disconnectedAt:now,snapshots:new Map(),snapshotSeq:0,pending:Promise.resolve() };
     }),created:now,createdWallMs:Date.now(),startAt:null,deadline:null,startMono:null,ticks:0,snapshot:0,stopped:false,starting:false,leaseConfirmed:now,lastSnapshot:now,delivery:{generated:0,emitAttempts:0,backpressure:0,bytes:0,maxBytes:0,maxCreationToEmitMs:0,transports:{}},metrics:{activeLeaseMaxMs:0,waitingLeaseMaxMs:0,finalizingLeaseMaxMs:0,maxSnapshotGapMs:0,controls:0,maxTickMs:0,startMs:0,snapshotMs:0,maxSnapshotMs:0,snapshots:0,bindMaxMs:0,resultWriteMaxMs:0},timer:null!};
     this.runs.set(bracketMatchId?record.matchId:instanceId,r);
     if(pvpMode){
@@ -658,7 +668,8 @@ export class AuthorityRuntime {
       const other = r.players.find(seat => seat !== p);
       if (other) value.pdRival = prismRival(other.socket?.data.username || 'Rival', other.gameState);
     }
-    p.snapshots.set(seq,performance.now());
+    if (r.gameId !== 'competitive-sudoku') p.snapshots.set(seq,performance.now());
+    else if (value.sudoku) p.snapshots.set(seq,began);
     for(const [key,time] of p.snapshots) if(performance.now()-time>500) p.snapshots.delete(key);
     value.emittedAt=Date.now();
     if(p.state==='ACTIVE'&&r.startAt!==null&&value.serverTime>=r.startAt){
@@ -712,7 +723,10 @@ export class AuthorityRuntime {
           const collision=r.plugin.tick(p.gameState,FIXED_TIMESTEP_SEC,now);
           if(collision||r.plugin.isFinished(p.gameState,capTicks)) {
             p.state='COMPLETED';
-            p.pending=p.pending.then(()=>this.persistResult(r,p,collision?'COLLISION':'CAP_REACHED'));
+            const reason = r.gameId === 'competitive-sudoku'
+              ? (r.plugin.getScore(p.gameState) > 0 ? 'SOLVED' : r.ticks >= capTicks ? 'CAP_REACHED' : 'RACE_ENDED')
+              : (collision ? 'COLLISION' : 'CAP_REACHED');
+            p.pending=p.pending.then(()=>this.persistResult(r,p,reason));
             void p.pending.catch(()=>this.finish(r,'RESULT_PERSISTENCE_FAILED',undefined,true));
           }
         }
@@ -768,7 +782,11 @@ export class AuthorityRuntime {
       resolvedOutcomeStatus=outcome.status;
       decisionAndApplyMs=performance.now()-decisionStarted;
       const notificationStarted=performance.now();
-      r.players.forEach(p=>p.socket?.emit('authority:outcome',{...outcome,matchId:r.matchId,yourScore:r.pvpMode?(displayGameScore(r.gameId,p.pvpScore??null,'receipt')??undefined):r.plugin.getScore(p.gameState)}));
+      for (const p of r.players) {
+        const score = r.pvpMode ? p.pvpScore : r.plugin.getScore(p.gameState);
+        const yourScore = r.pvpMode || r.gameId === 'competitive-sudoku' ? displayGameScore(r.gameId,score ?? null,'receipt') ?? undefined : score;
+        p.socket?.emit('authority:outcome',{...outcome,matchId:r.matchId,yourScore});
+      }
       notificationEmitMs=performance.now()-notificationStarted;
     } catch (err) {
       logger.error('[authority] Failed to finalize run',JSON.stringify({instanceId:r.instanceId,matchId:r.matchId,reason,error:err instanceof Error?err.message:String(err)}));

@@ -1,3 +1,4 @@
+import { sudokuMoves } from './sudoku-test-solver';
 import { fixtureSession } from './security-test-session';
 // Four real authenticated clients, unchanged live engines, normal controls and authoritative receipts.
 // Only Coin funding is seeded. All matches and payouts run through the public tournament flow.
@@ -20,13 +21,15 @@ const users=Array.from({length:4},(_,i)=>`live_bracket_player_${i}`);
 let server:ReturnType<typeof createServer>,io:ReturnType<typeof attachMatchmaking>,url='';
 const sockets=new Map<string,Socket>(), heldReadyUsers=new Set<string>();
 const bindings=new Map<string,AuthorityBinding>(),frames=new Map<string,AuthoritySnapshot>(),seenSessions=new Set<string>(),errors:string[]=[],outcomes:any[]=[];
+const sudokuFinals = new Map<string,AuthoritySnapshot>();
 let activeInstance:string|null=null;
 async function boot(){server=createServer();io=attachMatchmaking(server,{authorityOptions:{capTicks:240,countdownMs:1500,seedFactory:()=>127}});await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));url=`http://127.0.0.1:${(server.address() as any).port}`;}
 async function client(userId:string){
   const s=connect(url,{transports:['websocket'],auth:{token:(await fixtureSession(userId))},autoConnect:false,reconnection:false});sockets.set(userId,s);let seq=0,hardDropped=false;
+  let moves: [number,number][] = [];
   s.on('authority:probe',ack=>ack());
-  s.on('authority:session',(b:AuthorityBinding)=>{bindings.set(userId,b);seenSessions.add(b.sessionId);frames.delete(userId);seq=0;hardDropped=false;if(!heldReadyUsers.has(userId))s.emit('authority:ready',b)});
-  s.on('authority:snapshot',(f:AuthoritySnapshot)=>{if(f.sessionId===bindings.get(userId)?.sessionId)frames.set(userId,f)});
+  s.on('authority:session',(b:AuthorityBinding)=>{bindings.set(userId,b);seenSessions.add(b.sessionId);frames.delete(userId);seq=0;hardDropped=false;moves=[];if(!heldReadyUsers.has(userId))s.emit('authority:ready',b)});
+  s.on('authority:snapshot',(f:AuthoritySnapshot)=>{if(f.sessionId===bindings.get(userId)?.sessionId){frames.set(userId,f);if(f.sudoku&&f.gameOver)sudokuFinals.set(f.sessionId,f)}});
   s.on('authority:outcome',p=>{outcomes.push({...p,userId});if(p.matchId===bindings.get(userId)?.matchId){bindings.delete(userId);frames.delete(userId)}});
   s.on('authority:error',p=>{errors.push(p.code)});
   const send=setInterval(()=>{
@@ -34,7 +37,18 @@ async function client(userId:string){
     const opponent=[...bindings.entries()].find(([id,other])=>id!==userId&&other.matchId===b.matchId)?.[0];
     const attacking=opponent!==undefined&&userId<opponent;
     const input={...b,seq:++seq,snapshot:f.seq};
-    if(b.gameId==='prism-drop'){
+    if(b.gameId==='competitive-sudoku'){
+      if (!f.sudoku || !opponent || f.gameOver) return;
+      // The faster player makes one mistake. The cleaner player starts
+      // half a second later and must advance in each semifinal and the final.
+      if (seq===1) {
+        moves=sudokuMoves(f.sudoku.givens);
+        if(attacking) moves.unshift([moves[0][0],moves[0][1]%6+1]);
+      }
+      if (seq%2===0 || (!attacking && seq<11)) return;
+      const move=moves.shift();
+      if (move) s.emit('authority:controls',{...input,sudokuCell:move[0],sudokuDigit:move[1]});
+    }else if(b.gameId==='prism-drop'){
       const hardDrop=attacking&&!hardDropped;
       hardDropped||=hardDrop;
       s.emit('authority:controls',{...input,hardDrop,softDrop:attacking});
@@ -97,10 +111,10 @@ async function main(){
   process.env.ENABLE_COIN_TOURNAMENTS='true';
   for(const id of users){await pool.query("INSERT INTO users(id,username,password_hash,is_email_verified) VALUES($1,$1::text,'synthetic-test-only',true)",[id]);
     await pool.query("INSERT INTO ledger_entries(id,user_id,currency,amount,reason) VALUES($1,$2,'COINS',$3,'live_tournament_fixture')",
-      [randomUUID(),id,2*COIN_TOURNAMENT_ENTRY_COINS]);
+      [randomUUID(),id,3*COIN_TOURNAMENT_ENTRY_COINS]);
   }
   await boot();for(const id of users)await client(id);
-  for(const game of ['prism-drop','2048-blitz']){
+  for(const game of ['prism-drop','2048-blitz','competitive-sudoku']){
     const product=(await pool.query("SELECT template_id,terms FROM competition_products WHERE game_id=$1 AND provenance='COINS' AND product='STANDARD' AND (terms->>'capacity')::int=4",[game])).rows[0];
     const startSessions=seenSessions.size;outcomes.length=0;
     if(game==='prism-drop')for(const user of users)heldReadyUsers.add(user);
@@ -118,7 +132,7 @@ async function main(){
     if(game==='prism-drop'){
       process.env.ENABLE_COIN_TOURNAMENTS='false';const socket=sockets.get(users[0])!;const blocked=once(socket,'competition:error');socket.emit('competition:join',{templateId:product.template_id});check('action switch rejects new join during tournament',Boolean((await blocked).code));
       await reconnectBetweenRounds(id,firstSemifinal!);
-    }else{
+    }else if(game==='2048-blitz'){
       await until(async()=>(await pool.query("SELECT count(*)::int n FROM competition_bracket_matches WHERE instance_id=$1 AND round=1 AND state='COMPLETE'",[id])).rows[0].n===2);
       const seed=(await pool.query('SELECT seeded_order FROM competition_tournaments WHERE instance_id=$1',[id])).rows[0].seeded_order;
       let finalMatchId:string|undefined;
@@ -141,7 +155,7 @@ async function main(){
     check(`${game} all three bracket matches complete`,(await pool.query("SELECT count(*)::int n FROM competition_bracket_matches WHERE instance_id=$1 AND state='COMPLETE'",[id])).rows[0].n===3);
     check(`${game} server authority determines every round`,runs.filter(r=>['WIN','FORFEIT'].includes(r.kind)).length===3&&runs.every(r=>r.applied_at));
     if(game==='2048-blitz')check('active-final restart rematches under a fresh fenced attempt',runs.some(r=>r.kind==='VOID')&&(await pool.query('SELECT attempt FROM competition_bracket_matches WHERE instance_id=$1 AND round=2',[id])).rows[0].attempt===2);
-    check(`${game} live receipt provenance`,results.length>=6&&results.every(r=>r.ticks>0&&['CAP_REACHED','COLLISION'].includes(r.reason)));
+    check(`${game} live receipt provenance`,results.length>=6&&results.every(r=>r.ticks>0&&(game==='competitive-sudoku'?r.reason==='SOLVED':['CAP_REACHED','COLLISION'].includes(r.reason))));
     check(`${game} final uses fresh authority sessions`,seenSessions.size-startSessions>=6);
     const settlement=(await pool.query('SELECT * FROM coin_tournament_settlements WHERE competition_instance_id=$1',[id])).rows;
     check(`${game} one frozen final payout`,settlement.length===1&&settlement[0].outcome==='SETTLED'&&settlement[0].winner_user_id===root.winner_user_id&&settlement[0].total_awarded_coins===product.terms.prizeMinor);
@@ -152,6 +166,16 @@ async function main(){
       Number(payouts[0].amount)===captures.reduce((total,capture)=>total+capture.amount_coins,0));
     check(`${game} synthetic live acceptance earns no qualification`,(await pool.query('SELECT count(*)::int n FROM competition_qualification_events WHERE instance_id=$1',[id])).rows[0].n===0);
     const view=await readPlayerInstance(id,root.winner_user_id);check(`${game} refresh reads champion and final`,view?.tournament?.playerState==='CHAMPION'&&view.tournament.matches.length===3);
+    if (game==='competitive-sudoku') {
+      const solved=[...sudokuFinals.values()].map(f=>f.sudoku!);
+      check('Sudoku serves six terminal boards with only rival progress',solved.length===6&&solved.every(g=>
+        g.solvedMs!==null && g.opponent.solvedMs!==null && g.opponent.filled===36 && !('board' in g.opponent)));
+      check('Sudoku ranks the cleaner second finisher in both rounds',root.winner_user_id===users[3] &&
+        solved.filter(g=>g.mistakes===0 && g.opponent.mistakes===1 && g.solvedMs!>g.opponent.solvedMs!).length===3);
+      check('Sudoku sends time receipts live and after refresh',outcomes.length===6 &&
+        [...outcomes.map(o=>o.yourScore),view?.tournament?.yourScore,view?.tournament?.opponentScore]
+          .every(score=>typeof score==='string'&&/^\d+\.\d{3}s$/.test(score)));
+    }
     console.log('ACCEPTANCE_EVIDENCE',JSON.stringify({game,instanceId:id,winnerUserId:root.winner_user_id,finalRunId:root.final_run_id,authorityRuns:runs.map(r=>({id:r.id,kind:r.kind,bracketMatchId:r.bracket_match_id})),scores:results.map(r=>({score:r.score,ticks:r.ticks,reason:r.reason})),prizeMinor:product.terms.prizeMinor}));
     process.env.ENABLE_COIN_TOURNAMENTS='true';activeInstance=null;
   }

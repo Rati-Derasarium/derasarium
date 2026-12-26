@@ -2,6 +2,7 @@ import type { NeonSnakeEndCause } from './gameModule';
 import type { TurnBasedOutcome } from './games/turnBased';
 
 /** RV-001 v1: current controls and current state only; no input history. */
+export const SUDOKU_AUTHORITY_VERSION = 'competitive-sudoku-rv001-v1';
 export const SUDOKU_DUEL_VERSION = 'sudoku-duel-v1';
 export const SUDOKU_DURATION_MS = 300_000;
 export const SUDOKU_PENALTY_MS = 5_000;

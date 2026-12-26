@@ -12,7 +12,7 @@ Historical only. Command Center now uses selected periods. The deadline and free
 
 ## 1. Locked March 1, 2027 Pass Bar
 
-On **March 1, 2027**, we evaluate the **best-performing game** across our 12 certified games (`packages/shared/src/games/registry.ts`) using first-party `product_events` data collected during the experiment window.
+On **March 1, 2027**, we evaluate the **best-performing game** across our 13 certified games (`packages/shared/src/games/registry.ts`) using first-party `product_events` data collected during the experiment window.
 
 To **PASS**, the top-performing game must beat **all three** thresholds simultaneously (strictly above each threshold):
 
@@ -58,7 +58,7 @@ Both cohort views are tracked side-by-side in `packages/shared/src/analytics.ts`
 
 ## 4. Hard Experiment Constraints (Jan 10 → March 1, 2027)
 
-1. **Catalog Freeze:** **Zero new games** may be added between **January 10, 2027** and **March 1, 2027**. The catalog stays locked at the 12 certified games in `GAME_MANIFESTS` (`packages/shared/src/games/registry.ts`).
+1. **Catalog Freeze:** **Zero new games** may be added between **January 10, 2027** and **March 1, 2027**. The catalog stays locked at the 13 certified games in `GAME_MANIFESTS` (`packages/shared/src/games/registry.ts`).
 2. **Real Money Hard-Disabled:** Every `REAL_MONEY_*` environment switch (`REAL_MONEY_ENABLED`, `REAL_MONEY_DEPOSITS_ENABLED`, `REAL_MONEY_WITHDRAWALS_ENABLED`, `REAL_MONEY_COMPETITIONS_ENABLED`) remains strictly `false` throughout Tier 3.
 3. **No Fake Liquidity:** Zero disguised/fake human bots or synthetic analytics events.
 4. **Monday Weekly Review Cadence:** Every Monday morning during the experiment window, open `/admin` → **Analytics**, select the active range (`Last 7 days`, `Last 30 days`, or `Since Launch`), click **Copy Monday Review Markdown**, and log the snapshot for trend review without altering the March 1 bar.

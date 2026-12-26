@@ -13,6 +13,7 @@ type SudokuBoardProps = {
   solvedMs: number | null
   opponent?: { name: string; filled: number; mistakes: number; solvedMs: number | null }
   locked: boolean
+  finished?: boolean
   onEntry: (cell: number, digit: number) => void
   onExit?: () => void
   onNewPuzzle?: () => void
@@ -78,7 +79,7 @@ function Progress({ name, placed, total, mistakes, finish, rival = false, ended 
   )
 }
 
-export function SudokuBoard({ givens, board, mistakes, elapsedMs, durationMs, solvedMs, opponent, locked, onEntry, onExit, onNewPuzzle, onInvite }: SudokuBoardProps) {
+export function SudokuBoard({ givens, board, mistakes, elapsedMs, durationMs, solvedMs, opponent, locked, finished = false, onEntry, onExit, onNewPuzzle, onInvite }: SudokuBoardProps) {
   const titleId = useId()
   const instructionsId = useId()
   const [selected, setSelected] = useState(() => Math.max(0, board.indexOf(0)))
@@ -180,7 +181,7 @@ export function SudokuBoard({ givens, board, mistakes, elapsedMs, durationMs, so
             </dl>
             <div className="sudoku__progress-list">
               <Progress name="You" total={remaining} placed={placed} mistakes={mistakes} finish={solvedMs} />
-              {opponent && <Progress name={opponent.name} total={remaining} placed={opponent.filled - clueCount} mistakes={opponent.mistakes} finish={opponent.solvedMs} rival ended={timeExpired || (locked && solvedMs === null)} />}
+              {opponent && <Progress name={opponent.name} total={remaining} placed={opponent.filled - clueCount} mistakes={opponent.mistakes} finish={opponent.solvedMs} rival ended={timeExpired || finished} />}
             </div>
           </div>
 

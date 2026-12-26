@@ -35,13 +35,13 @@ async function main() {
     const ids = await ensureCoinTournamentCatalog()
     assert.deepEqual(await ensureCoinTournamentCatalog(),ids)
     const templates = await templateService.listTemplates(ids)
-    assert.equal(templates.filter(t=>isCertifiedGame(t.gameId,t.rulesVersion)).length,48)
+    assert.equal(templates.filter(t=>isCertifiedGame(t.gameId,t.rulesVersion)).length,52)
     assert.ok(legacy.slice(8).every(id=>ids.includes(id)))
     const catalog = await readCoinTournamentCatalog(await templateService.listTemplates([...ids,...legacy]))
-    for (const gameId of ['stack-tower','prism-drop','2048-blitz','brick-breaker','neon-snake']) {
+    for (const gameId of ['stack-tower','prism-drop','2048-blitz','brick-breaker','neon-snake','competitive-sudoku']) {
       const plugin = getServerGamePlugin(gameId)!
       const cap = defaultAuthorityCapTicks(gameId)
-      assert.equal(cap*FIXED_TIMESTEP_SEC,gameId==='stack-tower'?180:120)
+      assert.equal(cap*FIXED_TIMESTEP_SEC,gameId==='competitive-sudoku'?300:gameId==='stack-tower'?180:120)
       const simulate = () => {
         const state = plugin.createState(127)
         for (let tick=1; tick<=cap; tick++) {
@@ -53,12 +53,12 @@ async function main() {
       }
       const first = simulate()
       assert.deepEqual(simulate(),first)
-      if (gameId==='stack-tower') assert.equal(first.tick,cap)
+      if (gameId==='stack-tower' || gameId==='competitive-sudoku') assert.equal(first.tick,cap)
       console.log('PASS',gameId,'seeded runs agree within official clock')
     }
-    assert.equal(catalog.length,48)
-    assert.equal(new Set(catalog.map(t=>t.gameId+':'+t.participantCapacity)).size,48)
-    console.log('PASS Upgrade preserves valid Prism rooms and lists only 48 current templates')
+    assert.equal(catalog.length,52)
+    assert.equal(new Set(catalog.map(t=>t.gameId+':'+t.participantCapacity)).size,52)
+    console.log('PASS Upgrade preserves valid Prism rooms and lists only 52 current templates')
     const users = Array.from({length:16},(_,i)=>'matrix_player_'+i)
     for (const user of users) {
       await pool.query("INSERT INTO users(id,username,password_hash,is_email_verified) VALUES($1,$1::text,'fixture',true)",[user])

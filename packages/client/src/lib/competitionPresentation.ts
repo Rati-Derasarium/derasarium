@@ -115,7 +115,11 @@ export function competitionResult(instance: PlayerCompetition | null, userId?: s
   const you=instance.participants.find(p=>p.userId===userId)
   if (!you) return {kind:'pending' as const}
   const opponent=instance.participants.find(p=>p.userId!==userId)
-  const scores=instance.tournament?{yourScore:instance.tournament.yourScore,opponentScore:instance.tournament.opponentScore}:{yourScore:you.score,opponentScore:opponent?.score}
+  const rawScores=instance.tournament?{yourScore:instance.tournament.yourScore,opponentScore:instance.tournament.opponentScore}:{yourScore:you.score,opponentScore:opponent?.score}
+  const scores = instance.gameId === 'competitive-sudoku' ? {
+    yourScore: typeof rawScores.yourScore === 'string' ? rawScores.yourScore : null,
+    opponentScore: typeof rawScores.opponentScore === 'string' ? rawScores.opponentScore : null,
+  } : rawScores
   if (instance.status === 'VOIDED' || instance.status === 'CANCELLED')
     return {kind:instance.resultKind==='DRAW'?'draw' as const:instance.status==='VOIDED'?'void' as const:you.entryReturned?'refund' as const:'canceled' as const,
       returnedMinor:you.entryReturned ? instance.entryFeeMinor : undefined,

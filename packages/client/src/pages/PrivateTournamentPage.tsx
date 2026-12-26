@@ -16,6 +16,7 @@ import {
   CompetitionBracket,
   CompetitionPlayerSlots,
   CompetitionResult,
+  CompetitionRules,
 } from '../components/CompetitionUI'
 import { ChevronRightIcon, LinkIcon, TrophyIcon, UserIcon } from '../components/icons'
 import { AuthorityCompetition } from '../game-loader/AuthorityCompetition'
@@ -220,7 +221,7 @@ export default function PrivateTournamentPage({
   const isNonTerminal = Boolean(tournament && !isTerminal)
   // A settlement refresh must keep the mounted player's move history until exit.
   // A fresh visit to a settled invitation must never start a socket session.
-  const keepBoardResult = (tournament?.gameId === 'checkers' || tournament?.gameId === 'connect-4' || tournament?.gameId === 'lexiduel' || tournament?.gameId === 'spot-the-difference') && tournament.status === 'SETTLED' &&
+  const keepBoardResult = (tournament?.gameId === 'checkers' || tournament?.gameId === 'connect-4' || tournament?.gameId === 'lexiduel' || tournament?.gameId === 'spot-the-difference' || tournament?.gameId === 'competitive-sudoku') && tournament.status === 'SETTLED' &&
     playedBoard?.instanceId === tournament.instanceId && playedBoard.userId === user?.id
   const shouldConnectAuthority = Boolean(
     user && tournament && (keepBoardResult || (isNonTerminal && (tournament.viewerJoined || liveSessionActive))),
@@ -289,6 +290,9 @@ export default function PrivateTournamentPage({
           </div>
         </dl>
         <p className="private-tourn-fee-note">{t('competition.private.summaryFee')}</p>
+        {tournament.gameId === 'competitive-sudoku' && templateObj && tournament.status === 'PENDING_ENTRANTS' && (
+          <CompetitionRules template={templateObj} />
+        )}
 
         {tournament.status === 'PENDING_ENTRANTS' && (
           <div className="private-tourn-share-box">

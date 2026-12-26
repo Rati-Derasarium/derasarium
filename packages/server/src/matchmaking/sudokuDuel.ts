@@ -1,7 +1,8 @@
 import { randomInt } from "node:crypto";
-import { adjustedMs, enterDigit, generatePuzzle, startGrid, type Grid } from "@derasarium/games/competitive-sudoku/rules";
+import { raceDecided, sudokuFrame, sudokuScore, trySudokuEntry } from "../games/sudoku";
+import { generatePuzzle, startGrid, type Grid } from "@derasarium/games/competitive-sudoku/rules";
 import {
-  SUDOKU_DUEL_VERSION, SUDOKU_DURATION_MS, SUDOKU_PENALTY_MS, SUDOKU_SCORE_BASE,
+  SUDOKU_DUEL_VERSION, SUDOKU_DURATION_MS,
   type AuthorityControls, type AuthoritySnapshot,
 } from "@derasarium/shared";
 
@@ -50,14 +51,7 @@ export class SudokuDuel {
   }
 
   private finished(elapsed: number) {
-    if (elapsed >= SUDOKU_DURATION_MS) return true;
-    return this.seats.some(({ grid }, i) => {
-      const time = adjustedMs(grid);
-      if (time === null) return false;
-      const rival = this.seats[1 - i].grid;
-      // Allow an equal millisecond to draw, and a cleaner later solve to win.
-      return rival.solvedMs !== null || elapsed + rival.mistakes * SUDOKU_PENALTY_MS > time;
-    });
+    return raceDecided(this.seats[0].grid, this.seats[1].grid, elapsed);
   }
 
   accept(index: number, input: AuthorityControls, now = performance.now()) {
@@ -78,14 +72,8 @@ export class SudokuDuel {
     const elapsed = Math.floor(now - this.start);
     if (cited < this.start || this.finished(elapsed) ||
       input.sudokuCell === undefined || input.sudokuDigit === undefined) return false;
-    seat.tokens = Math.min(6, seat.tokens + Math.max(0, now - seat.refillAt) / 100);
-    seat.refillAt = now;
-    if (seat.tokens < 1) return false;
-    const grid = enterDigit(this.puzzle, seat.grid, input.sudokuCell, input.sudokuDigit, elapsed);
-    if (grid === seat.grid) return false;
-    seat.tokens--;
+    if (!trySudokuEntry(this.puzzle, seat, input.sudokuCell, input.sudokuDigit, elapsed, now)) return false;
     seat.seq = input.seq;
-    seat.grid = grid;
     this.dirty = true;
     return true;
   }
@@ -115,21 +103,15 @@ export class SudokuDuel {
       seat.frames.set(seq, now);
       const grid = seat.grid;
       const rival = this.seats[1 - i].grid;
-      const time = adjustedMs(grid);
-      const gameOver = this.done || time !== null;
+      const gameOver = this.done || grid.solvedMs !== null;
       return {
         sessionId: this.id, epoch: seat.epoch, createdAt: Math.round(wall + this.created - now),
         emittedAt: wall, serverTime: wall, seq, startAt: this.startAt,
         deadline: this.startAt === null ? null : this.startAt + SUDOKU_DURATION_MS,
         state: gameOver ? "COMPLETED" : active ? "ACTIVE" : "READY",
         tickCount: Math.floor(elapsed * 60 / 1000), ticksRemaining: Math.ceil((SUDOKU_DURATION_MS - elapsed) * 60 / 1000),
-        score: time === null ? 0 : SUDOKU_SCORE_BASE - time, gameOver, sudokuDuel: true,
-        ...(active && { sudoku: {
-          givens: this.puzzle.givens.slice(), board: grid.board.slice(), mistakes: grid.mistakes,
-          solvedMs: grid.solvedMs, elapsedMs: elapsed,
-          opponent: { name: this.names[1 - i], filled: rival.board.filter(Boolean).length,
-            mistakes: rival.mistakes, solvedMs: rival.solvedMs },
-        } }),
+        score: sudokuScore(grid), gameOver, sudokuDuel: true,
+        ...(active && { sudoku: sudokuFrame(this.puzzle, grid, elapsed, rival, this.names[1 - i]) }),
       };
     });
     return { frames, done: this.done };

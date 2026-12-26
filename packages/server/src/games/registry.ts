@@ -26,44 +26,11 @@ import {
   type AuthoritySnapshot,
   type BlitzDir,
 } from "@derasarium/shared";
+import { BASE_CONTROL_KEYS, ControlGuard } from "./controlGuard";
+import { sudokuServerPlugin } from "./sudoku";
 import { snakeSnapshot } from "./snakeSnapshot";
 import type { ServerGamePlugin, ServerTieCandidate } from "./contract";
 export type { ServerGamePlugin, ServerTieCandidate } from "./contract";
-
-const BASE_CONTROL_KEYS = [
-  "sessionId",
-  "instanceId",
-  "matchId",
-  "gameId",
-  "version",
-  "nonce",
-  "epoch",
-  "seq",
-  "snapshot",
-] as const;
-
-class ControlGuard {
-  seq = -1;
-  tokens = 12;
-  refill = 0;
-  lastInput = -Infinity;
-
-  validateAndConsume(p: AuthorityControls, now: number, snapshotTimes: Map<number, number>): void {
-    if (!Number.isSafeInteger(p.seq) || p.seq <= this.seq) throw Error("INPUT_SEQUENCE");
-    if (!Number.isSafeInteger(p.snapshot) || now - (snapshotTimes.get(p.snapshot) ?? -Infinity) > 500) {
-      throw Error("INPUT_STALE");
-    }
-    this.tokens = Math.min(12, this.tokens + Math.max(0, now - this.refill) * 0.06);
-    this.refill = now;
-    if (this.tokens < 1) throw Error("INPUT_RATE");
-  }
-
-  commit(seq: number, now: number): void {
-    this.tokens--;
-    this.seq = seq;
-    this.lastInput = now;
-  }
-}
 
 interface PrismDropServerState {
   engine: PrismDropEngine;
@@ -993,6 +960,7 @@ export const SERVER_GAME_PLUGINS: Readonly<Record<string, ServerGamePlugin<any>>
   "penalty-clash": penaltyClashServerPlugin,
   "stack-tower": stackTowerServerPlugin,
   "2048-blitz": blitz2048ServerPlugin,
+  "competitive-sudoku": sudokuServerPlugin,
   "neon-snake": neonSnakeServerPlugin,
   "memory-heist": memoryHeistServerPlugin,
   "brick-breaker": brickBreakerServerPlugin,
