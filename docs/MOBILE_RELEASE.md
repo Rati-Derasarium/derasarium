@@ -2,7 +2,7 @@
 
 ## Home screen on staging
 
-Open [the staging player](https://staging.derasarium.com/mobile/play) while online. On [iPhone](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27), use Safari, Share, Add to Home Screen, enable Open as Web App when offered and tap Add. On [Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en), open the Chrome menu and choose Add to Home screen and Install. Launch once online from the new icon before testing offline. Clearing site data or OS storage eviction requires another online launch.
+Open [the staging player](https://staging.derasarium.com/mobile/play) while online. On [iPhone](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27), use Safari, Share, Add to Home Screen, enable Open as Web App when offered and tap Add. On [Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en), open the Chrome menu and choose Add to Home screen and Install. Launch once online from the new icon before testing offline. To update from the two-game preview, open once online, close all player windows and reopen. Clearing site data or OS storage eviction requires another online launch.
 
 ## Build from a clean checkout
 
@@ -30,6 +30,8 @@ adb install -r packages/mobile/out/Derasarium-staging-debug.apk
 Use `adb -s SERIAL` for a specific handset when several are connected. A debug certificate is local to its build machine. If Android reports a signing mismatch, stop and identify the installed build before removing anything. Keep signing keys, SDK paths, APKs and credentials outside version control.
 
 ### iOS
+
+Check Apple menu → About This Mac against [Apple’s supported models](https://support.apple.com/en-us/120282) and [Xcode requirements](https://developer.apple.com/xcode/system-requirements). Some Intel Macs running macOS Sequoia 15.6 can use Xcode 26 through 26.3. For an older machine, use an authorized hosted macOS runner with Xcode 26 or later for an unsigned simulator build. Distribution signing and TestFlight require a separate Apple Developer team setup. No remote builds or paid services are enabled by these commands.
 
 On a Mac, run `npm run mobile:ios`, then open `packages/mobile/ios/App/App.xcodeproj`. Resolve Swift packages and run the App scheme in an iPhone simulator. For an authorized physical device, select the development team locally, confirm the staging identifier and use Xcode Run. Syncing files on Windows does not compile Swift or sign an iPhone app.
 

@@ -21,7 +21,13 @@ check('no staff, commercial or account views', !/Command Center|AdminConsolePage
 check('no unrelated web assets', !files.some(f => /stockfish|sitemap|deployment\.json|\.map$|\.env/.test(f)))
 check('font notices', files.includes('font-licenses.txt'))
 check('bundled 3D scene', files.some(f => /scene-.+\.js$/.test(f)))
-for (const game of ['competitive-sudoku', 'stack-tower']) {
+const covers = files.filter(file => file.replaceAll('\\', '/').startsWith('covers/'))
+check('12 covers', covers.length === 12)
+check('Snake temple', files.some(file => file.endsWith('temple.webp')))
+check('Heist cases', files.filter(file => file.endsWith('.jpg')).length === 12)
+check('no competitive dictionaries', !/tournamentTargets|dailyTargets|solutionPool/.test(assets))
+for (const cover of covers) {
+  const game = cover.replaceAll('\\', '/').split('/')[1].replace('.webp', '')
   check(game + ' cover', statSync('dist/covers/' + game + '.webp').size > 1000)
   check(game + ' code', assets.includes(game))
 }

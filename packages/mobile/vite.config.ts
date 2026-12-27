@@ -1,10 +1,20 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { games } from '../client/src/mobile/catalog'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 // Ship only the offline player. Do not inherit the website's public directory,
 // environment variables, analytics injections or generated SEO pages.
-const assets = ['covers/competitive-sudoku.webp', 'covers/stack-tower.webp', 'font-licenses.txt']
+const assets = [
+  'font-licenses.txt',
+  ...games.map(game => 'covers/' + game.id + '.webp'),
+  ...['neon-snake', 'memory-heist'].flatMap(id => {
+    const prefix = 'games/' + id + '/'
+    return readdirSync(new URL('../client/public/' + prefix, import.meta.url))
+      .filter(name => /^[a-z0-9-]+\.(jpg|webp)$/.test(name))
+      .sort().map(name => prefix + name)
+  }),
+]
 
 export default defineConfig({
   envDir: false,

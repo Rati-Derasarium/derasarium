@@ -1,3 +1,5 @@
+import './check-practice.mjs'
+import { playLibrary } from './play-library.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -70,10 +72,10 @@ async function exercise(webgl) {
     const dialog = page.locator('dialog[open]')
     await page.goto('https://localhost/')
     await library.waitFor()
-    check('two local games, no horizontal scroll', await library.locator('[data-game-id]').count() === 2 && await fits())
-    check('both covers decoded', await library.locator('img').evaluateAll(async imgs => {
+    check('12 local games, no horizontal scroll', await library.locator('[data-game-id]').count() === 12 && await fits())
+    check('all 12 covers decoded', await library.locator('img').evaluateAll(async imgs => {
       await Promise.all(imgs.map(img => img.decode()))
-      return imgs.length >= 2
+      return imgs.length >= 12
     }))
     await screenshot(webgl ? 'library' : 'library-compact')
     if (webgl) {
@@ -146,6 +148,7 @@ async function exercise(webgl) {
     await library.waitFor()
     check('scene removed on returning to games', await canvases.count() === 0)
     if (webgl) {
+      await playLibrary(page, check, screenshot)
       await page.evaluate(() => window.fireApp('backButton'))
       await page.waitForFunction(() => window.appExited)
       check('Android exit only from library', await page.evaluate(() => window.appExited))

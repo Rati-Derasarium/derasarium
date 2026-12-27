@@ -34,8 +34,8 @@ function publish(file, body) {
 }
 for (const output of bundle.output) {
   const file = output.fileName
-  if (file.startsWith('covers/')) {
-    // Both game cards use the website's existing absolute public cover URLs.
+  if (file.startsWith('covers/') || file.startsWith('games/')) {
+    // The website already serves cover images and game art at these paths.
     digest.update(file).update(output.source)
     files.push('/' + file)
   } else if (file === 'index.html') {

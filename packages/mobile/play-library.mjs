@@ -1,0 +1,118 @@
+// Exercise the ten added games using only the same controls a player sees.
+// The original Sudoku and Tower flows are checked separately by each host.
+export async function playLibrary(page, check, screenshot) {
+  const find = selector => page.locator(selector)
+  const button = name => page.getByRole('button', { name, exact: true })
+  const library = find('[data-mobile-library]')
+  await library.waitFor()
+  for (const [name, size] of [['Board', 3], ['Puzzle', 3], ['Arcade', 6], ['All', 12]]) {
+    await button(name).tap()
+    check(name + ' filter', await find('[data-game-id]').count() === size)
+  }
+  const screens = {
+    'blitz-chess': '[data-square="e2"]',
+    'checkers': '[data-square="a3"]',
+    'connect-4': '[aria-label="Drop in column 4"]',
+    'lexiduel': '.ld-key',
+    'spot-the-difference': '.local-spot__picture',
+    'prism-drop': '[data-prism-action="hardDrop"]',
+    '2048-blitz': '[aria-label="2048 board"]',
+    'neon-snake': '.arcade-snake-stage button',
+    'memory-heist': '.arcade-heist-stage button',
+    'penalty-clash': '.arcade-penalty-stage button',
+  }
+  for (const [id, selector] of Object.entries(screens)) {
+    await find('[data-game-id="' + id + '"]').tap()
+    await find(selector).first().waitFor()
+    check(id + ' opens and fits', await page.evaluate(() => {
+      const player = document.querySelector('.mobile-player')
+      return player.scrollWidth <= player.clientWidth && !document.querySelector('main [role="alert"]')
+    }))
+    if (screenshot) {
+      const size = page.viewportSize()
+      await page.setViewportSize({ width: 844, height: 390 })
+      check(id + ' landscape', await page.evaluate(() => {
+        const player = document.querySelector('.mobile-player')
+        return player.scrollWidth <= player.clientWidth
+      }))
+      await page.setViewportSize(size)
+    }
+    await button('Pause').tap()
+    await button('Resume').tap()
+    if (screenshot) await screenshot(id)
+    if (id === 'blitz-chess' || id === 'checkers' || id === 'connect-4') {
+      await find(selector).tap()
+      if (id !== 'connect-4') {
+        const target = find('[data-square="' + (id === 'checkers' ? 'b4' : 'e4') + '"]')
+        check(id + ' legal destination', await target.getAttribute('data-target') === 'true')
+        await target.tap()
+      }
+      const players = find('.offline-board__player')
+      await page.waitForFunction(() =>
+        document.querySelector('.offline-board__player:first-child')?.dataset.active === 'true' &&
+        document.querySelector('[data-last="true"]'))
+      check(id + ' computer replies', await players.first().getAttribute('data-active') === 'true')
+    } else if (id === 'lexiduel') {
+      const guess = async word => {
+        for (const letter of word) await find('.ld-key').filter({ hasText: new RegExp('^' + letter) }).first().tap()
+        await button('Submit guess').tap()
+      }
+      await guess('AAAAA')
+      const rejection = find('[data-testid="lexiduel-error"]')
+      await rejection.waitFor()
+      check('invalid word rejected', (await rejection.innerText()).includes('offline dictionary'))
+      for (let i = 0; i < 5; i++) await button('Backspace').tap()
+      for (const word of ['CRANE', 'STARE', 'PLANE', 'SPOON', 'BREAD', 'LIGHT']) {
+        await guess(word)
+        if (await button('New word').isVisible()) break
+      }
+      await button('New word').tap()
+      check('LexiDuel replay', await find('.ld-reveal').count() === 0)
+    } else if (id === 'spot-the-difference') {
+      await find(selector).first().tap({ position: { x: 15, y: 15 } })
+      await find('.local-spot__info').getByText('-25', { exact: true }).waitFor()
+      check('Spot miss', (await find('.local-spot__info').innerText()).includes('-25'))
+    } else if (id === 'prism-drop') {
+      const board = await find('.arcade-prism-board').boundingBox()
+      check('Prism playfield uses phone width', board.width >= 135 && board.height >= 270)
+      await find(selector).tap()
+      await page.waitForFunction(() => document.querySelectorAll('.arcade-prism-board [data-piece]:not([data-ghost])').length >= 4)
+      await find('[data-prism-action="holdPiece"]').tap()
+      await find('[data-prism-action="holdPiece"]:disabled').waitFor()
+      check('Prism hold locked until next drop', await find('[data-prism-action="holdPiece"]').isDisabled())
+    } else if (id === '2048-blitz') {
+      const cells = find('.arcade-blitz-board [role="gridcell"]')
+      const values = () => cells.evaluateAll(list => list.map(cell => cell.getAttribute('aria-label')).join(','))
+      const before = await values()
+      for (const direction of ['up', 'left', 'down', 'right']) {
+        await find('[data-direction="' + direction + '"]').tap()
+        if (before !== await values()) break
+      }
+      check('2048 board moves', await cells.count() === 16 && before !== await values())
+    } else if (id === 'neon-snake') {
+      await button('Start run').tap()
+      await find('[data-direction="up"]:enabled').tap()
+      check('Snake turn', await find('canvas[aria-label="Temple arena"]').isVisible())
+    } else if (id === 'penalty-clash') {
+      await button('Start shootout').tap()
+      await find('.arcade-penalty-zones button:enabled').first().tap()
+      const fire = find('[data-penalty-fire]')
+      if (await fire.isVisible()) await fire.tap()
+      check('shootout controls', await find('.arcade-penalty-stage canvas').count() > 0)
+    } else {
+      await button('Start case file').tap()
+      check('Heist observation starts', !await button('Start case file').isVisible())
+      if (screenshot) {
+        await screenshot('heist-evidence')
+        const answer = find('[data-heist-answer]:enabled').first().or(button('Confirm pin'))
+        await answer.tap({ timeout: 35000 })
+        await find('.arcade-hint').filter({ hasText: 'Evidence' }).waitFor()
+        check('Heist answer reveals evidence', await find('.arcade-hint').filter({ hasText: 'Evidence' }).isVisible())
+      }
+    }
+    await find('[data-mobile-back]').tap()
+    await button('Leave game').tap()
+    await library.waitFor()
+    check(id + ' cleans up', await find('.mobile-game').count() === 0 && await find('canvas').count() === 0)
+  }
+}

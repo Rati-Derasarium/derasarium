@@ -3,9 +3,10 @@ import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 
 const windows = process.platform === 'win32'
-const run = spawnSync(windows ? 'gradlew.bat' : 'sh', windows ? ['assembleDebug'] : ['./gradlew', 'assembleDebug'], {
-  cwd: 'android', shell: windows, stdio: 'inherit',
-})
+const options = { cwd: 'android', stdio: 'inherit' }
+const run = windows
+  ? spawnSync('gradlew.bat assembleDebug', { ...options, shell: true })
+  : spawnSync('sh', ['./gradlew', 'assembleDebug'], options)
 if (run.error) throw run.error
 if (run.status !== 0) process.exit(run.status ?? 1)
 const output = 'out/Derasarium-staging-debug.apk'

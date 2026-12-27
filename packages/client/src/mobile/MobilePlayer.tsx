@@ -1,5 +1,5 @@
 import createSudoku from '@derasarium/games/competitive-sudoku'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Component, lazy, Suspense, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import BrandLockup from '../components/BrandLockup'
 import { ChevronRightIcon, PlayIcon } from '../components/icons'
 import { SudokuBoard } from '../game-loader/SudokuBoard'
@@ -8,22 +8,26 @@ import OfflineTower from './OfflineTower'
 import RoundResult from './RoundResult'
 import './mobile-player.css'
 
-const GAMES = [
-  {
-    id: 'competitive-sudoku',
-    title: 'Competitive Sudoku',
-    genre: 'Logic puzzle',
-    description: 'Solve a 6 × 6 grid and race your own clock.',
-  },
-  {
-    id: 'stack-tower',
-    title: 'Stack Tower',
-    genre: 'Timing game',
-    description: 'Time each drop and build as high as you can.',
-  },
-] as const
+import { games, categories, type Category, type Game } from './catalog'
 
-type Game = typeof GAMES[number]
+const OfflineBoards = lazy(() => import('./boards'))
+const OfflineArcade = lazy(() => import('./arcade'))
+const OfflineLexi = lazy(() => import('./puzzles/OfflineLexi'))
+const OfflineSpot = lazy(() => import('./puzzles/OfflineSpot'))
+
+class GameBoundary extends Component<{ children: ReactNode; onLibrary: () => void; onFinish: () => void }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch() { this.props.onFinish() }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return <section className="mobile-loading" role="alert">
+      <p>This game couldn’t open. If you installed it from the web, reopen the app online.</p>
+      <button type="button" className="mobile-btn" onClick={this.props.onLibrary}>Back to games</button>
+    </section>
+  }
+}
+
 type Overlay = 'pause' | 'leave' | null
 type RoundActions = { onFinish: () => void; onReplay: () => void; onLibrary: () => void }
 
@@ -119,6 +123,7 @@ export default function MobilePlayer({ active, backSignal, exitApp }: {
   backSignal: number
   exitApp: () => void
 }) {
+  const [filter, setFilter] = useState<Category>('All')
   const [game, setGame] = useState<Game | null>(null)
   const [round, setRound] = useState({ seed: 0, sequence: 0 })
   const [finished, setFinished] = useState(false)
@@ -194,7 +199,7 @@ export default function MobilePlayer({ active, backSignal, exitApp }: {
 
   const finishRound = useCallback(() => setFinished(true), [])
   const actions = { onFinish: finishRound, onReplay: startRound, onLibrary: showLibrary }
-  const paused = !active || overlay !== null
+  const props = { ...actions, seed: round.seed, paused: !active || overlay !== null }
   return (
     <div ref={player} className="mobile-player" data-screen={game?.id ?? 'library'}>
       <header className="mobile-top">
@@ -218,35 +223,37 @@ export default function MobilePlayer({ active, backSignal, exitApp }: {
 
       {game ? (
         <main key={game.id} className="mobile-game">
-          {game.id === 'competitive-sudoku' ? (
-            <OfflineSudoku key={round.sequence} seed={round.seed} paused={paused} {...actions} />
-          ) : (
-            <OfflineTower key={round.sequence} seed={round.seed} paused={paused} sound={sound}
-              onToggleSound={() => setSound((enabled) => !enabled)} {...actions} />
-          )}
+          <GameBoundary key={round.sequence} onLibrary={showLibrary} onFinish={finishRound}>
+            <Suspense fallback={<p role="status" className="mobile-loading">Loading {game.title}…</p>}>
+              {game.id === 'competitive-sudoku' ? <OfflineSudoku {...props} />
+                : game.id === 'stack-tower' ? <OfflineTower {...props} sound={sound} onToggleSound={() => setSound(value => !value)} />
+                : game.id === 'lexiduel' ? <OfflineLexi {...props} />
+                : game.id === 'spot-the-difference' ? <OfflineSpot {...props} />
+                : game.category === 'Board' ? <OfflineBoards {...props} gameId={game.id} />
+                : <OfflineArcade {...props} gameId={game.id} />}
+            </Suspense>
+          </GameBoundary>
         </main>
       ) : (
         <main ref={library} className="mobile-library" data-mobile-library>
-          <h1>Games</h1>
+          <h1>Games <span>{games.length}</span></h1>
+          <div role="group" aria-label="Filter games" className="mobile-filters">
+            {categories.map(name => (
+              <button key={name} type="button" aria-pressed={filter === name} onClick={() => setFilter(name)}>
+                {name}
+              </button>
+            ))}
+          </div>
           <div className="mobile-library__cards">
-            {GAMES.map((item) => (
-              <article className="mobile-card" key={item.id}>
+            {games.filter(item => filter === 'All' || item.category === filter).map(item => (
+              <button key={item.id} type="button" className="mobile-card" data-game-id={item.id}
+                aria-label={`Play ${item.title}`} onClick={() => play(item)}>
                 <img className="mobile-card__cover" src={`/covers/${item.id}.webp`} alt="" />
-                <div className="mobile-card__body">
-                  <p className="mobile-card__genre">{item.genre}</p>
-                  <h2>{item.title}</h2>
-                  <p className="mobile-card__description">{item.description}</p>
-                  <button
-                    type="button"
-                    className="mobile-btn mobile-btn--primary mobile-card__play"
-                    data-game-id={item.id}
-                    aria-label={`Play ${item.title}`}
-                    onClick={() => play(item)}
-                  >
-                    <PlayIcon size={15} /> Play <ChevronRightIcon size={15} />
-                  </button>
-                </div>
-              </article>
+                <span className="mobile-card__body">
+                  <strong>{item.title}</strong>
+                  <span className="mobile-card__play"><PlayIcon size={14} /></span>
+                </span>
+              </button>
             ))}
           </div>
         </main>

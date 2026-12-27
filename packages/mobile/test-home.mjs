@@ -1,3 +1,4 @@
+import { playLibrary } from './play-library.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -7,14 +8,14 @@ import { chromium } from 'playwright-core'
 const live = process.argv.includes('--staging')
 const types = {
   '.webmanifest': 'application/manifest+json', '.html': 'text/html', '.js': 'text/javascript',
-  '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain',
+  '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.txt': 'text/plain',
 }
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost').pathname
   const file = url === '/mobile/play' ? '/mobile/play.html' : url
-  const root = file.startsWith('/covers/') ? '../client/public' : 'out/web'
+  const root = /^\/(covers|games)\//.test(file) ? '../client/public' : 'out/web'
   try {
-    if (!/^\/(mobile|covers)\/[a-z0-9/_-]+\.[a-z0-9]+$/i.test(file)) throw Error()
+    if (!/^\/(mobile|covers|games)\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+(?:\.[a-z0-9_-]+)+$/i.test(file)) throw Error()
     const body = readFileSync(join(root, file))
     res.writeHead(200, { 'Content-Type': types[extname(file)] })
     res.end(body)
@@ -49,7 +50,7 @@ try {
   const cdp = await context.newCDPSession(page)
   const { installabilityErrors: installErrors } = await cdp.send('Page.getInstallabilityErrors')
   check('Chromium installability ' + JSON.stringify(installErrors), installErrors.length === 0)
-  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, { timeout: 45000 })
   const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope)
   check('limited worker scope', scope === origin + '/mobile/')
   const cached = await page.evaluate(async () => {
@@ -57,7 +58,10 @@ try {
     return (await (await caches.open(key)).keys()).map(request => request.url)
   })
   check('only public player assets', cached.includes(launch) && cached.some(url => url.includes('/scene-')) &&
-    cached.every(url => url.startsWith(origin + '/mobile/') || ['/covers/competitive-sudoku.webp', '/covers/stack-tower.webp'].includes(new URL(url).pathname)))
+    cached.every(url => url.startsWith(origin + '/mobile/') || (url.startsWith(origin + '/') && /^\/(covers\/[a-z0-9-]+\.webp|games\/(neon-snake|memory-heist)\/[a-z0-9-]+\.(webp|jpg))$/.test(new URL(url).pathname))))
+  check('12 covers and 20 arcade art files available offline',
+    cached.filter(url => url.startsWith(origin + '/covers/')).length === 12 &&
+    cached.filter(url => url.startsWith(origin + '/games/')).length === 20)
   await page.close()
   await context.setOffline(true)
   const offline = await context.newPage()
@@ -84,6 +88,9 @@ try {
   await offline.locator('[data-game-id="stack-tower"]').tap()
   await offline.locator('[data-mobile-drop]:enabled').waitFor()
   check('lazy Tower scene works offline', await offline.locator('.mobile-tower canvas').count() > 0)
+  await offline.locator('[data-mobile-back]').tap()
+  await offline.getByRole('button', { name: 'Leave game' }).tap()
+  await playLibrary(offline, check)
   check('no runtime errors ' + JSON.stringify(errors), errors.length === 0)
   console.log(live ? 'Staging' : 'Local', 'home screen:', passed, 'passed, 0 failed')
 } finally {
