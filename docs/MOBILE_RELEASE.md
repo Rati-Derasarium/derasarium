@@ -1,0 +1,38 @@
+# Build and install Derasarium
+
+## Home screen on staging
+
+Open [the staging player](https://staging.derasarium.com/mobile/play) while online. On [iPhone](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27), use Safari, Share, Add to Home Screen, enable Open as Web App when offered and tap Add. On [Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en), open the Chrome menu and choose Add to Home screen and Install. Launch once online from the new icon before testing offline. Clearing site data or OS storage eviction requires another online launch.
+
+## Build from a clean checkout
+
+Use Node 24 and the root's pinned npm 11.21.1. Run commands at the repository root. Install dependencies with `npm ci`. No backend, database or API keys are needed. Use [Capacitor 8 setup](https://capacitorjs.com/docs/v8/getting-started/environment-setup) for platform prerequisites.
+
+| Command | Result |
+| --- | --- |
+| `npm run mobile:build` | Type-check the player, produce the native web bundle and verify the offline boundary. |
+| `npm run mobile:sync` | Build once, update both native projects and byte-compare their files against the bundle. |
+| `npm run mobile:android` | Build, sync and check Android, then run the Gradle wrapper and print the debug APK checksum. |
+| `npm run mobile:ios` | Build, sync and check the iOS project for Xcode. |
+| `npm --workspace=@derasarium/mobile run icons` | Regenerate icons and splash artwork from the client brand mark. |
+
+### Android
+
+Set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to an authorized local SDK. Install stable SDK Platform 36, Build Tools 35.0.0 and 36.0.0, and Platform Tools using [Google's SDK tools](https://developer.android.com/tools/sdkmanager). Add Platform Tools to PATH. The Gradle wrapper fetches checked build tooling on first use. No global Gradle installation is needed.
+
+After `npm run mobile:android`, verify `packages/mobile/out/Derasarium-staging-debug.apk` with Build Tools `apksigner verify --verbose`. Confirm the application ID with `aapt dump badging`. For one authorized development handset with debugging enabled, run the following.
+
+```sh
+adb devices
+adb install -r packages/mobile/out/Derasarium-staging-debug.apk
+```
+
+Use `adb -s SERIAL` for a specific handset when several are connected. A debug certificate is local to its build machine. If Android reports a signing mismatch, stop and identify the installed build before removing anything. Keep signing keys, SDK paths, APKs and credentials outside version control.
+
+### iOS
+
+On a Mac, run `npm run mobile:ios`, then open `packages/mobile/ios/App/App.xcodeproj`. Resolve Swift packages and run the App scheme in an iPhone simulator. For an authorized physical device, select the development team locally, confirm the staging identifier and use Xcode Run. Syncing files on Windows does not compile Swift or sign an iPhone app.
+
+## Delivery and recovery
+
+Run [the checks and device matrix](MOBILE_TESTING.md). Use the project's reviewed staging process for the web preview. Retain the accepted revision and verified debug APK checksum for internal testing. For a bad preview, deploy a reviewed revert on staging and restart the installed web app online. For native rollback, rebuild known-good code with the same identity and signing key and a higher build number. No database rollback is involved. This workflow does not publish to either store or interact with production.

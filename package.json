@@ -4,6 +4,12 @@
   "private": true,
   "scripts": {
     "build": "npm --workspace=@derasarium/client run build",
+    "mobile:build": "npm --workspace=@derasarium/mobile run build",
+    "mobile:sync": "npm --workspace=@derasarium/mobile run sync",
+    "mobile:test:home": "npm --workspace=@derasarium/mobile run test:home",
+    "mobile:android": "npm --workspace=@derasarium/mobile run android",
+    "mobile:ios": "npm --workspace=@derasarium/mobile run ios",
+    "mobile:smoke": "npm --workspace=@derasarium/mobile run smoke",
     "build:client": "npm --workspace=@derasarium/client run build",
     "build:server": "tsc --project packages/server/tsconfig.json --noEmit",
     "start:server": "npm --workspace=@derasarium/server run start",

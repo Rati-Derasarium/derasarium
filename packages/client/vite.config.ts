@@ -1,4 +1,5 @@
-import { dirname, relative } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { dirname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv, normalizePath } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -34,6 +35,16 @@ export default defineConfig(({ mode }) => {
     name: 'derasarium-deployment-identity',
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'deployment.json', source: JSON.stringify({ ...deployment, apiOrigin: env.VITE_API_URL ?? 'local', commercialMoneyEnabled: false }) });
+    },
+  }, {
+    name: 'derasarium-staging-mobile',
+    apply: 'build',
+    writeBundle({ dir }) {
+      if (deployment.environment !== 'staging') return
+      if (!dir) throw new Error('Missing staging output directory')
+      execFileSync(process.execPath, ['home-screen.mjs', resolve(dir, 'mobile')], {
+        cwd: fileURLToPath(new URL('../mobile/', import.meta.url)), stdio: 'inherit',
+      })
     },
   }],
   define: {

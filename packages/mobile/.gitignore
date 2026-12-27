@@ -1,0 +1,8 @@
+dist/
+*.keystore
+*.jks
+*.mobileprovision
+*.p8
+*.p12
+*.ipa
+.DS_Store
