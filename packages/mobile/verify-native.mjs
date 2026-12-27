@@ -23,8 +23,8 @@ android('Staging application ID and namespace', () => {
   assert.match(androidGradle(), /^\s*namespace = "com\.derasarium\.app\.staging"$/m)
 })
 android('Release version and build number', () => {
-  assert.match(androidGradle(), /^\s*versionName "0\.4\.0"$/m)
-  assert.match(androidGradle(), /^\s*versionCode 4$/m)
+  assert.match(androidGradle(), /^\s*versionName "0\.5\.0"$/m)
+  assert.match(androidGradle(), /^\s*versionCode 5$/m)
 })
 android('Android SDK versions', () => {
   assert.match(variables(), /^\s*minSdkVersion = 24$/m)
@@ -55,8 +55,8 @@ function xcodeSetting(key, expected, occurrences) {
 
 ios('Staging bundle ID in both configurations', () => xcodeSetting('PRODUCT_BUNDLE_IDENTIFIER', appId, 2))
 ios('Marketing version and build number', () => {
-  xcodeSetting('MARKETING_VERSION', '0.4.0', 2)
-  xcodeSetting('CURRENT_PROJECT_VERSION', '4', 2)
+  xcodeSetting('MARKETING_VERSION', '0.5.0', 2)
+  xcodeSetting('CURRENT_PROJECT_VERSION', '5', 2)
 })
 ios('iOS 15.4 deployment target', () => xcodeSetting('IPHONEOS_DEPLOYMENT_TARGET', '15.4', 4))
 ios('No specific team, certificate or provisioning profile', () => {

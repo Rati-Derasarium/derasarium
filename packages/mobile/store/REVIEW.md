@@ -1,6 +1,6 @@
 # Derasarium · Store review draft
 
-**Internal preview only. Submission is on hold.** Version 0.4.0, build 4 uses the staging identifier `com.derasarium.app.staging`. Neither the debug APK nor the unsigned Android App Bundle is a store release. No store credentials belong in this folder.
+**Internal preview only. Submission is on hold.** Version 0.5.0, build 5 uses the staging identifier `com.derasarium.app.staging`. Neither the debug APK nor the unsigned Android App Bundle is a store release. No store credentials belong in this folder.
 
 ## Store listing
 

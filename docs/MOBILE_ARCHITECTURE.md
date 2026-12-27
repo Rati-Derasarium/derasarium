@@ -6,7 +6,7 @@ Derasarium combines an offline library of all 12 games with a separate staging s
 
 | Boundary | Decision |
 | --- | --- |
-| App identity | Derasarium 0.4.0, build 4. Android and iOS both use `com.derasarium.app.staging`. The eventual production identifier is unregistered by this change. |
+| App identity | Derasarium 0.5.0, build 5. Android and iOS both use `com.derasarium.app.staging`. The eventual production identifier is unregistered by this change. |
 | Repository | Develop in a feature branch from staging. Keep both native projects in `packages/mobile`. Commit project files, launcher artwork and the Gradle wrapper. Exclude SDKs, build products, signing material and generated copies of the web bundle. |
 | Toolchain | Root npm lockfile, Capacitor 8, React 19 and Vite. Android uses JDK 21, Gradle 8.14.3, API 36 and min SDK 24 with WebView 108+. iOS uses Swift Package Manager, deployment target 15.4 and a Mac with Xcode 26+. |
 | Configuration | The mobile build has a dedicated HTML entry, restrictive content policy, no remote server URL and no website environment file loading. Capacitor App handles lifecycle events. The app-local OnlinePlayer plugin accepts a fixed tab name. |
@@ -51,5 +51,12 @@ The server reads and creates pending receipts at `/api/account/deletion-request`
 See the [private review worksheet](../packages/mobile/store/REVIEW.md) for operational deletion, disclosures, signing and remaining release requirements.
 
 Private tournament hosting, commercial services, production app identifiers, store signing and distribution are outside this staging build.
+
+## Phase 5 | Practice and offline availability
+
+- The native library contains all 12 games. In the web player, the registered worker checks the current version of its public files before the library reports **Offline ready**. A failed installation drops its incomplete cache. A requested repair can refill missing files. The player remains open during checks and updates.
+- The star on each cover toggles a favorite. The Favorites view shows saved games. Pause shows the controls and objective of the current practice game. Replays and leaving a game preserve the practice preferences.
+- The sole practice preference record is `derasarium.practice.preferences.v1`. It holds known game IDs and the sound toggle, shared by practice games that have sound controls. The library works in memory if storage is unavailable. Settings can remove this one record. This control never affects sign-in, online data, unrelated storage, the service worker or its offline cache.
+- The simulator export is an explicit command for a Mac. It does not run a cloud job, pay for compute, provision an iPhone or submit a store build.
 
 See [build and release](MOBILE_RELEASE.md) and [testing](MOBILE_TESTING.md).

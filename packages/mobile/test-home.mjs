@@ -6,12 +6,18 @@ import { extname, join } from 'node:path'
 import { chromium } from 'playwright-core'
 
 const live = process.argv.includes('--staging')
+let failOfflineAsset = !live
 const types = {
   '.webmanifest': 'application/manifest+json', '.html': 'text/html', '.js': 'text/javascript',
   '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.txt': 'text/plain',
 }
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost').pathname
+  if (failOfflineAsset && url === '/covers/competitive-sudoku.webp') {
+    res.writeHead(503)
+    res.end()
+    return
+  }
   const file = url === '/mobile/play' ? '/mobile/play.html' : url
   const root = /^\/(covers|games)\//.test(file) ? '../client/public' : 'out/web'
   try {
@@ -47,6 +53,16 @@ try {
   check('private page and install manifest', await page.evaluate(() =>
     document.querySelector('meta[name=robots]')?.content.includes('noindex') &&
     document.querySelector('link[rel=manifest]')?.href.endsWith('/mobile/manifest.webmanifest')))
+  if (!live) {
+    await page.locator('[data-offline-state="failed"]').waitFor({ timeout: 45000 })
+    const retry = page.locator('[data-retry-offline]')
+    check('failed precache offers retry in the practice library',
+      await retry.isVisible() && await page.locator('[data-game-id="competitive-sudoku"]').isVisible())
+    failOfflineAsset = false
+    await retry.tap()
+  }
+  await page.locator('[data-offline-state="ready"]').waitFor({ timeout: 45000 })
+  check('complete install reports offline readiness', await page.locator('[data-retry-offline]').count() === 0)
   const cdp = await context.newCDPSession(page)
   const { installabilityErrors: installErrors } = await cdp.send('Page.getInstallabilityErrors')
   check('Chromium installability ' + JSON.stringify(installErrors), installErrors.length === 0)
@@ -87,7 +103,9 @@ try {
     await page.locator('[data-mobile-library]').waitFor()
   }
   const cached = await page.evaluate(async () => {
-    const key = (await caches.keys()).find(key => key.startsWith('derasarium-player-'))
+    const version = document.querySelector('meta[name=derasarium-offline-version]')?.content
+    const key = 'derasarium-player-' + version
+    if (!version || !await caches.has(key)) return []
     return (await (await caches.open(key)).keys()).map(request => request.url)
   })
   check('only public player assets', cached.includes(launch) && cached.some(url => url.includes('/scene-')) &&
@@ -101,6 +119,8 @@ try {
   offline.on('pageerror', err => errors.push(err.message))
   const response = await offline.goto(launch)
   check('cold offline launch served from service worker', response.fromServiceWorker())
+  await offline.locator('[data-offline-state="ready"]').waitFor()
+  check('existing installation verifies offline readiness', await offline.locator('[data-retry-offline]').count() === 0)
   await offline.locator('[data-open-online="play"]:disabled').waitFor()
   check('online actions disabled offline', await offline.locator('[data-open-online]:disabled').count() === 3)
   await offline.goto(origin + '/mobile/online?tab=play')

@@ -2,7 +2,7 @@
 
 ## Home screen on staging
 
-Open [the staging player](https://staging.derasarium.com/mobile/play) while online. On [iPhone](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27), use Safari, Share, Add to Home Screen, enable Open as Web App when offered and tap Add. On [Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en), open the Chrome menu and choose Add to Home screen and Install. Launch once online from the new icon before testing offline. To update an existing preview, open once online, close all player windows and reopen. Clearing site data or OS storage eviction requires another online launch.
+Open [the staging player](https://staging.derasarium.com/mobile/play) while online. On [iPhone](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27), use Safari, Share, Add to Home Screen, enable Open as Web App when offered and tap Add. On [Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en), open the Chrome menu and choose Add to Home screen and Install. Launch once online from the new icon and wait for **Offline ready** before disconnecting. If setup fails, reconnect and choose **Retry**. If the browser cannot save the games, keep it online. To update an existing preview, open once online, close all player windows and reopen. Clearing site data or OS storage eviction requires another online launch.
 
 Choose **Play online**, **Tournaments** or **Account** from the library. Sign in with a staging account or create one using an email code. **Practice** returns to offline games. The app requires an internet connection for live play. A home-screen installation and a native installation may require separate sign-ins.
 
@@ -46,6 +46,12 @@ Use `adb -s SERIAL` for a specific handset when several are connected. A debug c
 Check Apple menu → About This Mac against [Apple’s supported models](https://support.apple.com/en-us/120282) and [Xcode requirements](https://developer.apple.com/xcode/system-requirements). Some Intel Macs running macOS Sequoia 15.6 can use Xcode 26 through 26.3. For an older machine, use an authorized hosted macOS runner with Xcode 26 or later for an unsigned simulator build. Distribution signing and TestFlight require a separate Apple Developer team setup. No remote builds or paid services are enabled by these commands.
 
 On a Mac, run `npm run mobile:ios`, then run `bash packages/mobile/ios-preflight.sh` for an unsigned Release simulator build, identity checks and privacy manifest validation. Open `packages/mobile/ios/App/App.xcodeproj`. Resolve Swift packages and run the App scheme in an iPhone simulator. For an authorized physical device, select the development team locally, confirm the staging identifier and use Xcode Run. Syncing files on Windows does not compile Swift or sign an iPhone app.
+
+### iOS simulator handoff
+
+Run `npm ci` and `npm run mobile:ios:preview` from the repository root on a compatible Mac with the [Xcode and simulator SDKs](https://developer.apple.com/xcode/system-requirements/) above. The command builds the offline player, syncs the native project, checks the simulator build and its identity, then exports `packages/mobile/out/Derasarium-0.5.0-staging-simulator.zip` and prints its SHA-256. Only collect the artifact after a successful command. Unzip it and drag App.app into a compatible running Simulator. Use the same processor architecture as the build host.
+
+The same command can run on an authorized private macOS runner using a clean staging checkout. No CI runner or paid service is enabled by this repository. Confirm any hosting cost before starting one. This ZIP is for Simulator only. On an older Mac without a supported Xcode, use the iPhone home-screen preview until a compatible Mac is available.
 
 ## Delivery and recovery
 

@@ -1,14 +1,17 @@
 import createSudoku from '@derasarium/games/competitive-sudoku'
 import { Component, lazy, Suspense, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import BrandLockup from '../components/BrandLockup'
-import { ChevronRightIcon, PlayIcon, TrophyIcon, UserIcon, UsersIcon } from '../components/icons'
+import { ChevronRightIcon, TrophyIcon, UserIcon, UsersIcon } from '../components/icons'
 import { SudokuBoard } from '../game-loader/SudokuBoard'
 import { SudokuTime } from '../game-loader/SudokuMatch'
 import OfflineTower from './OfflineTower'
 import RoundResult from './RoundResult'
 import './mobile-player.css'
-
-import { games, categories, type Category, type Game } from './catalog'
+import './game-layouts.css'
+import type { Game } from './catalog'
+import { LibraryTools, PracticeGames, type OfflineState, type PracticeFilter } from './PracticeLibrary'
+import { instructions } from './instructions'
+import { PracticeSound, usePracticePreferences, type PracticePreferences } from './preferences'
 
 const OfflineBoards = lazy(() => import('./boards'))
 const OfflineArcade = lazy(() => import('./arcade'))
@@ -28,7 +31,7 @@ class GameBoundary extends Component<{ children: ReactNode; onLibrary: () => voi
   }
 }
 
-type Overlay = 'pause' | 'leave' | null
+type Overlay = 'pause' | 'leave' | 'settings' | 'reset' | null
 type RoundActions = { onFinish: () => void; onReplay: () => void; onLibrary: () => void }
 
 const nextSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]
@@ -75,8 +78,11 @@ function OfflineSudoku({ seed, paused, onFinish, onReplay, onLibrary }: RoundAct
   )
 }
 
-function RoundDialog({ overlay, close, confirm }: {
+function PlayerDialog({ overlay, game, settings, open, close, confirm }: {
   overlay: Overlay
+  game: Game | null
+  settings: PracticePreferences
+  open: (overlay: Overlay) => void
   close: () => void
   confirm: () => void
 }) {
@@ -95,6 +101,7 @@ function RoundDialog({ overlay, close, confirm }: {
   }, [overlay])
 
   const leaving = overlay === 'leave'
+  const reset = overlay === 'reset'
   return (
     <dialog
       ref={dialog}
@@ -106,14 +113,37 @@ function RoundDialog({ overlay, close, confirm }: {
         close()
       }}
     >
-      <h2 id="mobile-dialog-title">{leaving ? 'Leave this game?' : 'Game paused'}</h2>
-      <p id="mobile-dialog-detail">{leaving ? 'Your current run will end.' : 'Resume when you’re ready.'}</p>
-      <div className="mobile-dialog__actions">
-        <button type="button" ref={resume} className="mobile-btn mobile-btn--primary" onClick={close}>
-          {leaving ? 'Keep playing' : 'Resume'}
+      {overlay === 'settings' ? <>
+        <h2 id="mobile-dialog-title">Practice settings</h2>
+        <p id="mobile-dialog-detail">Favorites and sounds apply to everyone using this app on this device. They don’t sync to your account.</p>
+        <button type="button" role="switch" aria-checked={settings.sound} aria-label="Game sounds"
+          className="practice-sound" onClick={settings.toggleSound}>
+          Game sounds <span aria-hidden="true">{settings.sound ? 'On' : 'Off'}</span>
         </button>
-        {leaving && <button type="button" className="mobile-btn" onClick={confirm}>Leave game</button>}
-      </div>
+        {settings.temporary && <p role="status">Storage unavailable. Changes apply only until you close the app.</p>}
+        <button type="button" className="practice-reset" onClick={() => open('reset')}>Reset practice settings</button>
+        <button className="mobile-btn mobile-btn--primary practice-done" type="button" ref={resume} onClick={close}>Done</button>
+      </> : reset ? <>
+        <h2 id="mobile-dialog-title">Reset practice settings?</h2>
+        <p id="mobile-dialog-detail">Remove your favorites here and turn sounds on. Your account, matches and coins stay the same.</p>
+        <div className="mobile-dialog__actions">
+          <button type="button" className="mobile-btn" ref={resume} onClick={close}>Cancel</button>
+          <button type="button" className="mobile-btn mobile-btn--primary" onClick={confirm}>Reset settings</button>
+        </div>
+      </> : game && <>
+        <h2 id="mobile-dialog-title">{leaving ? 'Leave this game?' : 'Game paused'}</h2>
+        {leaving ? <p id="mobile-dialog-detail">Your current run will end.</p>
+          : <>
+            <h3>How to play {game.title}</h3>
+            <p id="mobile-dialog-detail">{instructions[game.id]}</p>
+          </>}
+        <div className="mobile-dialog__actions">
+          <button type="button" ref={resume} className="mobile-btn mobile-btn--primary" onClick={close}>
+            {leaving ? 'Keep playing' : 'Resume'}
+          </button>
+          {leaving && <button type="button" className="mobile-btn" onClick={confirm}>Leave game</button>}
+        </div>
+      </>}
     </dialog>
   )
 }
@@ -121,7 +151,9 @@ function RoundDialog({ overlay, close, confirm }: {
 export type OnlineTab = 'play' | 'tournaments' | 'account'
 type OpenOnline = (tab: OnlineTab) => Promise<void>
 
-function OnlineMenu({ openOnline }: { openOnline: OpenOnline }) {
+function OnlineMenu({ openOnline, offlineState, retryOffline }: {
+  openOnline: OpenOnline; offlineState: OfflineState; retryOffline?: () => void
+}) {
   const [connected, setConnected] = useState(navigator.onLine)
   const [opening, setOpening] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -154,24 +186,33 @@ function OnlineMenu({ openOnline }: { openOnline: OpenOnline }) {
         </button>
       ))}
     </nav>
+    {offlineState === 'failed' && <div className="practice-install" role="status">
+      <span>Games couldn’t finish downloading. Stay online and try again.</span>
+      <button data-retry-offline className="mobile-btn" type="button" onClick={retryOffline} disabled={!connected}>Retry</button>
+    </div>}
+    {offlineState === 'unsupported' && <p className="mobile-connect-note">This browser can’t save games for offline play.</p>}
     {(!connected || failed) && <p role="status" className="mobile-connect-note">
-      {!connected ? 'You’re offline. All 12 games are ready for practice.' : 'Couldn’t open online play. Check your connection and try again.'}
+      {connected ? 'Couldn’t open online play. Check your connection and try again.'
+        : offlineState === 'ready' ? 'You’re offline. All 12 games are ready for practice.'
+          : 'You’re offline. Reconnect to load games.'}
     </p>}
   </>
 }
 
-export default function MobilePlayer({ active, backSignal, exitApp, openOnline }: {
+export default function MobilePlayer({ active, backSignal, exitApp, openOnline, offlineState = 'ready', retryOffline }: {
+  offlineState?: OfflineState
+  retryOffline?: () => void
   openOnline: OpenOnline
   active: boolean
   backSignal: number
   exitApp: () => void
 }) {
-  const [filter, setFilter] = useState<Category>('All')
+  const [filter, setFilter] = useState<PracticeFilter>('All')
   const [game, setGame] = useState<Game | null>(null)
   const [round, setRound] = useState({ seed: 0, sequence: 0 })
   const [finished, setFinished] = useState(false)
   const [overlay, setOverlay] = useState<Overlay>(null)
-  const [sound, setSound] = useState(true)
+  const settings = usePracticePreferences()
   const lastSignal = useRef(backSignal)
   const lastGame = useRef<Game['id'] | null>(null)
   const player = useRef<HTMLDivElement>(null)
@@ -179,7 +220,7 @@ export default function MobilePlayer({ active, backSignal, exitApp, openOnline }
   const libraryScroll = useRef(0)
   const back = useRef<HTMLButtonElement>(null)
 
-  const closeOverlay = useCallback(() => setOverlay(null), [])
+  const closeOverlay = useCallback(() => setOverlay(current => current === 'reset' ? 'settings' : null), [])
   const showLibrary = useCallback(() => {
     setOverlay(null)
     setGame(null)
@@ -258,7 +299,7 @@ export default function MobilePlayer({ active, backSignal, exitApp, openOnline }
           ) : (
             <>
               <BrandLockup size="md" />
-              <span className="mobile-offline"><span aria-hidden="true" />Offline ready</span>
+              <LibraryTools state={offlineState} openSettings={() => setOverlay('settings')} />
             </>
           )}
         </div>
@@ -266,43 +307,34 @@ export default function MobilePlayer({ active, backSignal, exitApp, openOnline }
 
       {game ? (
         <main key={game.id} className="mobile-game">
-          <GameBoundary key={round.sequence} onLibrary={showLibrary} onFinish={finishRound}>
-            <Suspense fallback={<p role="status" className="mobile-loading">Loading {game.title}…</p>}>
-              {game.id === 'competitive-sudoku' ? <OfflineSudoku {...props} />
-                : game.id === 'stack-tower' ? <OfflineTower {...props} sound={sound} onToggleSound={() => setSound(value => !value)} />
-                : game.id === 'lexiduel' ? <OfflineLexi {...props} />
-                : game.id === 'spot-the-difference' ? <OfflineSpot {...props} />
-                : game.category === 'Board' ? <OfflineBoards {...props} gameId={game.id} />
-                : <OfflineArcade {...props} gameId={game.id} />}
-            </Suspense>
-          </GameBoundary>
+          <PracticeSound.Provider value={settings}>
+            <GameBoundary key={round.sequence} onLibrary={showLibrary} onFinish={finishRound}>
+              <Suspense fallback={<p role="status" className="mobile-loading">Loading {game.title}…</p>}>
+                {game.id === 'competitive-sudoku' ? <OfflineSudoku {...props} />
+                  : game.id === 'stack-tower' ? <OfflineTower {...props} sound={settings.sound} onToggleSound={settings.toggleSound} />
+                  : game.id === 'lexiduel' ? <OfflineLexi {...props} />
+                  : game.id === 'spot-the-difference' ? <OfflineSpot {...props} />
+                  : game.category === 'Board' ? <OfflineBoards {...props} gameId={game.id} />
+                  : <OfflineArcade {...props} gameId={game.id} />}
+              </Suspense>
+            </GameBoundary>
+          </PracticeSound.Provider>
         </main>
       ) : (
         <main ref={library} className="mobile-library" data-mobile-library>
-          <OnlineMenu openOnline={openOnline} />
-          <h1>Practice <span>{games.length}</span></h1>
-          <div role="group" aria-label="Filter games" className="mobile-filters">
-            {categories.map(name => (
-              <button key={name} type="button" aria-pressed={filter === name} onClick={() => setFilter(name)}>
-                {name}
-              </button>
-            ))}
-          </div>
-          <div className="mobile-library__cards">
-            {games.filter(item => filter === 'All' || item.category === filter).map(item => (
-              <button key={item.id} type="button" className="mobile-card" data-game-id={item.id}
-                aria-label={`Play ${item.title}`} onClick={() => play(item)}>
-                <img className="mobile-card__cover" src={`/covers/${item.id}.webp`} alt="" />
-                <span className="mobile-card__body">
-                  <strong>{item.title}</strong>
-                  <span className="mobile-card__play"><PlayIcon size={14} /></span>
-                </span>
-              </button>
-            ))}
-          </div>
+          <OnlineMenu openOnline={openOnline} offlineState={offlineState} retryOffline={retryOffline} />
+          {settings.temporary && <p className="practice-storage" role="status">Settings can’t be saved. Changes apply only in this session.</p>}
+          <PracticeGames filter={filter} select={setFilter} settings={settings} play={play} />
         </main>
       )}
-      <RoundDialog overlay={overlay} close={closeOverlay} confirm={showLibrary} />
+      <PlayerDialog overlay={overlay} open={setOverlay} game={game} settings={settings}
+        close={closeOverlay} confirm={() => {
+          if (overlay === 'reset') {
+            settings.clear()
+            setFilter('All')
+            setOverlay('settings')
+          } else showLibrary()
+        }} />
     </div>
   )
 }

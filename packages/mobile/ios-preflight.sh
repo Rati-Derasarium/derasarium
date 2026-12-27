@@ -6,6 +6,10 @@ fail() {
     exit 1
 }
 
+if (( $# > 1 )) || [[ -n "${1:-}" && "${1:-}" != "--export" ]]; then
+    fail 'Usage: bash ios-preflight.sh [--export]'
+fi
+
 [[ "$(uname -s)" == Darwin ]] || fail 'Run on a Mac with Xcode 26 or later.'
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
@@ -34,8 +38,8 @@ expect_plist() {
     [[ "$actual" == "$2" ]] || fail "$1 is '$actual' (expected '$2')."
 }
 expect_plist CFBundleIdentifier com.derasarium.app.staging
-expect_plist CFBundleShortVersionString 0.4.0
-expect_plist CFBundleVersion 4
+expect_plist CFBundleShortVersionString 0.5.0
+expect_plist CFBundleVersion 5
 expect_plist MinimumOSVersion 15.4
 expect_plist CFBundleSupportedPlatforms:0 iPhoneSimulator
 [[ ! -e "$app/_CodeSignature" && ! -e "$app/embedded.mobileprovision" ]] || fail 'Unexpected app signature or provisioning profile.'
@@ -46,4 +50,13 @@ fi
 /usr/bin/plutil -lint "$app/PrivacyInfo.xcprivacy"
 /usr/bin/plutil -type NSPrivacyAccessedAPITypes -expect array "$app/PrivacyInfo.xcprivacy"
 cmp -s dist/index.html "$app/public/index.html" || fail 'Bundled offline entry is missing or stale.'
+if [[ "${1:-}" == "--export" ]]; then
+    mkdir -p out
+    archive="out/Derasarium-0.5.0-staging-simulator.zip"
+    /usr/bin/ditto -c -k --keepParent "$app" "$derived/preview.zip"
+    /usr/bin/unzip -tq "$derived/preview.zip"
+    mv "$derived/preview.zip" "$archive"
+    /usr/bin/shasum -a 256 "$archive"
+fi
+
 echo 'iOS preflight passed for the Release simulator app with app signing disabled.'

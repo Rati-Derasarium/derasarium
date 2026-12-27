@@ -1,6 +1,6 @@
 {
   "name": "@derasarium/mobile",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,6 +9,7 @@
     "sync": "npm run build && cap sync && node verify-sync.mjs",
     "android": "npm run build && cap sync android && node verify-sync.mjs android && node assemble.mjs",
     "ios": "npm run build && cap sync ios && node verify-sync.mjs ios",
+    "ios:preview": "npm run ios && bash ios-preflight.sh --export",
     "icons": "node icons.mjs",
     "check": "node verify-bundle.mjs",
     "smoke": "node --import tsx smoke.mjs",

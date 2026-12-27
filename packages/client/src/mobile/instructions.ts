@@ -1,0 +1,17 @@
+import type { Game } from './catalog'
+
+// Practice controls and goals only. Online formats have their own rules.
+export const instructions: Record<Game['id'], string> = {
+  'competitive-sudoku': 'Fill each row, column and 2×3 box with 1–6. Tap Pencil to try candidates. Each wrong entry adds five seconds.',
+  'stack-tower': 'Tap Drop block when the moving block lines up with the one below. Only the overlap stays. A complete miss ends the run.',
+  'neon-snake': 'Swipe or use the arrows to steer toward food. Leave room to turn as your snake grows and avoid your own tail.',
+  'blitz-chess': 'Choose a piece, then its destination. Protect your king and checkmate the computer before your clock runs out.',
+  checkers: 'Move diagonally and jump over opposing pieces to capture them. Take a jump when available. Reach the far side to crown a king.',
+  'connect-4': 'Tap a column to drop a piece. Line up four of your pieces horizontally, vertically or diagonally before the computer does.',
+  'lexiduel': 'Guess the hidden word. Use the clues after each guess to keep letters in the right place and reposition the others.',
+  'spot-the-difference': 'Compare the pictures and tap a difference in either one. Find as many as you can before time runs out. Misses cost points.',
+  'prism-drop': 'Move and rotate the falling pieces to fill rows. Use Hold to save a piece for later or Drop piece to place it immediately.',
+  '2048-blitz': 'Swipe or use the arrows to slide all tiles. Equal tiles merge into a bigger one. Build your largest tile in a corner.',
+  'memory-heist': 'Study the scene before it disappears. Answer questions about the objects or tap the blueprint to mark the diamond’s location.',
+  'penalty-clash': 'Tap to aim, hold and release to set power, then strike when the meter reaches gold. As keeper, tap a zone to dive.',
+}

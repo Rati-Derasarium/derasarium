@@ -1,0 +1,191 @@
+/* Tablet practice workspaces share the insets of the mobile player. */
+@media (min-width: 47rem) and (min-height: 36rem) {
+  .mobile-player .mobile-game {
+    --practice-inset-block: clamp(1.1rem, 3.5dvh, 2.5rem);
+    --practice-gap: clamp(1rem, 2.5vw, 1.75rem);
+  }
+
+  .mobile-player .mobile-sudoku .sudoku__layout {
+    width: min(100%, 63rem);
+    padding-block: var(--practice-inset-block) calc(var(--safe-bottom) + var(--practice-inset-block));
+  }
+
+  .mobile-player .mobile-sudoku .sudoku__header {
+    padding-block-end: 0.85rem;
+  }
+
+  .mobile-player .mobile-sudoku .sudoku__workbench {
+    grid-template-areas: 'board score' 'board tools';
+    grid-template-columns: minmax(0, 1.85fr) minmax(13rem, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 1rem var(--practice-gap);
+    padding-block-start: 1rem;
+  }
+
+  .mobile-player .mobile-sudoku .sudoku__table {
+    width: min(100%, max(20rem, 100dvh - 13rem - var(--safe-top) - var(--safe-bottom)));
+    justify-self: end;
+    margin-inline: 0;
+  }
+
+  .mobile-player .mobile-sudoku .sudoku__clocks > div {
+    padding: 0.75rem clamp(0.65rem, 1.5vw, 1rem);
+  }
+
+  .mobile-player .mobile-sudoku .sudoku__progress-list { margin-block-start: 0.7rem; }
+  .mobile-player .mobile-sudoku .sudoku__tools { padding-block-start: 1rem; }
+  .mobile-player .mobile-sudoku .sudoku__mode-button { min-height: 3rem; }
+  .mobile-player .mobile-sudoku .sudoku__digit { min-height: 3.5rem; }
+  .mobile-player .mobile-sudoku .sudoku__notes {
+    font-size: clamp(0.875rem, 3.15cqw, 1.15rem);
+  }
+
+  .mobile-player .mobile-arcade {
+    padding-block: var(--practice-inset-block) calc(var(--safe-bottom) + var(--practice-inset-block));
+  }
+
+  .mobile-player .mobile-arcade .arcade-work {
+    width: min(100%, 68rem);
+    grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr);
+    align-items: start;
+    gap: 1rem var(--practice-gap);
+  }
+
+  .mobile-player .mobile-arcade :is(.arcade-stats, .arcade-heist-heading) { grid-column: 1 / -1; }
+  .mobile-player .mobile-arcade .arcade-stats { padding-block: 0.65rem; }
+  .mobile-player .mobile-arcade .arcade-stats dd { font-size: var(--font-size-lg); }
+  .mobile-player .mobile-arcade .arcade-controls { gap: 0.7rem; }
+  .mobile-player .mobile-arcade .arcade-controls .mobile-btn { min-height: 3.15rem; }
+  .mobile-player .mobile-arcade .arcade-blitz-board {
+    width: min(100%, max(15rem, 100dvh - 12rem - var(--safe-top) - var(--safe-bottom)), 36rem);
+  }
+
+  .mobile-player .mobile-arcade .arcade-work--prism {
+    --prism-preview-width: 6.75rem;
+    --practice-prism-width: clamp(10rem, (100dvh - 12rem - var(--safe-top) - var(--safe-bottom)) / 2, 21rem);
+    width: min(100%, calc(var(--practice-prism-width) + var(--prism-preview-width) + 23rem + 2 * var(--practice-gap)));
+    grid-template-columns: minmax(0, max-content) minmax(12rem, 1fr);
+  }
+
+  .mobile-player .mobile-arcade .arcade-prism-stage {
+    grid-template-columns: minmax(0, var(--practice-prism-width)) var(--prism-preview-width);
+    gap: var(--practice-gap);
+  }
+
+  .mobile-player .mobile-arcade .arcade-prism-preview { padding: 0.6rem; }
+  .mobile-player .mobile-arcade .arcade-prism-piece { width: min(100%, 4.5rem); }
+  .mobile-player .mobile-arcade .arcade-prism-buttons {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .mobile-player .mobile-arcade .arcade-penalty-zones { gap: 0.5rem; }
+  .mobile-player .mobile-arcade .arcade-penalty-status {
+    inset-block-start: 0.9rem;
+    font-size: var(--font-size-md);
+  }
+
+  .mobile-player .offline-board:not(:has(> .mobile-result)) {
+    --board-width: clamp(20rem, 100dvh - 10rem - var(--safe-top) - var(--safe-bottom), 38rem);
+    --practice-board-panel: clamp(12rem, 24vw, 19rem);
+    width: min(100%, calc(var(--board-width) + var(--practice-board-panel) + var(--practice-gap) + var(--mobile-left) + var(--mobile-right)));
+    grid-template-columns: minmax(0, 1fr) var(--practice-board-panel);
+    grid-template-rows: auto auto 1fr;
+    column-gap: var(--practice-gap);
+    padding-block: var(--practice-inset-block) calc(var(--safe-bottom) + var(--practice-inset-block));
+  }
+
+  .mobile-player .offline-board__frame {
+    grid-area: 1 / 1 / span 3 / 2;
+    align-self: start;
+  }
+
+  .mobile-player .offline-board__clocks { grid-template-columns: 1fr; gap: 0.55rem; }
+  .mobile-player .offline-board__player { padding: 0.65rem 0.8rem; }
+  .mobile-player .offline-board__player-name strong { font-size: var(--font-size-md); }
+  .mobile-player :is(.offline-board__rank, .offline-board__file) { font-size: 0.8rem; }
+  .mobile-player .offline-board__details { grid-area: 2 / 2; }
+  .mobile-player .offline-board__promotion { grid-area: 3 / 2; align-self: start; }
+}
+
+@media (orientation: landscape) and (min-width: 34rem) and (max-height: 35.99rem) {
+  .mobile-player .mobile-arcade .arcade-work {
+    grid-template-columns: minmax(0, 1.15fr) minmax(13rem, 1fr);
+    align-items: start;
+  }
+
+  .mobile-player .mobile-arcade .arcade-stats { grid-area: 1 / 2; }
+  .mobile-player .mobile-arcade .arcade-controls { grid-area: 2 / 2; }
+  .mobile-player .mobile-arcade :is(.arcade-stage, .arcade-blitz-board, .arcade-prism-stage) {
+    grid-area: 1 / 1 / span 2;
+    justify-self: center;
+  }
+
+  .mobile-player .mobile-arcade .arcade-penalty-stage {
+    grid-area: 2 / 1;
+    width: min(100%, max(9rem, (100dvh - var(--mobile-top-height) - var(--safe-top) - var(--safe-bottom) - 5.9rem) * var(--practice-pitch-ratio, 1.24)));
+  }
+
+  .mobile-player .mobile-arcade .arcade-work--penalty .arcade-stats { grid-area: 1 / 1; }
+  .mobile-player .mobile-arcade .arcade-penalty-controls { grid-area: 1 / 2 / span 2; }
+  .mobile-player .mobile-arcade .arcade-penalty-zones .mobile-btn { padding-block: 0.2rem; }
+
+  .mobile-player .mobile-arcade :is(.arcade-snake-stage, .arcade-heist-stage) {
+    width: min(100%, (100dvh - var(--mobile-top-height) - var(--safe-top) - var(--safe-bottom) - 1.6rem) * 16 / 9);
+  }
+
+  .mobile-player .mobile-arcade .arcade-blitz-board {
+    width: min(100%, max(10rem, 100dvh - var(--mobile-top-height) - var(--safe-top) - var(--safe-bottom) - 1.6rem), 25rem);
+  }
+
+  .mobile-player .mobile-arcade .arcade-prism-stage {
+    --arcade-prism-width: clamp(6rem, (100dvh - var(--mobile-top-height) - var(--safe-top) - var(--safe-bottom) - 1.6rem) / 2, 15rem);
+  }
+
+  .mobile-player .mobile-arcade .arcade-prism-buttons {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .mobile-player .mobile-arcade .arcade-work:has(.arcade-heist-heading) .arcade-stage {
+    grid-row: 2 / span 2;
+  }
+
+  .mobile-player .mobile-arcade .arcade-work:has(.arcade-heist-heading) .arcade-controls {
+    grid-row: 2 / span 2;
+  }
+
+  .mobile-player .mobile-arcade .arcade-heist-heading {
+    grid-area: 1 / 1;
+    font-size: var(--font-size-base);
+  }
+}
+
+@media (orientation: landscape) and (min-width: 42rem) and (max-height: 35.99rem) {
+  .mobile-player .mobile-arcade .arcade-penalty-stage { --practice-pitch-ratio: 1.55; }
+}
+
+.local-lexi .ld-key,
+.local-lexi .ld-settings summary {
+  min-height: 2.75rem;
+}
+
+@media (orientation: landscape) and (min-width: 34rem) and (max-height: 35.99rem) {
+  .mobile-player .local-lexi { min-height: 17.5rem; }
+
+  .mobile-player .local-lexi:has(.local-lexi__actions) {
+    min-height: calc(17.5rem + 4.3rem + var(--safe-bottom));
+  }
+
+  .local-lexi .ld-shell {
+    width: min(100%, 52rem);
+    min-height: 0;
+    grid-template:
+      'players feedback' auto
+      'board keyboard' minmax(0, 1fr)
+      'board footer' auto
+      / minmax(9rem, 0.85fr) minmax(0, 1.6fr);
+    gap: 0.45rem clamp(0.75rem, 3vw, 1.5rem);
+  }
+
+  .local-lexi .ld-rules .ld-settings__panel { inset-inline: 0 auto; }
+}

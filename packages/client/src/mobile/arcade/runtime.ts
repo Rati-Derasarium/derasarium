@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { useLayoutEffect, useRef, type PointerEvent } from 'react'
+import { usePracticeSound } from '../preferences'
 
 export type ArcadeRunProps = {
   seed: number
@@ -93,7 +94,7 @@ export function useSound<T>(
   create: () => T,
   dispose: (audio: T) => void,
 ) {
-  const [enabled, setEnabled] = useState(true)
+  const { sound: enabled, toggleSound } = usePracticeSound()
   const audio = useRef<T | null>(null)
   const release = useRef(dispose)
   useLayoutEffect(() => { release.current = dispose }, [dispose])
@@ -111,7 +112,7 @@ export function useSound<T>(
       return audio.current
     },
     enabled,
-    toggle: () => setEnabled(value => !value),
+    toggle: toggleSound,
   }
 }
 

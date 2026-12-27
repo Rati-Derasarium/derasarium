@@ -23,27 +23,26 @@ const bundle = await build({
     },
   }],
 })
-const digest = createHash('sha256')
-const files = []
+const hash = body => createHash('sha256').update(body).digest('hex')
+const integrity = {}
+let html
 function publish(file, body) {
   const path = join(target, file)
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, body)
-  digest.update(file).update(body)
-  files.push('/mobile/' + file.replace(/\.html$/, ''))
+  integrity['/mobile/' + file.replace(/\.html$/, '')] = hash(body)
 }
 for (const output of bundle.output) {
   const file = output.fileName
   if (file.startsWith('covers/') || file.startsWith('games/')) {
     // The website already serves cover images and game art at these paths.
-    digest.update(file).update(output.source)
-    files.push('/' + file)
+    integrity['/' + file] = hash(output.source)
   } else if (file === 'index.html') {
-    publish('play.html', output.source.toString().replace('</head>', `
+    html = output.source.toString().replace('</head>', `
     <link rel="manifest" href="/mobile/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/mobile/icon-180.png" />
     <script type="module" src="/mobile/register.js"></script>
-  </head>`))
+  </head>`)
   } else {
     publish(file, output.type === 'chunk' ? output.code : output.source)
   }
@@ -51,7 +50,11 @@ for (const output of bundle.output) {
 for (const name of ['manifest.webmanifest', 'register.js', 'icon-180.png', 'icon-192.png', 'icon-512.png']) {
   publish(name, readFileSync(join('home', name)))
 }
+if (!html?.includes('</head>')) throw Error('Missing offline player HTML')
 const worker = readFileSync('home/worker.js', 'utf8')
-const version = digest.update(worker).digest('hex').slice(0, 20)
-writeFileSync(join(target, 'sw.js'), `const VERSION = "${version}"\nconst FILES = ${JSON.stringify(files)}\n${worker}`)
-console.log('Home screen build', version, files.length, 'offline files')
+// Derive the generation before inserting it into HTML, then hash the final bytes.
+const version = hash(JSON.stringify([hash(worker), hash(html), Object.entries(integrity).sort()])).slice(0, 20)
+publish('play.html', html.replace('</head>', `  <meta name="derasarium-offline-version" content="${version}" />
+  </head>`))
+writeFileSync(join(target, 'sw.js'), `const VERSION = "${version}"\nconst INTEGRITY = ${JSON.stringify(integrity)}\n${worker}`)
+console.log('Home screen build', version, Object.keys(integrity).length, 'offline files')
