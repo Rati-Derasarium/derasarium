@@ -20,7 +20,7 @@ export type PolicyType =
 
 export const CURRENT_POLICY_VERSIONS: Record<PolicyType, string> = {
   TERMS: "draft-1.1",
-  PRIVACY: "draft-1.1",
+  PRIVACY: "draft-1.2",
   COOKIES: "2026-08-18",
   RULES: "draft-1.1",
   WITHDRAWALS: "2026-08-18",

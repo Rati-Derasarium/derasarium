@@ -57,7 +57,7 @@ async function runLegalPolicyHelpSuite(): Promise<void> {
 
   check("All legacy and current policy types retain version identifiers", expectedPolicyTypes.concat("SANDBOX_NOTICE").every((p) => typeof CURRENT_POLICY_VERSIONS[p] === "string" && CURRENT_POLICY_VERSIONS[p].length > 0));
   check("Terms are marked draft pending legal review", CURRENT_POLICY_VERSIONS.TERMS === "draft-1.1");
-  check("Privacy is marked draft pending legal and implementation review", CURRENT_POLICY_VERSIONS.PRIVACY === "draft-1.1");
+  check("Privacy is marked draft pending legal and implementation review", CURRENT_POLICY_VERSIONS.PRIVACY === "draft-1.2");
   check("Competition rules are versioned as a product-aligned draft", CURRENT_POLICY_VERSIONS.RULES === "draft-1.1");
   check("Sandbox notice has a current draft version", CURRENT_POLICY_VERSIONS.SANDBOX_NOTICE === "draft-1.1");
 

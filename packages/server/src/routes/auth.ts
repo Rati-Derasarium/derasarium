@@ -1,3 +1,5 @@
+import { socialRouter, takeReceipt } from "../auth/socialFlow";
+import { providerEnabled } from "../auth/socialProviders";
 import { logger } from "../utils/safeLogger";
 import { CURRENT_POLICY_VERSIONS, type PolicyType, type PublicUser } from "@derasarium/shared";
 import { createHash, randomUUID } from "node:crypto";
@@ -35,6 +37,7 @@ import { normalizeRateLimitIp } from "../config/trustedProxy";
 import { db } from "../db/client";
 import {
   authSessionRevocations,
+  socialIdentities,
   emailVerificationOtps,
   emailVerificationTokens,
   passwordResetTokens,
@@ -441,6 +444,70 @@ authRouter.post("/register/verify-code", registerVerifyCodeLimiter, async (req, 
   });
 });
 
+authRouter.use("/social", socialRouter);
+
+authRouter.post("/social/complete", authLimiter, async (req, res) => {
+  const identity = takeReceipt(req.body?.ticket, req.body?.verifier);
+  if (!identity) {
+    res.status(400).json({ error: "This sign-in expired. Please try again." }); return;
+  }
+  const { provider, subjectHash, email } = identity;
+  const [link] = await db.select({ player: users }).from(socialIdentities)
+    .innerJoin(users, eq(socialIdentities.userId, users.id))
+    .where(and(eq(socialIdentities.provider, provider), eq(socialIdentities.subjectHash, subjectHash)));
+  if (link) {
+    const { player } = link;
+    if (player.status !== "active" || player.role !== "user" || !player.isEmailVerified) {
+      res.status(403).json({ error: "This account cannot use provider sign-in." }); return;
+    }
+    await recordReturnActivity(player.id, "login");
+    setSessionCookie(res, player);
+    res.json({ user: await toPublicUser(player) });
+    return;
+  }
+
+  // An email can locate an account, but can never authorize a link to it.
+  if (!email) {
+    res.status(400).json({ error: "A verified provider email is required the first time. Use your password or choose another account." });
+    return;
+  }
+  const existing = await db.query.users.findFirst({ where: sql`lower(${users.email}) = ${email}` });
+  const verificationToken = signEmailVerificationToken(email, { provider, subjectHash });
+  res.json({ step: existing ? "link" : "signup", provider, email, verificationToken });
+});
+
+authRouter.post("/social/link", authLimiter, async (req, res) => {
+  const proof = verifyEmailVerificationToken(req.body?.verificationToken);
+  const password = req.body?.password;
+  if (!proof?.social || !providerEnabled(proof.social.provider) || typeof password !== "string" || !password) {
+    res.status(400).json({ error: "Please start provider sign-in again." }); return;
+  }
+  const social = proof.social;
+  const player = await db.query.users.findFirst({ where: sql`lower(${users.email}) = ${proof.email}` });
+  if (!player || player.role !== "user" || player.status !== "active" || !player.isEmailVerified ||
+      !(await verifyPassword(password, player.passwordHash))) {
+    res.status(401).json({ error: "Unable to link. Check your password and account status." }); return;
+  }
+  const linked = await db.transaction(async tx => {
+    const [current] = await tx.select().from(users).where(eq(users.id, player.id)).for("update");
+    if (!current || current.status !== "active" || current.role !== "user" || !current.isEmailVerified ||
+        current.passwordHash !== player.passwordHash || current.email !== player.email || proof.exp * 1000 <= Date.now()) return false;
+    const [unused] = await tx.insert(authSessionRevocations)
+      .values({ sessionId: "ev:" + proof.jti, expiresAt: new Date(proof.exp * 1000) })
+      .onConflictDoNothing().returning();
+    if (!unused) return false;
+    const [created] = await tx.insert(socialIdentities).values({ ...social, userId: player.id })
+      .onConflictDoNothing().returning();
+    return Boolean(created);
+  });
+  if (!linked) {
+    res.status(409).json({ error: "This link is unavailable. Use your password to sign in." }); return;
+  }
+  await recordReturnActivity(player.id, "login");
+  setSessionCookie(res, player);
+  res.json({ user: await toPublicUser(player) });
+});
+
 authRouter.post("/signup", authLimiter, requireTurnstile({ action: "register" }), async (req, res) => {
   const {
     username,
@@ -490,7 +557,8 @@ authRouter.post("/signup", authLimiter, requireTurnstile({ action: "register" })
   }
 
   const verifiedEmailToken = verifyEmailVerificationToken(verificationToken);
-  if (!verifiedEmailToken || verifiedEmailToken.email !== normalizedEmail) {
+  if (!verifiedEmailToken || verifiedEmailToken.email !== normalizedEmail ||
+      (verifiedEmailToken.social && !providerEnabled(verifiedEmailToken.social.provider))) {
     res.status(400).json({ error: "Please verify your email address before creating an account." });
     return;
   }
@@ -569,6 +637,10 @@ authRouter.post("/signup", authLimiter, requireTurnstile({ action: "register" })
         })
         .returning();
 
+      if (verifiedEmailToken.social) {
+        await tx.insert(socialIdentities).values({ ...verifiedEmailToken.social, userId: user.id });
+      }
+
       // Atomically record durable legal acceptance records for Terms and Privacy
       await tx.insert(policyAcceptances).values([
         {
@@ -596,6 +668,10 @@ authRouter.post("/signup", authLimiter, requireTurnstile({ action: "register" })
   } catch (err: unknown) {
     const pgErr = err as { code?: string; constraint?: string };
     if (pgErr?.code === "23505") {
+      if (pgErr.constraint?.includes("social_identities")) {
+        res.status(409).json({ error: "This provider is already linked. Please sign in again." });
+        return;
+      }
       if (pgErr.constraint?.includes("username")) {
         res.status(409).json({ error: "That username is already taken." });
         return;
@@ -773,6 +849,7 @@ authRouter.post("/reset-password", authLimiter, async (req, res) => {
       .set({ passwordHash: newPasswordHash })
       .where(and(eq(users.id, consumed.userId), eq(users.status, "active")))
       .returning();
+    if (updated) await tx.delete(socialIdentities).where(eq(socialIdentities.userId, updated.id));
     return Boolean(updated);
   });
   if (!changed) {

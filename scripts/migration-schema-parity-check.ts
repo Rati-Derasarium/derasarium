@@ -48,9 +48,10 @@ async function applyMigrations(pool: Pool): Promise<void> {
     "0021_player_game_ratings.sql",
     "0022_product_analytics_events.sql",
     "0023_partner_referrals_and_commissions.sql",
+    "0024_social_identities.sql",
   ];
 
-  console.log("\nPhase 1: Applying migration chain (0000 -> 0023) to disposable database...\n");
+  console.log("\nPhase 1: Applying migration chain (0000 -> 0024) to disposable database...\n");
 
   const client = await pool.connect();
   try {
@@ -89,9 +90,10 @@ async function applyMigrations(pool: Pool): Promise<void> {
 async function verifySchema(pool: Pool): Promise<void> {
   console.log("\nPhase 2: Introspecting PostgreSQL Catalogs & Asserting Schema Parity...\n");
 
-  // 1. Verify all 19 expected tables exist
+  // 1. Verify all expected tables exist
   const expectedTables = [
     "users",
+    "social_identities",
     "email_verification_tokens",
     "email_verification_otps",
     "password_reset_tokens",

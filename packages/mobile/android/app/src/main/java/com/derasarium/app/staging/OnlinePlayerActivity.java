@@ -1,5 +1,6 @@
 package com.derasarium.app.staging;
 
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
@@ -36,10 +37,14 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import java.io.ByteArrayInputStream;
+import java.lang.ref.WeakReference;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Collections;
 import java.util.Map;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.json.JSONObject;
 
 public final class OnlinePlayerActivity extends AppCompatActivity {
     static final String EXTRA_TAB = "tab";
@@ -48,11 +53,48 @@ public final class OnlinePlayerActivity extends AppCompatActivity {
     private static final String OFFLINE_PATH = "/mobile/play";
     private static final String BACK_EVENT =
         "window.dispatchEvent(new Event('derasarium:back',{cancelable:true}))";
+    private static final Pattern SOCIAL_START_URL = Pattern.compile(
+        "https://api-staging[.]derasarium[.]com/api/auth/social/(?:google|apple)/start[?]target=native&challenge=[A-Za-z0-9_-]{43}"
+    );
+    private static final String SOCIAL_OBSERVER = """
+        (() => {
+            if (location.origin !== 'https://staging.derasarium.com' || location.pathname !== '/mobile/online'
+                || window.derasariumSocialNavigation) return;
+            let click;
+            let attempt;
+            document.addEventListener('click', event => {
+                if (!event.isTrusted) return;
+                const anchor = event.composedPath().find(node => node instanceof HTMLAnchorElement);
+                click = anchor && { event, href: anchor.href, time: performance.now() };
+            }, true);
+            Object.defineProperty(window, 'derasariumSocialNavigation', {
+                value: Object.freeze({
+                    consume(href, id) {
+                        const tapped = click;
+                        click = undefined;
+                        if (!tapped || tapped.event.defaultPrevented || tapped.href !== href
+                            || performance.now() - tapped.time > 1500) return false;
+                        attempt = id;
+                        return true;
+                    },
+                    deliver(id, ticket) {
+                        if (id !== attempt || location.origin !== 'https://staging.derasarium.com'
+                            || location.pathname !== '/mobile/online') return;
+                        attempt = undefined;
+                        window.dispatchEvent(new CustomEvent('derasarium:social', { detail: ticket }));
+                    }
+                })
+            });
+        })()
+        """;
     private static final long LOAD_TIMEOUT_MS = 30_000;
     private static final long BACK_TIMEOUT_MS = 1_000;
+    private static final long SOCIAL_RETURN_GRACE_MS = 750;
     private static final int MATCH_PARENT = FrameLayout.LayoutParams.MATCH_PARENT;
     private static final int WRAP_CONTENT = FrameLayout.LayoutParams.WRAP_CONTENT;
     private static final Map<String, String> NO_STORE = Collections.singletonMap("Cache-Control", "no-store");
+
+    private static WeakReference<OnlinePlayerActivity> awaitingSocialReturn = new WeakReference<>(null);
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private FrameLayout container;
@@ -61,6 +103,9 @@ public final class OnlinePlayerActivity extends AppCompatActivity {
     private String initialUrl;
     private String provisionalUrl;
     private boolean pageVisible;
+    private boolean committedOnlineDocument;
+    private String socialAttempt;
+    private boolean socialBrowserPaused;
     private Runnable loadTimeout;
     private Runnable backTimeout;
     private AlertDialog exitDialog;
@@ -110,6 +155,7 @@ public final class OnlinePlayerActivity extends AppCompatActivity {
             view.setBackgroundColor(getColor(R.color.online_player_canvas));
             WebSettings settings = view.getSettings();
             settings.setJavaScriptEnabled(true);
+            settings.setUserAgentString(settings.getUserAgentString() + " DerasariumPlayer/6");
             settings.setDomStorageEnabled(true);
             settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -131,6 +177,7 @@ public final class OnlinePlayerActivity extends AppCompatActivity {
     }
 
     private void watchLoad(WebView view, String url) {
+        invalidateOnlineDocument();
         cancelLoadTimeout();
         provisionalUrl = url;
         loadTimeout = () -> failLoad(view);
@@ -155,6 +202,7 @@ public final class OnlinePlayerActivity extends AppCompatActivity {
         WebView view = player;
         player = null;
         pageVisible = false;
+        invalidateOnlineDocument();
         cancelLoadTimeout();
         if (backTimeout != null) {
             handler.removeCallbacks(backTimeout);
@@ -170,10 +218,18 @@ public final class OnlinePlayerActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         if (player != null) player.onResume();
+        if (socialBrowserPaused) {
+            // Allow a browser redirect to reach the callback activity before treating a plain Back as cancellation.
+            String attempt = socialAttempt;
+            handler.postDelayed(() -> {
+                if (attempt.equals(socialAttempt)) completeSocialSignIn("cancelled");
+            }, SOCIAL_RETURN_GRACE_MS);
+        }
     }
 
     @Override
     protected void onPause() {
+        if (awaitingSocialReturn.get() == this) socialBrowserPaused = true;
         if (player != null) player.onPause();
         super.onPause();
     }
@@ -269,22 +325,101 @@ public final class OnlinePlayerActivity extends AppCompatActivity {
         return null;
     }
 
+    private static boolean isSocialStart(Uri url) {
+        if (!"api-staging.derasarium.com".equalsIgnoreCase(url.getHost())) return false;
+        String path = url.getPath();
+        if (path == null) return false;
+        // The API router also matches case variants and an optional trailing slash.
+        if (path.endsWith("/")) path = path.substring(0, path.length() - 1);
+        return "/api/auth/social/google/start".equalsIgnoreCase(path) || "/api/auth/social/apple/start".equalsIgnoreCase(path);
+    }
+
+    private boolean hasTrustedDocument(WebView view) {
+        if (view == null || view != player || !committedOnlineDocument || isFinishing() || isDestroyed()) return false;
+        String currentUrl = view.getUrl();
+        return currentUrl != null && ONLINE_PATH.equals(trustedPath(Uri.parse(currentUrl)));
+    }
+
+    private void invalidateOnlineDocument() {
+        committedOnlineDocument = false;
+        clearSocialAttempt();
+    }
+
+    private void clearSocialAttempt() {
+        if (awaitingSocialReturn.get() == this) awaitingSocialReturn.clear();
+        socialAttempt = null;
+        socialBrowserPaused = false;
+    }
+
+    private void startSocialSignIn(WebView view, Uri url) {
+        if (socialAttempt != null || !hasTrustedDocument(view)) return;
+        String attempt = UUID.randomUUID().toString();
+        socialAttempt = attempt;
+        // Only a trusted click observed in the main document can authorize the external launch.
+        view.evaluateJavascript("window.derasariumSocialNavigation?.consume("
+            + JSONObject.quote(url.toString()) + "," + JSONObject.quote(attempt) + ")", confirmed -> {
+            if (!attempt.equals(socialAttempt) || !hasTrustedDocument(view)) return;
+            if (!"true".equals(confirmed)) {
+                clearSocialAttempt();
+                return;
+            }
+            Intent browser = new Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE);
+            browser.setSelector(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER));
+            awaitingSocialReturn = new WeakReference<>(this);
+            try {
+                startActivity(browser);
+            } catch (RuntimeException error) {
+                completeSocialSignIn("failed");
+            }
+        });
+    }
+
+    static boolean receiveSocialReturn(String ticket) {
+        OnlinePlayerActivity activity = awaitingSocialReturn.get();
+        return activity != null && activity.completeSocialSignIn(ticket);
+    }
+
+    private boolean completeSocialSignIn(String ticket) {
+        String attempt = socialAttempt;
+        clearSocialAttempt();
+        WebView view = player;
+        if (attempt == null || !hasTrustedDocument(view)) return false;
+        view.evaluateJavascript("window.derasariumSocialNavigation?.deliver("
+            + JSONObject.quote(attempt) + "," + JSONObject.quote(ticket) + ")", null);
+        return true;
+    }
+
+    private static WebResourceResponse forbiddenNavigation() {
+        return new WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", NO_STORE,
+            new ByteArrayInputStream(new byte[0]));
+    }
+
     private final class PlayerNavigation extends WebViewClient {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             if (view != player) return true;
+            Uri url = request.getUrl();
+            if (isSocialStart(url)) {
+                if (request.isForMainFrame() && "GET".equals(request.getMethod()) && request.hasGesture()
+                    && !request.isRedirect() && SOCIAL_START_URL.matcher(url.toString()).matches()) {
+                    startSocialSignIn(view, url);
+                }
+                return true;
+            }
             if (!request.isForMainFrame()) {
-                Uri url = request.getUrl();
                 return !"https".equalsIgnoreCase(url.getScheme())
                     && !"about:blank".equals(url.toString()) && !"about:srcdoc".equals(url.toString());
             }
-            String path = trustedPath(request.getUrl());
+            String path = trustedPath(url);
             if (OFFLINE_PATH.equals(path)) finish();
-            return !"GET".equals(request.getMethod()) || !ONLINE_PATH.equals(path);
+            if (!"GET".equals(request.getMethod()) || !ONLINE_PATH.equals(path)) return true;
+            invalidateOnlineDocument();
+            return false;
         }
 
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            if (isSocialStart(request.getUrl())) return forbiddenNavigation();
             if (!request.isForMainFrame()) return null;
             String path = trustedPath(request.getUrl());
             if ("GET".equals(request.getMethod()) && ONLINE_PATH.equals(path)) return null;
@@ -293,8 +428,7 @@ public final class OnlinePlayerActivity extends AppCompatActivity {
                 if (OFFLINE_PATH.equals(path) && "GET".equals(request.getMethod())) finish();
                 else failLoad(view);
             });
-            return new WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", NO_STORE,
-                new ByteArrayInputStream(new byte[0]));
+            return forbiddenNavigation();
         }
 
         @Override
@@ -315,6 +449,8 @@ public final class OnlinePlayerActivity extends AppCompatActivity {
             }
             cancelLoadTimeout();
             pageVisible = true;
+            committedOnlineDocument = true;
+            view.evaluateJavascript(SOCIAL_OBSERVER, null);
             status.setVisibility(View.GONE);
         }
 

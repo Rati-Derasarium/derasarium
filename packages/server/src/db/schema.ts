@@ -21,6 +21,19 @@ export const users = pgTable("users", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Authentication is keyed by the issuer's stable subject, never by an email match.
+export const socialIdentities = pgTable("social_identities", {
+  provider: text("provider").notNull(),
+  subjectHash: text("subject_hash").notNull(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.provider, t.subjectHash] }),
+  account: uniqueIndex("uq_social_identities_user_provider").on(t.userId, t.provider),
+  providerCheck: check("social_identities_provider_check", sql`${t.provider} IN ('google','apple')`),
+  hashCheck: check("social_identities_hash_check", sql`${t.subjectHash} ~ '^[a-f0-9]{64}$'`),
+}));
+
 export const emailVerificationTokens = pgTable("email_verification_tokens", {
   id: text("id").primaryKey(),
   userId: text("user_id")

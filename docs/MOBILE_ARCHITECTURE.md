@@ -6,7 +6,7 @@ Derasarium combines an offline library of all 12 games with a separate staging s
 
 | Boundary | Decision |
 | --- | --- |
-| App identity | Derasarium 0.5.0, build 5. Android and iOS both use `com.derasarium.app.staging`. The eventual production identifier is unregistered by this change. |
+| App identity | Derasarium 0.6.0, build 6. Android and iOS both use `com.derasarium.app.staging`. The eventual production identifier is unregistered by this change. |
 | Repository | Develop in a feature branch from staging. Keep both native projects in `packages/mobile`. Commit project files, launcher artwork and the Gradle wrapper. Exclude SDKs, build products, signing material and generated copies of the web bundle. |
 | Toolchain | Root npm lockfile, Capacitor 8, React 19 and Vite. Android uses JDK 21, Gradle 8.14.3, API 36 and min SDK 24 with WebView 108+. iOS uses Swift Package Manager, deployment target 15.4 and a Mac with Xcode 26+. |
 | Configuration | The mobile build has a dedicated HTML entry, restrictive content policy, no remote server URL and no website environment file loading. Capacitor App handles lifecycle events. The app-local OnlinePlayer plugin accepts a fixed tab name. |
@@ -34,6 +34,8 @@ The offline guess list is a standalone snapshot of the public-domain ENABLE1 lis
 ## Phase 3 | Accounts and competition
 
 The library asks for one of three tabs, `play`, `account` or `tournaments`. The browser opens `/mobile/online` within the home-screen scope. Android opens a separate non-exported activity and iOS presents a separate full-screen controller. Each creates a WebView without the Capacitor bridge. The top-level document is restricted to the staging player over HTTPS. A request for the staging `/mobile/play` path returns to the packaged library. Terms and privacy open as dialogs. An initial network failure offers recovery without weakening navigation rules.
+
+The [player sign-in guide](SOCIAL_SIGN_IN.md) covers opt-in Google and Apple configuration, account linking and recovery. Build 6 uses the system browser for these providers. The online WebView stays on the trusted player document. A single-use ticket bound to the originating client returns through a narrowly scoped staging callback.
 
 The online page is a private route in the regular web build. Its staging host and API origin must match. Local development works on loopback. The service worker only forwards navigation to the online screen and falls back to practice if the network fails. It never adds that document, account data, API traffic or results to its offline cache. A deployment can update the online interface without replacing the installed practice library.
 

@@ -180,16 +180,17 @@ check(
   pkgIssues.join("; "),
 );
 
-// 3. Historical migrations 0000-0023 remain intact with 24 expected migrations
+// 3. Historical migrations 0000-0023 remain intact with the current migration chain
 const migrations = expectedMigrations();
 const expectedHead = migrations.at(-1)?.tag ?? "";
 const missingMigrations = migrations
   .map((m) => `packages/server/drizzle/${m.tag}.sql`)
   .filter((p) => !existsSync(path.join(root, p)));
 check(
-  "Historical migrations 0000-0023 remain intact (count=24, head=0023_partner_referrals_and_commissions)",
-  migrations.length === 24 &&
-    expectedHead === "0023_partner_referrals_and_commissions" &&
+  "Historical migrations 0000-0023 remain intact (count=25, head=0024_social_identities)",
+  migrations.length === 25 &&
+    migrations[23]?.tag === "0023_partner_referrals_and_commissions" &&
+    expectedHead === "0024_social_identities" &&
     missingMigrations.length === 0,
   `count=${migrations.length}, head=${expectedHead}, missing=${missingMigrations.length}`,
 );

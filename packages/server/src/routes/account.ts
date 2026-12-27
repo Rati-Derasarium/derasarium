@@ -1,9 +1,9 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { hashPassword, validatePasswordPolicy, verifyPassword } from "../auth/password";
 import { attachSession, requireAuth } from "../auth/middleware";
 import { db } from "../db/client";
-import { users } from "../db/schema";
+import { socialIdentities, users } from "../db/schema";
 import { disconnectUserSessions } from '../auth/session';
 import { signSessionToken, SESSION_COOKIE_NAME, getSessionCookieOptions } from '../auth/jwt';
 import { createRateLimiterMiddleware } from "../utils/rateLimiter";
@@ -63,7 +63,17 @@ accountRouter.post("/change-password", passwordChangeLimiter, async (req, res) =
 
   const newPasswordHash = await hashPassword(newPassword);
 
-  await db.update(users).set({ passwordHash: newPasswordHash }).where(eq(users.id, user.id));
+  const changed = await db.transaction(async tx => {
+    const [updated] = await tx.update(users).set({ passwordHash: newPasswordHash })
+      .where(and(eq(users.id, user.id), eq(users.passwordHash, user.passwordHash), eq(users.status, "active"))).returning();
+    if (!updated) return false;
+    await tx.delete(socialIdentities).where(eq(socialIdentities.userId, updated.id));
+    return true;
+  });
+  if (!changed) {
+    res.status(409).json({ error: "Your account changed. Please sign in again." });
+    return;
+  }
   disconnectUserSessions(user.id);
   res.cookie(SESSION_COOKIE_NAME, signSessionToken({ sub: user.id }, newPasswordHash), getSessionCookieOptions());
 

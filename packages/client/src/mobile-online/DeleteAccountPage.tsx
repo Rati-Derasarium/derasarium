@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { AuthProvider, useAuth } from '../auth/AuthContext'
+import { returningFromSignIn } from '../auth/socialReturn'
 import AuthModal from '../components/AuthModal'
 import BrandLockup from '../components/BrandLockup'
 import DeletionRequest, { DeletionDetails } from './DeletionRequest'
 
 function RequestPage() {
   const { user, loading, sessionUnavailable, clearError, logOut } = useAuth()
-  const [login, setLogin] = useState(false)
+  const [login, setLogin] = useState(returningFromSignIn)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   async function signOut() {

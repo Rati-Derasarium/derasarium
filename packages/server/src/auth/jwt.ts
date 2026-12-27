@@ -111,21 +111,24 @@ export function verifyGuestTicket(token: unknown): string | null {
 
 export const EMAIL_VERIFICATION_TOKEN_TTL_SECONDS = 15 * 60; // 15 minutes
 
+type SocialProof = { provider: "apple" | "google"; subjectHash: string };
 export type EmailVerificationTokenPayload = {
+  social?: SocialProof;
   email: string;
   jti: string;
   exp: number;
 };
 
-// Short-lived proof that an email address passed 6-digit OTP verification prior
+// Short-lived proof that an email address passed OTP or provider verification prior
 // to completing registration. Scoped with a distinct purpose + audience so it
 // can never authenticate HTTP sessions or Socket.IO connections.
-export function signEmailVerificationToken(email: string): string {
+export function signEmailVerificationToken(email: string, social?: SocialProof): string {
   const environment = getAppEnvironment();
   const normalizedEmail = email.trim().toLowerCase();
   return jwt.sign(
     {
       sub: normalizedEmail,
+      ...(social ? { social } : {}),
       jti: randomUUID(),
       purpose: "email_registration_verified",
     },
@@ -149,6 +152,8 @@ export function verifyEmailVerificationToken(token: unknown): EmailVerificationT
     }) as jwt.JwtPayload;
     if (
       payload.purpose !== "email_registration_verified" ||
+      (payload.social !== undefined && (!payload.social || !["google","apple"].includes(payload.social.provider) ||
+        typeof payload.social.subjectHash !== "string" || !/^[a-f0-9]{64}$/.test(payload.social.subjectHash))) ||
       typeof payload.sub !== "string" ||
       payload.sub.length === 0 ||
       typeof payload.jti !== "string" ||
@@ -158,6 +163,7 @@ export function verifyEmailVerificationToken(token: unknown): EmailVerificationT
       return null;
     }
     return {
+      ...(payload.social ? { social: { provider: payload.social.provider, subjectHash: payload.social.subjectHash } } : {}),
       email: payload.sub.toLowerCase(),
       jti: payload.jti,
       exp: payload.exp,

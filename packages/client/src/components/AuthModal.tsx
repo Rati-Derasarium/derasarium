@@ -6,6 +6,7 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from '@derasarium/shared'
+import SocialSignIn, { type Enrollment } from '../auth/SocialSignIn'
 import { useAuth } from '../auth/AuthContext'
 import { ApiError } from '../lib/api'
 import { readCapturedReferralCode } from '../lib/referralAttribution'
@@ -47,11 +48,14 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
     verifyRegistrationCode,
     signUp,
     logIn,
+    finishSignIn,
     forgotPassword,
     clearError,
     error,
   } = useAuth()
 
+  const [enrollment, setEnrollment] = useState<Enrollment>()
+  const linking = enrollment?.step === 'link'
   const [mode, setMode] = useState<AuthModalMode>(initialMode)
   const [signupStep, setSignupStep] = useState<SignupStep>('account')
 
@@ -111,6 +115,14 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
   }, [resendCooldown])
 
   function switchMode(nextMode: AuthModalMode) {
+    if (enrollment) {
+      setEnrollment(undefined)
+      setVerificationToken('')
+      setVerifiedEmail('')
+      setEmail('')
+      setPassword('')
+      setConfirmPassword('')
+    }
     setMode(nextMode)
     setSignupStep('account')
     clearError()
@@ -119,6 +131,18 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
     setShowPassword(false)
     setShowConfirmPassword(false)
     resetTurnstile()
+  }
+
+  function enroll(proof: Enrollment) {
+    switchMode(proof.step === 'link' ? 'login' : 'signup')
+    setEnrollment(proof)
+    setPassword('')
+    setConfirmPassword('')
+    setAgreeToTerms(false)
+    setEmail(proof.email)
+    setVerifiedEmail(proof.email)
+    setVerificationToken(proof.verificationToken)
+    panelRef.current?.scrollTo(0, 0)
   }
 
   function goBackToAccountStep() {
@@ -194,7 +218,9 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
           onClose()
         } catch (err) {
           if (err instanceof ApiError && err.status === 400 && /verif/i.test(err.message)) {
+            if (enrollment) switchMode('login')
             setVerificationToken('')
+            setLocalError('Verification expired. Please try again.')
           }
         }
         return
@@ -331,10 +357,14 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
     setInfoMessage(null)
     setSubmitting(true)
     try {
-      await logIn(username, password)
+      if (enrollment?.step === 'link') {
+        await finishSignIn({ verificationToken: enrollment.verificationToken, password })
+      } else {
+        await logIn(username, password)
+      }
       onClose()
-    } catch {
-      // error is surfaced via useAuth().error
+    } catch (e) {
+      if (linking) setLocalError(e instanceof ApiError ? e.message : 'Could not link this account. Please try again.')
     } finally {
       setSubmitting(false)
     }
@@ -358,7 +388,7 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
   }
 
   const displayedError = localError || error
-  const title = mode === 'forgot-password'
+  const title = linking ? 'Link your account' : mode === 'forgot-password'
     ? 'Reset password'
     : mode === 'signup' ? t('auth.signupTitle') : t('auth.loginTitle')
 
@@ -459,7 +489,18 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
           </div>
         ) : (
           <div>
-            {mode === 'signup' && (
+            {!enrollment && signupStep === 'account' && (
+              <SocialSignIn onClose={onClose} onEnroll={enroll} onError={setLocalError} disabled={submitting} />
+            )}
+            {enrollment && (
+              <p className="player-auth__proof" role="status">
+                <strong>{enrollment.provider === 'apple' ? 'Apple' : 'Google'} · {enrollment.email}</strong><br />
+                {linking
+                  ? 'Enter your Derasarium password once to link this account.'
+                  : 'Email verified. Choose a username and a backup password for recovery and deletion.'}
+              </p>
+            )}
+            {mode === 'signup' && !enrollment && (
               <>
                 {signupStep === 'account' && (
                   <p className="player-auth__coins">
@@ -488,7 +529,7 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
 
             {mode === 'login' ? (
               <form onSubmit={handleLoginSubmit} className="player-auth__form">
-                <label className="player-auth__field">
+                {!linking && <label className="player-auth__field">
                   <span>
                     {t('auth.username')}
                   </span>
@@ -503,7 +544,7 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
                     autoFocus
                     className="ac-input"
                   />
-                </label>
+                </label>}
 
                 <div className="player-auth__field">
                   <div className="player-auth__label-row">
@@ -521,6 +562,7 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
                   <div className="ac-password-wrap">
                     <input
                       id={loginPasswordId}
+                      autoFocus={linking}
                       name="password"
                       autoComplete="current-password"
                       type={showPassword ? 'text' : 'password'}
@@ -549,7 +591,7 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
                 )}
 
                 <button type="submit" className="ac-btn ac-btn--primary" disabled={submitting}>
-                  {submitting ? t('common.pleaseWait') : t('auth.submitLogin')}
+                  {submitting ? t('common.pleaseWait') : linking ? 'Link and sign in' : t('auth.submitLogin')}
                 </button>
               </form>
             ) : signupStep === 'account' ? (
@@ -580,7 +622,7 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
                   </span>
                 </div>
 
-                <div className="player-auth__field">
+                {!enrollment && <div className="player-auth__field">
                   <label htmlFor={signupEmailId}>
                     {t('auth.email')}
                   </label>
@@ -624,7 +666,7 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
                       </span>
                     </div>
                   )}
-                </div>
+                </div>}
 
                 <div className="player-auth__field">
                   <label htmlFor={signupPasswordId}>
@@ -924,10 +966,10 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
 
             <button
               type="button"
-              onClick={() => switchMode(mode === 'signup' ? 'login' : 'signup')}
+              onClick={() => switchMode(enrollment ? 'login' : mode === 'signup' ? 'login' : 'signup')}
               className="ac-link--secondary player-auth__switch"
             >
-              {mode === 'signup' ? t('auth.alreadyHaveAccount') : t('auth.dontHaveAccount')}
+              {enrollment ? 'Back to sign in' : mode === 'signup' ? t('auth.alreadyHaveAccount') : t('auth.dontHaveAccount')}
             </button>
           </div>
         )}

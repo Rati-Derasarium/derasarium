@@ -104,6 +104,7 @@ export function requestLoggerMiddleware(req: Request, res: Response, next: NextF
 
     // Do not log request bodies for authentication or secret sensitive endpoints
     const isSensitivePath =
+      path.startsWith("/api/auth/social/") ||
       path.startsWith("/api/auth/login") ||
       path.startsWith("/api/auth/signup") ||
       path.startsWith("/api/auth/register/") ||

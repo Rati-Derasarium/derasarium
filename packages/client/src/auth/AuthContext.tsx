@@ -4,6 +4,10 @@ import { apiFetch, ApiError } from '../lib/api'
 import { clearSignupGameIntent, readSignupGameIntent } from '../lib/analyticsAttribution'
 import { clearCapturedReferralCode, readCapturedReferralCode } from '../lib/referralAttribution'
 
+import type { Enrollment } from './SocialSignIn'
+
+type SignInProof = { ticket: string; verifier: string } | { verificationToken: string; password: string }
+
 const AUTH_STORAGE_KEY = 'derasarium_auth_user'
 
 export type SendRegistrationCodePrecheck = {
@@ -48,6 +52,7 @@ type AuthContextValue = {
     referral?: { code: string; source: 'manual' | 'auto' },
     turnstileToken?: string,
   ) => Promise<{ user: PublicUser; verificationMessage?: string }>
+  finishSignIn: (proof: SignInProof) => Promise<{ user: PublicUser } | Enrollment>
   logIn: (username: string, password: string) => Promise<void>
   logOut: () => Promise<void>
   refreshUser: () => Promise<void>
@@ -214,6 +219,16 @@ export function AuthProvider({ children, mobileSession = false }: { children: Re
     }
   }
 
+  async function finishSignIn(proof: SignInProof) {
+    setError(null)
+    const path = 'ticket' in proof ? '/api/auth/social/complete' : '/api/auth/social/link'
+    const result = await apiFetch<{ user: PublicUser } | Enrollment>(path, {
+      method: 'POST', body: JSON.stringify(proof), cache: 'no-store',
+    })
+    if ('user' in result) updateUser(result.user)
+    return result
+  }
+
   async function logIn(username: string, password: string) {
     setError(null)
     try {
@@ -335,6 +350,7 @@ export function AuthProvider({ children, mobileSession = false }: { children: Re
         sendRegistrationCode,
         verifyRegistrationCode,
         signUp,
+        finishSignIn,
         logIn,
         logOut,
         refreshUser,

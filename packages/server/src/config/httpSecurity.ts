@@ -1,6 +1,12 @@
 import type { Request, Response, NextFunction } from 'express';
 import { isOriginAllowed, isStaffOrigin } from './cors';
 
+// Apple sends a top-level form POST. It gets no CORS rights, even on this endpoint.
+export function isAppleCallback(req: Request): boolean {
+  return req.method === "POST" && req.path === "/api/auth/social/apple/callback" &&
+    req.header("origin") === "https://appleid.apple.com" && Boolean(req.is("application/x-www-form-urlencoded"));
+}
+
 export function httpSecurity(req: Request, res: Response, next: NextFunction): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -9,6 +15,7 @@ export function httpSecurity(req: Request, res: Response, next: NextFunction): v
   res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'none'; object-src 'none'");
   if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=15552000');
   if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
+  if (isAppleCallback(req)) { next(); return; }
   const mutable = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
   const origin = req.header('origin');
   const administrative = /^\/api\/admin(?:\/|$)/i.test(req.path)

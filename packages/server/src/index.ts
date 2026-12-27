@@ -29,7 +29,7 @@ import { isHostedEnvironment } from './config/deploymentIdentity';
 import { ensureUserSchema, pool } from "./db/client";
 import { closeTournamentLocks } from './competitions/tournamentPersistence';
 import { logger, requestLoggerMiddleware } from "./utils/safeLogger";
-import { httpSecurity } from './config/httpSecurity';
+import { httpSecurity, isAppleCallback } from './config/httpSecurity';
 import { measureApi, receiveActivity } from './analytics/activity';
 import { createRateLimiterMiddleware } from './utils/rateLimiter';
 import { getTrustProxy } from './config/trustedProxy';
@@ -44,7 +44,7 @@ app.use(httpSecurity);
 app.set('trust proxy', getTrustProxy());
 
 app.use(cors((req: express.Request, done) =>
-  done(null, /^\/api\/admin(?:\/|$)/i.test(req.path) ? adminCorsOptions : corsOptions)));
+  done(null, isAppleCallback(req) ? { origin: false } : /^\/api\/admin(?:\/|$)/i.test(req.path) ? adminCorsOptions : corsOptions)));
 app.use(cookieParser());
 app.use(requestLoggerMiddleware);
 app.use('/api', createRateLimiterMiddleware({windowMs:60_000,maxRequests:500}));

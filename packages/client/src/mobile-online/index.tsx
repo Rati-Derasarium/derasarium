@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AuthProvider, useAuth } from '../auth/AuthContext'
+import { returningFromSignIn } from '../auth/socialReturn'
 import AuthModal from '../components/AuthModal'
 import BrandLockup from '../components/BrandLockup'
 import CompetitionCatalog from '../components/CompetitionCatalog'
@@ -103,7 +104,7 @@ function Tournaments({ busy, onBusy }: { busy: boolean; onBusy: (value: boolean)
 function Player() {
   const { user, loading, sessionUnavailable, refreshUser, clearError } = useAuth()
   const [tab, select] = useState(selectedTab)
-  const [auth, showAuth] = useState<'login' | 'signup'>()
+  const [auth, showAuth] = useState<'login' | 'signup' | undefined>(() => returningFromSignIn() ? 'login' : undefined)
   const [policy, showPolicy] = useState<string>()
   const [signingOut, setSigningOut] = useState(false)
   const [busy, setBusy] = useState(false)
