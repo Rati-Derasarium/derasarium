@@ -10,6 +10,7 @@ import './game-loader/neon-snake.css'
 import './game-loader/prism-drop.css'
 import './game-loader/memory-heist.css'
 import './i18n'
+import { OnlinePlayer, supportsOnlinePlayer } from './mobile-online/route'
 import { API_URL } from './lib/api'
 import { staffRedirect } from './lib/staffRedirect'
 import { gameRegistryWarning } from './lib/localGameRegistry'
@@ -22,9 +23,14 @@ const host = location.hostname
 const staffHost = ['admin-staging.derasarium.com', 'admin.derasarium.com'].includes(host)
 const staffPath = /^\/admin(?:\/|$)/i.test(location.pathname)
 const local = ['localhost', '127.0.0.1'].includes(host)
+const mobileOnline = location.pathname === '/mobile/online'
 const CommandCenter = lazy(() => import('./admin/AdminConsolePage'))
 const redirect = staffRedirect(location)
 if (redirect) location.replace(redirect)
+if (mobileOnline) {
+  document.title = 'Play online · Derasarium'
+  document.querySelector('meta[name="robots"]')?.setAttribute('content', 'noindex, nofollow, noarchive')
+}
 if (staffHost || staffPath) {
   document.title = 'Derasarium Command Center'
   document.querySelector('meta[name="robots"]')?.setAttribute('content','noindex, nofollow, noarchive')
@@ -35,7 +41,11 @@ createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
       {staffHost || (local && staffPath)
         ? <Suspense fallback={<p role="status">Opening Command Center…</p>}><CommandCenter /></Suspense>
-        : staffPath ? <p>Use the dedicated Command Center address.</p> : <App />}
+        : staffPath ? <p>Use the dedicated Command Center address.</p>
+        : mobileOnline ? supportsOnlinePlayer(location, API_URL)
+          ? <Suspense fallback={<p role="status">Opening online play…</p>}><OnlinePlayer /></Suspense>
+          : <p>Online mobile play is unavailable here.</p>
+        : <App />}
     </ErrorBoundary>
   </StrictMode>,
 )

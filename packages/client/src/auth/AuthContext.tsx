@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CURRENT_POLICY_VERSIONS, type PublicUser, type SignupAcceptedPolicies } from '@derasarium/shared'
 import { apiFetch, ApiError } from '../lib/api'
 import { clearSignupGameIntent, readSignupGameIntent } from '../lib/analyticsAttribution'
@@ -31,6 +31,7 @@ export type VerifyRegistrationCodeResult = {
 type AuthContextValue = {
   user: PublicUser | null
   loading: boolean
+  sessionUnavailable: boolean
   error: string | null
   clearError: () => void
   sendRegistrationCode: (
@@ -57,10 +58,24 @@ type AuthContextValue = {
   changePassword: (currentPassword: string, newPassword: string) => Promise<string>
 }
 
+async function sessionRequest<T>(path: string, options: RequestInit = {}) {
+  const controller = new AbortController()
+  const timeout = window.setTimeout(() => controller.abort(), 12000)
+  try {
+    return await apiFetch<T>(path, { ...options, signal: controller.signal, cache: 'no-store' })
+  } finally {
+    window.clearTimeout(timeout)
+  }
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+// The standalone player must confirm identity with the server on every launch.
+export function AuthProvider({ children, mobileSession = false }: { children: ReactNode; mobileSession?: boolean }) {
+  const [sessionUnavailable, setSessionUnavailable] = useState(false)
+  const sessionRevision = useRef(0)
   const [user, setUser] = useState<PublicUser | null>(() => {
+    if (mobileSession) return null
     try {
       const stored = localStorage.getItem(AUTH_STORAGE_KEY)
       return stored ? JSON.parse(stored) : null
@@ -71,10 +86,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  function updateUser(u: PublicUser | null) {
+  const updateUser = useCallback((u: PublicUser | null) => {
+    sessionRevision.current++
+    setSessionUnavailable(false)
     setUser(u)
     try {
-      if (u) {
+      if (u && !mobileSession) {
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(u))
       } else {
         localStorage.removeItem(AUTH_STORAGE_KEY)
@@ -82,19 +99,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore storage errors
     }
-  }
+  }, [mobileSession])
+
+  const requestSession = useCallback(() => {
+    return mobileSession
+      ? sessionRequest<{ user: PublicUser }>('/api/auth/me')
+      : apiFetch<{ user: PublicUser }>('/api/auth/me')
+  }, [mobileSession])
 
   useEffect(() => {
     let mounted = true
 
     async function initSession() {
       try {
-        const res = await apiFetch<{ user: PublicUser }>('/api/auth/me')
+        const res = await requestSession()
         if (mounted) updateUser(res.user)
-      } catch {
+      } catch (e) {
         if (mounted) {
-          // If server /me rejects, the session is invalid — clear local cache
           updateUser(null)
+          if (mobileSession && !(e instanceof ApiError && e.status === 401)) setSessionUnavailable(true)
         }
       } finally {
         if (mounted) setLoading(false)
@@ -106,7 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       mounted = false
     }
-  }, [])
+  }, [mobileSession, requestSession, updateUser])
 
   function clearError() {
     setError(null)
@@ -206,18 +229,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function logOut() {
-    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
+    if (mobileSession) await sessionRequest('/api/auth/logout', { method: 'POST' })
+    else await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
     updateUser(null)
   }
 
-  async function refreshUser() {
+  const refreshUser = useCallback(async () => {
+    const revision = ++sessionRevision.current
     try {
-      const res = await apiFetch<{ user: PublicUser }>('/api/auth/me')
-      updateUser(res.user)
-    } catch {
-      updateUser(null)
+      const res = await requestSession()
+      if (!mobileSession || revision === sessionRevision.current) updateUser(res.user)
+    } catch (e) {
+      if (mobileSession && revision !== sessionRevision.current) return
+      // A temporary outage must not tear down a reconnecting game.
+      if (mobileSession && !(e instanceof ApiError && e.status === 401)) setSessionUnavailable(true)
+      else updateUser(null)
     }
-  }
+  }, [mobileSession, requestSession, updateUser])
 
   async function verifyEmail(token: string): Promise<PublicUser> {
     setError(null)
@@ -301,6 +329,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         loading,
+        sessionUnavailable,
         error,
         clearError,
         sendRegistrationCode,

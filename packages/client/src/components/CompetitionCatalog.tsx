@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getGameManifest, getGameTitle, type CompetitionTemplate } from '@derasarium/shared'
 import { apiFetch } from '../lib/api'
@@ -37,7 +37,8 @@ function getTierFallback(capacity: number): string {
   return `${capacity}-Player Bracket`
 }
 
-export default function CompetitionCatalog({ gameId, currency = 'GEL', onClose, onShowAll, hideGameHeader = false }: {
+export default function CompetitionCatalog({ gameId, currency = 'GEL', onClose, onShowAll, hideGameHeader = false, mobile }: {
+  mobile?: { selectedGame: string; onBusy: (busy: boolean) => void }
   gameId?: string; gameTitle?: string; currency?: 'COINS' | 'GEL'; onClose?: () => void; onShowAll?: () => void; hideGameHeader?: boolean
 }) {
   const { t, i18n } = useTranslation()
@@ -53,6 +54,10 @@ export default function CompetitionCatalog({ gameId, currency = 'GEL', onClose, 
   const [details, setDetails] = useState<CompetitionTemplate | null>(null)
   const [pendingJoin, setPendingJoin] = useState<{ template: CompetitionTemplate; room?: CatalogRoom } | null>(null)
   const [activeTemplate, setActiveTemplate] = useState<CompetitionTemplate | null>(null)
+  const onBusy = mobile?.onBusy
+  useLayoutEffect(() => {
+    onBusy?.(Boolean(activeTemplate))
+  }, [activeTemplate, onBusy])
   const activeTemplateRef = useRef(activeTemplate); activeTemplateRef.current = activeTemplate
   const activeCatalogRequest = useRef<AbortController | null>(null)
   const dismissedRoomIdsRef = useRef<Set<string>>(new Set())
@@ -72,10 +77,10 @@ export default function CompetitionCatalog({ gameId, currency = 'GEL', onClose, 
       .then(res => {
         if (activeCatalogRequest.current !== controller) return
         const filteredTemplates = res.templates.filter(template =>
-          template.enabled && getClientGamePlugin(template.gameId) && (!gameId || template.gameId === gameId),
+          template.enabled && template.currency === currency && getClientGamePlugin(template.gameId) && (!gameId || template.gameId === gameId),
         )
         const filteredTemplateIds = new Set(filteredTemplates.map(template => template.id))
-        const filteredRooms = (res.rooms ?? []).filter(room => filteredTemplateIds.has(room.templateId))
+        const filteredRooms = (res.rooms ?? []).filter(room => room.currency === currency && filteredTemplateIds.has(room.templateId))
         setTemplates(filteredTemplates); setRooms(filteredRooms)
         setRoomsKnown(Array.isArray(res.rooms))
         setAvailable((currency === 'COINS' ? res.playerMode === 'coins' : res.playerMode === 'sandbox') && res.joiningAvailable === true && Array.isArray(res.rooms))
@@ -152,7 +157,10 @@ export default function CompetitionCatalog({ gameId, currency = 'GEL', onClose, 
   }
 
   function catalog(lobby?: CompetitionLobbyState) {
-    const scopedTemplates = gameId ? templates.filter(template => template.gameId === gameId) : templates
+    // Always load the whole mobile catalog so switching the filter cannot hide a restored room.
+    const selected = gameId || mobile?.selectedGame
+    const scopedTemplates = mobile && activeTemplate ? [activeTemplate]
+      : selected ? templates.filter(template => template.gameId === selected) : templates
     const scopedActive = activeTemplate && (!gameId || activeTemplate.gameId === gameId) ? activeTemplate : null
     const visibleTemplates = scopedActive && !scopedTemplates.some(template => template.id === scopedActive.id)
       ? [scopedActive, ...scopedTemplates]

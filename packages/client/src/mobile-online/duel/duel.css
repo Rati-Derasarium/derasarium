@@ -1,0 +1,259 @@
+.mobile-duel {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.mobile-duel__heading h2,
+.mobile-duel__selection h3,
+.mobile-duel__panel h2,
+.mobile-duel__dialog h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  line-height: var(--line-height-tight);
+}
+
+.mobile-duel__heading h2,
+.mobile-duel__panel h2,
+.mobile-duel__dialog h2 {
+  font-size: var(--font-size-xl);
+}
+
+.mobile-duel__heading p,
+.mobile-duel__waiting,
+.mobile-duel__panel p,
+.mobile-duel__dialog p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.mobile-duel__selection,
+.mobile-duel__invite,
+.mobile-duel__panel,
+.mobile-duel__dialog {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.mobile-duel__selection {
+  border-color: var(--color-primary-border);
+}
+
+.mobile-duel__selection-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mobile-duel__selection h3 {
+  min-width: 0;
+  scroll-margin-block-start: calc(var(--safe-top) + var(--space-8));
+  font-size: var(--font-size-lg);
+}
+
+.mobile-duel__free,
+.mobile-duel__rules li.mobile-duel__free {
+  color: var(--color-secondary-hover);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mobile-duel__actions,
+.mobile-duel__form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mobile-duel__actions {
+  margin-top: var(--space-3);
+}
+
+.mobile-duel__actions .ac-btn {
+  flex: 1 1 auto;
+}
+
+.mobile-duel .ac-btn,
+.mobile-duel__panel .ac-btn,
+.mobile-duel__dialog .ac-btn {
+  min-height: 44px;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+}
+
+.mobile-duel__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.mobile-duel__grid li {
+  min-width: 0;
+}
+
+.mobile-duel__game {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  padding: 0;
+  text-align: start;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.mobile-duel__game[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: var(--color-primary-subtle);
+}
+
+.mobile-duel__game .ac-game-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.mobile-duel__game span {
+  padding: var(--space-2) var(--space-3);
+  font: 600 var(--font-size-sm) / 1.3 var(--font-sans);
+}
+
+.mobile-duel__game:focus-visible,
+.mobile-duel__selection h3:focus-visible,
+.mobile-duel__invite input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.mobile-duel__invite {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.mobile-duel__invite label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.mobile-duel__invite input {
+  flex: 1 1 10rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.mobile-duel__form-row .ac-btn {
+  flex: 1 1 auto;
+}
+
+.mobile-duel__offline {
+  justify-self: start;
+}
+
+.mobile-duel__notice {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+}
+
+.mobile-duel__screen {
+  position: fixed;
+  z-index: 55;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  overflow: auto;
+  padding:
+    max(var(--space-4), var(--safe-top)) max(var(--space-4), var(--safe-right))
+    max(var(--space-4), var(--safe-bottom)) max(var(--space-4), var(--safe-left));
+  background: var(--color-bg);
+}
+
+.mobile-duel__panel {
+  display: grid;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: min(100%, 28rem);
+  overflow-wrap: anywhere;
+}
+
+.mobile-duel__rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mobile-duel__rules li {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-xs);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.mobile-duel__dialog {
+  box-sizing: border-box;
+  width: min(calc(100% - var(--space-8)), 25rem);
+  color: var(--color-text);
+}
+
+.mobile-duel__dialog::backdrop {
+  background: var(--color-surface-glass);
+}
+
+.mobile-duel__match .ac-game-shell {
+  z-index: 55;
+}
+
+.mobile-duel__match .ac-game-shell__exit-btn {
+  min-height: 44px;
+}
+
+.mobile-duel__match .ac-game-shell__stage:has(.ac-modal-panel) {
+  touch-action: pan-y;
+}
+
+.mobile-duel__match .ac-modal-panel {
+  max-height: 100% !important;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.mobile-duel__match .ac-modal-panel input {
+  min-width: 0;
+}
+
+@media (min-width: 520px) {
+  .mobile-duel__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

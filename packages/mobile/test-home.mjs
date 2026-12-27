@@ -53,12 +53,35 @@ try {
   await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, { timeout: 45000 })
   const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope)
   check('limited worker scope', scope === origin + '/mobile/')
+  if (live) {
+    const me = page.waitForResponse(r => r.url() === 'https://api-staging.derasarium.com/api/auth/me')
+    const doc = page.waitForResponse(r => r.request().isNavigationRequest() && new URL(r.url()).pathname === '/mobile/online')
+    await page.locator('[data-open-online="account"]').tap()
+    await page.locator('[data-online-login]').waitFor()
+    const headers = (await doc).headers()
+    check('online page has private headers', headers['cache-control']?.includes('no-store') && headers['x-robots-tag']?.includes('noindex'))
+    check('guest checked against staging only', (await me).status() === 401 && page.url() === origin + '/mobile/online?tab=account')
+    await page.locator('[data-online-signup]').tap()
+    await page.locator('.player-auth a[href="/privacy"]').tap()
+    await page.locator('dialog[open]').waitFor()
+    check('signup opens privacy in the app', new URL(page.url()).pathname === '/mobile/online')
+    await page.keyboard.press('Escape')
+    await page.locator('dialog[open]').waitFor({ state: 'detached' })
+    await page.evaluate(() => window.dispatchEvent(new Event('derasarium:back', { cancelable: true })))
+    for (const tab of ['play', 'tournaments']) {
+      await page.locator('[data-online-nav="' + tab + '"]').tap()
+      check(tab + ' requires sign-in', page.url() === origin + '/mobile/online?tab=' + tab && await page.locator('[data-online-login]').isVisible())
+    }
+    await page.locator('.online-back').tap()
+    await page.locator('[data-mobile-library]').waitFor()
+    check('practice still opens', page.url() === launch)
+  }
   const cached = await page.evaluate(async () => {
     const key = (await caches.keys()).find(key => key.startsWith('derasarium-player-'))
     return (await (await caches.open(key)).keys()).map(request => request.url)
   })
   check('only public player assets', cached.includes(launch) && cached.some(url => url.includes('/scene-')) &&
-    cached.every(url => url.startsWith(origin + '/mobile/') || (url.startsWith(origin + '/') && /^\/(covers\/[a-z0-9-]+\.webp|games\/(neon-snake|memory-heist)\/[a-z0-9-]+\.(webp|jpg))$/.test(new URL(url).pathname))))
+    cached.every(url => (url.startsWith(origin + '/mobile/') && !url.includes('/mobile/online')) || (url.startsWith(origin + '/') && /^\/(covers\/[a-z0-9-]+\.webp|games\/(neon-snake|memory-heist)\/[a-z0-9-]+\.(webp|jpg))$/.test(new URL(url).pathname))))
   check('12 covers and 20 arcade art files available offline',
     cached.filter(url => url.startsWith(origin + '/covers/')).length === 12 &&
     cached.filter(url => url.startsWith(origin + '/games/')).length === 20)
@@ -68,6 +91,11 @@ try {
   offline.on('pageerror', err => errors.push(err.message))
   const response = await offline.goto(launch)
   check('cold offline launch served from service worker', response.fromServiceWorker())
+  await offline.locator('[data-open-online="play"]:disabled').waitFor()
+  check('online actions disabled offline', await offline.locator('[data-open-online]:disabled').count() === 3)
+  await offline.goto(origin + '/mobile/online?tab=play')
+  await offline.locator('[data-mobile-library]').waitFor()
+  check('offline online-page reload returns to practice', offline.url() === launch)
   await offline.locator('[data-game-id="competitive-sudoku"]').tap()
   await offline.getByRole('gridcell').first().waitFor()
   check('Sudoku opens offline', await offline.getByRole('gridcell').count() === 36)

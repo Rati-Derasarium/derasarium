@@ -2,11 +2,13 @@
 
 ## Home screen on staging
 
-Open [the staging player](https://staging.derasarium.com/mobile/play) while online. On [iPhone](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27), use Safari, Share, Add to Home Screen, enable Open as Web App when offered and tap Add. On [Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en), open the Chrome menu and choose Add to Home screen and Install. Launch once online from the new icon before testing offline. To update from the two-game preview, open once online, close all player windows and reopen. Clearing site data or OS storage eviction requires another online launch.
+Open [the staging player](https://staging.derasarium.com/mobile/play) while online. On [iPhone](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27), use Safari, Share, Add to Home Screen, enable Open as Web App when offered and tap Add. On [Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en), open the Chrome menu and choose Add to Home screen and Install. Launch once online from the new icon before testing offline. To update an existing preview, open once online, close all player windows and reopen. Clearing site data or OS storage eviction requires another online launch.
+
+Choose **Play online**, **Tournaments** or **Account** from the library. Sign in with a staging account or create one using an email code. **Practice** returns to offline games. The app requires an internet connection for live play. A home-screen installation and a native installation may require separate sign-ins.
 
 ## Build from a clean checkout
 
-Use Node 24 and the root's pinned npm 11.21.1. Run commands at the repository root. Install dependencies with `npm ci`. No backend, database or API keys are needed. Use [Capacitor 8 setup](https://capacitorjs.com/docs/v8/getting-started/environment-setup) for platform prerequisites.
+Use Node 24 and the root's pinned npm 11.21.1. Run commands at the repository root. Install dependencies with `npm ci`. Building the native package requires no backend or API keys. The online view uses the deployed staging client and API. Use [Capacitor 8 setup](https://capacitorjs.com/docs/v8/getting-started/environment-setup) for platform prerequisites.
 
 | Command | Result |
 | --- | --- |

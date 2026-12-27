@@ -28,6 +28,11 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const { request } = event
   const url = new URL(request.url)
+  if (request.mode === 'navigate' && request.method === 'GET' && url.origin === location.origin && url.pathname === '/mobile/online') {
+    // Never persist a session or a private page. A failed navigation can still open practice.
+    event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => Response.redirect(location.origin + '/mobile/play', 302)))
+    return
+  }
   if (request.method !== 'GET' || url.origin !== location.origin || url.search || !paths.has(url.pathname)) return
   event.respondWith(caches.open(name).then(async cache =>
     (await cache.match(url.pathname, { ignoreVary: true })) || fetch(request)))

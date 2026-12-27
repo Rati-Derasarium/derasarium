@@ -470,3 +470,32 @@
 @media (prefers-reduced-motion: reduce) {
   .mobile-player .mobile-btn { transition: none; }
 }
+
+.mobile-online-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-block-end: 1.5rem;
+}
+
+.mobile-online-links button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  min-height: 4.35rem;
+  padding: 0.4rem 0;
+  font: 650 clamp(0.71rem, 3.1vw, 0.875rem) var(--font-sans);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.mobile-online-links svg { color: var(--color-primary); }
+.mobile-online-links button:first-child { background: var(--color-primary-subtle); border-color: var(--color-primary-border); }
+.mobile-online-links button:active { border-color: var(--color-primary); }
+.mobile-online-links button:disabled { opacity: 0.55; cursor: default; }
+.mobile-connect-note { margin: -0.65rem 0 1rem; font: 500 0.875rem/1.5 var(--font-sans); color: var(--color-text-secondary); }

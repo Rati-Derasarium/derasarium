@@ -23,13 +23,17 @@ function mockAndroid() {
   window.androidBridge = {}
   window.fireApp = (name, value = {}) => listeners[name](value)
   window.Capacitor = {
-    PluginHeaders: [{ name: 'App', methods: [{ name: 'addListener', rtype: 'callback' }, { name: 'exitApp', rtype: 'promise' }] }],
+    PluginHeaders: [{ name: 'OnlinePlayer', methods: [{ name: 'open', rtype: 'promise' }] }, { name: 'App', methods: [{ name: 'addListener', rtype: 'callback' }, { name: 'exitApp', rtype: 'promise' }] }],
     nativeCallback(plugin, method, options, callback) {
       if (plugin !== 'App' || method !== 'addListener') throw Error(method)
       listeners[options.eventName] = callback
       return options.eventName
     },
-    async nativePromise(plugin, method) {
+    async nativePromise(plugin, method, options) {
+      if (plugin === 'OnlinePlayer' && method === 'open') {
+        window.lastOnline = options
+        return
+      }
       if (plugin !== 'App' || method !== 'exitApp') throw Error(method)
       window.appExited = true
     },
@@ -77,6 +81,12 @@ async function exercise(webgl) {
       await Promise.all(imgs.map(img => img.decode()))
       return imgs.length >= 12
     }))
+    if (webgl) {
+      for (const tab of ['play', 'tournaments', 'account']) {
+        await page.locator('[data-open-online="' + tab + '"]').tap()
+        check('native opens only ' + tab, await page.evaluate(value => JSON.stringify(window.lastOnline) === JSON.stringify({ tab: value }), tab))
+      }
+    }
     await screenshot(webgl ? 'library' : 'library-compact')
     if (webgl) {
       await page.locator('[data-game-id="competitive-sudoku"]').tap()

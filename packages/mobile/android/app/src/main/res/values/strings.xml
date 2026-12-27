@@ -4,4 +4,16 @@
     <string name="title_activity_main">Derasarium</string>
     <string name="package_name">com.derasarium.app.staging</string>
     <string name="custom_url_scheme">com.derasarium.app.staging</string>
+    <string name="online_player_loading">Opening online play…</string>
+    <string name="online_player_error">Online play is unavailable</string>
+    <string name="online_player_retry_hint">Check your connection and try again.</string>
+    <string name="online_player_retry">Retry</string>
+    <string name="online_player_back">Back to practice</string>
+    <string name="online_player_confirm_title">Leave online play?</string>
+    <string name="online_player_confirm_message">An active match may continue after you leave.</string>
+    <string name="online_player_stay">Stay</string>
+    <color name="online_player_canvas">#070A10</color>
+    <color name="online_player_text">#F3F6FC</color>
+    <color name="online_player_secondary">#CBD5E1</color>
+    <color name="online_player_accent">#34D399</color>
 </resources>

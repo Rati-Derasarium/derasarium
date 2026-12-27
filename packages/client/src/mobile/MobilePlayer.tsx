@@ -1,7 +1,7 @@
 import createSudoku from '@derasarium/games/competitive-sudoku'
 import { Component, lazy, Suspense, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import BrandLockup from '../components/BrandLockup'
-import { ChevronRightIcon, PlayIcon } from '../components/icons'
+import { ChevronRightIcon, PlayIcon, TrophyIcon, UserIcon, UsersIcon } from '../components/icons'
 import { SudokuBoard } from '../game-loader/SudokuBoard'
 import { SudokuTime } from '../game-loader/SudokuMatch'
 import OfflineTower from './OfflineTower'
@@ -118,7 +118,50 @@ function RoundDialog({ overlay, close, confirm }: {
   )
 }
 
-export default function MobilePlayer({ active, backSignal, exitApp }: {
+export type OnlineTab = 'play' | 'tournaments' | 'account'
+type OpenOnline = (tab: OnlineTab) => Promise<void>
+
+function OnlineMenu({ openOnline }: { openOnline: OpenOnline }) {
+  const [connected, setConnected] = useState(navigator.onLine)
+  const [opening, setOpening] = useState(false)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const update = () => setConnected(navigator.onLine)
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
+  async function open(tab: OnlineTab) {
+    setOpening(true)
+    setFailed(false)
+    try { await openOnline(tab) }
+    catch { setFailed(true) }
+    finally { setOpening(false) }
+  }
+
+  return <>
+    <nav aria-label="Online play" className="mobile-online-links">
+      {([
+        ['play', 'Play online', UsersIcon],
+        ['tournaments', 'Tournaments', TrophyIcon],
+        ['account', 'Account', UserIcon],
+      ] as const).map(([tab, label, Icon]) => (
+        <button key={tab} data-open-online={tab} type="button" disabled={!connected || opening} onClick={() => void open(tab)}>
+          <Icon size={19} />{label}
+        </button>
+      ))}
+    </nav>
+    {(!connected || failed) && <p role="status" className="mobile-connect-note">
+      {!connected ? 'You’re offline. All 12 games are ready for practice.' : 'Couldn’t open online play. Check your connection and try again.'}
+    </p>}
+  </>
+}
+
+export default function MobilePlayer({ active, backSignal, exitApp, openOnline }: {
+  openOnline: OpenOnline
   active: boolean
   backSignal: number
   exitApp: () => void
@@ -215,7 +258,7 @@ export default function MobilePlayer({ active, backSignal, exitApp }: {
           ) : (
             <>
               <BrandLockup size="md" />
-              <span className="mobile-offline"><span aria-hidden="true" />Offline play</span>
+              <span className="mobile-offline"><span aria-hidden="true" />Offline ready</span>
             </>
           )}
         </div>
@@ -236,7 +279,8 @@ export default function MobilePlayer({ active, backSignal, exitApp }: {
         </main>
       ) : (
         <main ref={library} className="mobile-library" data-mobile-library>
-          <h1>Games <span>{games.length}</span></h1>
+          <OnlineMenu openOnline={openOnline} />
+          <h1>Practice <span>{games.length}</span></h1>
           <div role="group" aria-label="Filter games" className="mobile-filters">
             {categories.map(name => (
               <button key={name} type="button" aria-pressed={filter === name} onClick={() => setFilter(name)}>
