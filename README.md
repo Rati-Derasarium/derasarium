@@ -14,7 +14,7 @@ Real-money payments, deposits, withdrawals, and commercial competitions remain h
 | `packages/server/` | Express + Socket.IO + Drizzle ORM / PostgreSQL backend (`@derasarium/server`), Level 3 authority runtime, matchmaking, and double-entry ledgers. |
 | `packages/shared/` | Shared TypeScript protocol types, currency/tournament rules, game registry, and policy versions (`@derasarium/shared`). |
 | `packages/theme/` | Shared design tokens and category colors (`@derasarium/theme`). |
-| `games/` | 13 Level 3 certified browser games (`@derasarium/games`), including Competitive Sudoku. See `packages/shared/src/games/registry.ts`. |
+| `games/` | 12 Level 3 certified browser games (`@derasarium/games`), including Competitive Sudoku. See `packages/shared/src/games/registry.ts`. |
 | `scripts/` | Automated verification suites (`scripts/*-check.ts`, auto-discovered by `npm test`) covering schema parity, authority, accounting, security, tournaments, i18n, repo invariants, and UI contracts. |
 | `docs/` | Living engineering, deployment, and legal-readiness documentation. |
 
@@ -60,6 +60,6 @@ npm run test:read-only
 
 ## Living Documentation
 
-- **[Architecture & Games](docs/ARCHITECTURE.md)** — Level 3 server authority, the 13 certified games (`GAME_MANIFESTS`), dual-currency isolation (`COINS` vs. `TEST GEL`), knockout bracket rules, and `Asia/Tbilisi` monthly allowance resets.
+- **[Architecture & Games](docs/ARCHITECTURE.md)** — Level 3 server authority, the 12 certified games (`GAME_MANIFESTS`), dual-currency isolation (`COINS` vs. `TEST GEL`), knockout bracket rules, and `Asia/Tbilisi` monthly allowance resets.
 - **[Deployment Runbook](docs/DEPLOYMENT.md)** — Staging/Production setup, database backup & Drizzle migration checklist, environment variables, and Vercel/Render safety guards.
 - **[Legal & Launch Readiness](docs/LEGAL_REVIEW_REQUIRED.md)** — Open regulatory, operator, privacy, translation, and payment/KYC gates required before commercial real-money launch.

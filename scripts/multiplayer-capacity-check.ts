@@ -1,6 +1,6 @@
-// Brick Breaker retains the client score submission and watchdog contract exercised here.
 // A bounded loopback workload. Never accept a remote Socket.IO target.
 import "./require-disposable-test-database.ts";
+import { SNAKE_DUEL_VERSION, type AuthoritySnapshot } from "@derasarium/shared";
 import { createServer } from "node:http";
 import { performance } from "node:perf_hooks";
 import { io, type Socket } from "socket.io-client";
@@ -54,7 +54,7 @@ async function run() {
       const pairing = performance.now();
       const paired = await Promise.all(batch.map(async socket => {
         const result = receive(socket, "matched");
-        socket.emit("joinQueue", { gameId: "brick-breaker", currency: "COINS", stake: 0 });
+        socket.emit("joinQueue", { gameId: "neon-snake", currency: "COINS", stake: 0 });
         const { matchId } = await result;
         socket.emit("match:ready", { matchId });
         return matchId;
@@ -84,10 +84,16 @@ async function run() {
     const start = performance.now();
     const settled = await Promise.all(clients.map(async (socket, i) => {
       const result = receive(socket, "matchResolved");
-      socket.emit("submitScore", { matchId: matches[i], score: 10, reason: "collision" });
+      const id = matches[i];
+      socket.once("prism:frame", (frame: AuthoritySnapshot) => {
+        socket.emit("prism:input", {
+          sessionId: id, instanceId: id, matchId: id, gameId: "neon-snake",
+          version: SNAKE_DUEL_VERSION, nonce: "", seq: 1, epoch: frame.epoch, snapshot: frame.seq,
+        });
+      });
       return result;
     }));
-    console.log("CAPACITY settlement burst ms", ms(start));
+    console.log("CAPACITY server-scored round and settlement ms", ms(start));
     assertCheck("Every player receives the correct draw", settled.every((result, i) =>
       result.matchId === matches[i] && result.outcome === "draw"));
     assertCheck("No live matches stranded", getActiveMatchesSummary().length === 0);

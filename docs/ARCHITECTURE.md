@@ -17,7 +17,7 @@ For competition-certified games, gameplay is **not** validated by trusting brows
 
 ## 2. Game Catalog & Certification Status
 
-All **13** games in `GAME_MANIFESTS` (`packages/shared/src/games/registry.ts`) have Level 3 tournament certification.
+All **12** games in `GAME_MANIFESTS` (`packages/shared/src/games/registry.ts`) have Level 3 tournament certification.
 
 Competitive Sudoku uses the duel transport for casual matches and the 60 Hz authority runtime for public and private Coin tournaments. The server generates a private puzzle, waits for both players and sends identical 6×6 clues on the first active frame. Each seat receives its own confirmed entries and only the rival’s aggregate progress. Pencil marks stay on the device. An incorrect commit adds five seconds. The server keeps the race open until the other player can no longer tie or win on adjusted time, or the five-minute clock expires. Two incomplete grids or equal adjusted times draw. Knockout draws replay with a new private puzzle under the standard bracket rules. A solved grid ranks above any unfinished grid. The stored score is a fixed offset minus the adjusted milliseconds so higher still wins. See `packages/server/src/games/sudoku.ts`, `packages/server/src/matchmaking/sudokuDuel.ts` and `games/competitive-sudoku/rules.ts`.
 

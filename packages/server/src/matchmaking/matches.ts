@@ -19,7 +19,7 @@ import {
   refundMatchSettlementInTransaction,
 } from "../wallet/ledger";
 import type { MatchmakingSocket } from "./socketAuth";
-import { generateSeed, removeFromQueue, type QueueEntry } from "./queue";
+import { generateSeed, isValidGameId, removeFromQueue, type QueueEntry } from "./queue";
 import { supportsLexi, lexiduelPvpRuntime, type LexiDuelMatchCompletion } from "./lexiduelPvp";
 import { spotPvpRuntime, type SpotMatchCompletion } from "./spotPvp";
 import { penaltyClashPvpRuntime, type PenaltyClashMatchCompletion } from "./penaltyClashPvp";
@@ -776,6 +776,8 @@ async function createMatchInternal(
     customRules?: FriendMatchRules;
   },
 ): Promise<CreateMatchOutcome> {
+  // A direct invite or rematch may outlive its game. Reject it before escrow.
+  if (!isValidGameId(gameId)) return { matchId: null, errorMessage: "This game is no longer available." };
   if (a.currency !== "COINS" || b.currency !== "COINS" || a.currency !== b.currency || a.stake !== b.stake) {
     const message = "Only matching casual Coins settings are supported.";
     if (!options?.suppressQueueErrorOnFailure) {

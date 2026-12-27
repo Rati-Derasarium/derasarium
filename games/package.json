@@ -27,7 +27,6 @@
     "./neon-snake/engine": "./neon-snake/engine.ts",
     "./memory-heist/engine": "./memory-heist/engine.ts",
     "./memory-heist/constants": "./memory-heist/constants.ts",
-    "./brick-breaker/engine": "./brick-breaker/engine.ts",
     "./blitz-chess/engine": "./blitz-chess/engine.ts",
     "./blitz-chess/constants": "./blitz-chess/constants.ts",
     "./connect-4/engine": "./connect-4/engine.ts",
@@ -61,10 +60,6 @@
     "./memory-heist": {
       "import": "./memory-heist/index.ts",
       "default": "./memory-heist/index.ts"
-    },
-    "./brick-breaker": {
-      "import": "./brick-breaker/index.ts",
-      "default": "./brick-breaker/index.ts"
     },
     "./blitz-chess": {
       "import": "./blitz-chess/index.ts",

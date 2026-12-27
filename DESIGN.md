@@ -40,7 +40,7 @@ The English variable fonts ship with the client through `styles/identity.css`. K
 | `--color-text` / `-secondary` / `-muted` | `#f3f6fc` / `#cbd5e1` / `#8b9bb4` | Primary, secondary, and muted text hierarchy |
 
 ### Game Genre Tag Tokens
-`--category-runner: #22c55e`, `--category-racer: #38bdf8`, `--category-arena-shooter: #f43f5e`, `--category-falling-block: #fb923c`, `--category-physics-table: #14b8a6`, `--category-turn-based-board: #60a5fa`, `--category-reflex-timing: #a3e635`, `--category-word-trivia: #22d3ee`.
+`--category-runner: #22c55e`, `--category-racer: #38bdf8`, `--category-falling-block: #fb923c`, `--category-physics-table: #14b8a6`, `--category-turn-based-board: #60a5fa`, `--category-reflex-timing: #a3e635`, `--category-word-trivia: #22d3ee`.
 
 ### Spacing, Radii, Elevation & Motion
 - **Spacing (4px base):** `--space-1` (`0.25rem`) through `--space-10` (`4rem`).

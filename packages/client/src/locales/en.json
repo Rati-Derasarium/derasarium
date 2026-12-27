@@ -333,7 +333,6 @@
     "blitz2048Controls": "Use arrow keys, WASD, swipe, or D-pad to slide and merge tiles before the 120s blitz ends.",
     "neonSnakeControls": "Use arrow keys, WASD, swipe, or D-pad to steer the snake. Eat apples and avoid the walls and your tail.",
     "memoryHeistControls": "Study each scene for 8 seconds. Choose 1–4 or place and confirm your pin. Most correct wins, then the fastest time on correct answers.",
-    "brickBreakerControls": "Use Left / Right arrow keys, A / D, or touch buttons to steer the paddle and clear brick waves.",
     "blitzChessControls": "Click or tap your piece to highlight legal squares, then click or tap a destination square to move.",
     "connect4Controls": "Click or tap any column (or press 1–7 / Arrows + Space) to drop a disc and connect 4 in a row.",
     "checkersControls": "Click or drag a piece to move diagonally or jump opponent pieces. Captures and multi-jumps are mandatory.",
@@ -403,8 +402,6 @@
     "controls": {
       "up": "Up",
       "down": "Down",
-      "left": "Left",
-      "right": "Right",
       "fire": "Fire",
       "drop": "DROP",
       "rotate": "Rotate",
@@ -424,7 +421,6 @@
       "2048-blitz": "Classic · 4×4 board. Merge tiles for the highest score in 120 seconds or until you run out of moves.",
       "neon-snake": "Eat apples for the highest score in 120 seconds. Hitting a wall or your tail ends your run.",
       "memory-heist": "Play 10 rounds. Study for 8 seconds, answer in 12 and review for 10. The most correct answers win, then least time on correct answers. An exact tie adds one challenge.",
-      "brick-breaker": "Classic · Break bricks for the highest score. Your run ends after 120 seconds or when you lose your last life.",
       "blitz-chess": "3+0 · Three minutes each, no increment. Colors are assigned automatically. Win by checkmate, resignation or time under chess rules.",
       "connect-4": "Double Duel · Play two games and start one each. Each player has 60 seconds per game with no increment. Connect four or win on time. Win more games to advance. A tied pair replays both games.",
       "checkers": "3+1 · Three minutes each plus one second per completed turn. Captures and jump chains are mandatory. Win by taking every piece, blocking all moves or running out your opponent’s clock.",
@@ -548,7 +544,6 @@
     "filters": {
       "all": "All",
       "runner": "Runner",
-      "arena-shooter": "Arcade",
       "falling-block": "Blocks",
       "reflex-timing": "Reflex",
       "puzzle": "Puzzle",
@@ -651,7 +646,6 @@
       "2048-blitz": "Arrows / WASD or Swipe to merge tiles · 120s blitz · Highest score wins",
       "neon-snake": "Arrows / WASD or Swipe to steer · Eat apples and chase the golden bonus",
       "memory-heist": "Study the scene for 8s · Choose 1–4 or place and confirm your pin · Accuracy first",
-      "brick-breaker": "Left / Right Arrows, A / D, or drag paddle · Chain brick combos & clear waves",
       "blitz-chess": "Click / Tap a piece, then a highlighted square · 3+0 Blitz live PvP or AI",
       "connect-4": "Click / Tap a column, keys 1–7, or Arrows + Space · Connect 4 in a row to win",
       "checkers": "Click / Drag a piece to move or jump · Mandatory captures & multi-jumps · 3+1 Blitz",
@@ -796,12 +790,6 @@
       "description": "Study six photographs and four illustrated scenes. You have 8 seconds to remember each one.",
       "controls": "Choose an answer or press 1–4. Move your pin by touch, mouse or arrow keys and confirm with the button or Enter.",
       "rules": "Study 10 scenes across five difficulty levels. Each question ends with a 10-second reveal. Most correct answers wins. Ties go to the fastest combined time on correct answers."
-    },
-    "brickBreaker": {
-      "title": "Brick Breaker",
-      "description": "Keep the ball in play and smash through waves of bricks.",
-      "controls": "Use Left / Right arrows, A / D, touch buttons, or drag directly on the canvas to steer the paddle.",
-      "rules": "Deflect the ball to shatter armored and standard bricks (+50 pts per hit with combo multiplier, +100 pts per break, +500 wave clear bonus). Aim shots using the paddle edges. Run ends at 0 lives or when the 120-second timer expires."
     },
     "blitzChess": {
       "title": "Blitz Chess",

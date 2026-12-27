@@ -66,8 +66,8 @@ async function main(){
   }
   for(const path of ['capacity','coins','service','integrity','staff','lifecycle','player/'+player])await commandRead(path)
   const brackets=await commandRead('brackets')
-  check('one certified engine per game across four capacities',brackets?.catalog?.length===52 &&
-    new Set(brackets.catalog.map((c:any)=>c.game)).size===13 && brackets.catalog.every((c:any)=>c.version===c.engine))
+  check('one certified engine per game across four capacities',brackets?.catalog?.length===48 &&
+    new Set(brackets.catalog.map((c:any)=>c.game)).size===12 && brackets.catalog.every((c:any)=>c.version===c.engine))
   const journal='/command/journal/player/'+player
   check('unconfirmed review denied',(await adminRequest(journal,'POST',{kind:'Review',body:'Fixture'})).status===400)
   check('human review saved without automatic restriction',(await adminRequest(journal,'POST',{kind:'Review',body:'Fixture',confirm:true})).status===201 &&

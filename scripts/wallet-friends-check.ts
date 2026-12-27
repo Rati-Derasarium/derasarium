@@ -167,7 +167,6 @@ async function run() {
   check("getGameTitle resolves '2048-blitz'", getGameTitle("2048-blitz") === "2048 Blitz");
   check("getGameTitle resolves 'neon-snake'", getGameTitle("neon-snake") === "Neon Snake");
   check("getGameTitle resolves 'memory-heist'", getGameTitle("memory-heist") === "Memory Heist");
-  check("getGameTitle resolves 'brick-breaker'", getGameTitle("brick-breaker") === "Brick Breaker");
   check("getGameTitle resolves 'blitz-chess'", getGameTitle("blitz-chess") === "Blitz Chess");
   check("getGameTitle resolves 'connect-4'", getGameTitle("connect-4") === "Connect 4");
   check("getGameTitle resolves 'checkers'", getGameTitle("checkers") === "Checkers");
@@ -208,8 +207,12 @@ async function run() {
   check("Wallet history sorts newest first", userAHistory[0].id === "e2" && userAHistory[1].id === "e1");
 
   // 11. Catalog Active Categories & Search Filtering
-  check("Catalog navFilters has All and 7 active categories including Puzzle (no empty racer, physics-table, hot, or quiz)", navFilters.length === 8 && navFilters.some(f=>f.engine==="puzzle") && activeGames.some(g=>g.id==="2048-blitz"&&g.engine==="puzzle") && !navFilters.some((f) => (f.engine as string) === "racer" || (f.engine as string) === "physics-table" || (f.engine as string) === "hot" || (f.engine as string) === "quiz"));
-  check("Active games contains 13 canonical playable games", activeGames.length === 13);
+  const categories = new Set(activeGames.map(game => game.engine));
+  check("Catalog filters include All and each of the six active categories exactly once",
+    navFilters[0]?.engine === "all" && categories.size === 6 && navFilters.length === categories.size + 1 &&
+    [...categories].every(engine => navFilters.some(filter => filter.engine === engine)) &&
+    activeGames.some(game => game.id === "2048-blitz" && game.engine === "puzzle"));
+  check("Active games contains 12 canonical playable games", activeGames.length === 12);
 
   function searchGames(query: string) {
     const q = query.trim().toLowerCase();

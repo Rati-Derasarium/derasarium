@@ -44,7 +44,6 @@ async function main() {
     "competitive-sudoku",
     "neon-snake",
     "memory-heist",
-    "brick-breaker",
     "blitz-chess",
     "connect-4",
     "checkers",
@@ -100,7 +99,7 @@ async function main() {
     scenes.every(pair => pair.length === 2 && pair[0] === pair[1]) && new Set(scenes.map(pair => pair[0])).size > 1);
 
   check(
-    "GAME_MANIFESTS contains all 13 registered games",
+    "GAME_MANIFESTS contains all 12 registered games",
     expectedIds.every((id) => GAME_MANIFESTS.some((m) => m.id === id)) &&
       GAME_MANIFESTS.length === expectedIds.length,
   );
@@ -112,15 +111,14 @@ async function main() {
   );
 
   check(
-    "All 13 games are Tournament Certified",
-    getCertifiedGameIds().sort().join(",") === "2048-blitz,blitz-chess,brick-breaker,checkers,competitive-sudoku,connect-4,lexiduel,memory-heist,neon-snake,penalty-clash,prism-drop,spot-the-difference,stack-tower",
+    "All 12 games are Tournament Certified",
+    getCertifiedGameIds().sort().join(",") === "2048-blitz,blitz-chess,checkers,competitive-sudoku,connect-4,lexiduel,memory-heist,neon-snake,penalty-clash,prism-drop,spot-the-difference,stack-tower",
   );
 
   check(
     "getAvailableGenres derives non-empty unique genre list from manifests",
-    getAvailableGenres().length === 7 &&
+    getAvailableGenres().length === 6 &&
       getAvailableGenres().includes("puzzle") &&
-      getAvailableGenres().includes("arena-shooter") &&
       getAvailableGenres().includes("falling-block") &&
       getAvailableGenres().includes("reflex-timing") &&
       getAvailableGenres().includes("runner") &&
@@ -228,20 +226,6 @@ async function main() {
             snapshot: 1,
             moveFrom: "e2",
             moveTo: "e4",
-          }
-        : gameId === "brick-breaker"
-        ? {
-            sessionId: "s1",
-            instanceId: "i1",
-            matchId: "m1",
-            gameId,
-            version: plugin.authorityVersion,
-            nonce: "n1",
-            epoch: 1,
-            seq: 1,
-            snapshot: 1,
-            left: false,
-            right: true,
           }
         : gameId === "neon-snake"
         ? {
@@ -351,8 +335,6 @@ async function main() {
         ? Array.isArray(snap.c4Board) && snap.c4Board.length === 42 && typeof snap.p1ClockTicks === "number" && typeof snap.p2ClockTicks === "number"
         : gameId === "blitz-chess"
         ? typeof snap.chessFen === "string" && typeof snap.whiteClockTicks === "number" && typeof snap.blackClockTicks === "number"
-        : gameId === "brick-breaker"
-        ? typeof snap.paddleX === "number" && typeof snap.ballX === "number" && Array.isArray(snap.bricks)
         : gameId === "neon-snake"
         ? Array.isArray(snap.snake) && snap.snake.length >= 4 && Boolean(snap.food) && typeof snap.ticksRemaining === "number"
         : gameId === "competitive-sudoku"

@@ -165,7 +165,7 @@ async function main() {
     await store.recover();
     check('Nonzero inactive receipt pair fails closed', resultKindAndWinner(), ['VOID', null]);
 
-    for (const game of ['2048-blitz', 'prism-drop', 'brick-breaker', 'neon-snake', 'stack-tower']) {
+    for (const game of ['2048-blitz', 'prism-drop', 'neon-snake', 'stack-tower']) {
       check(game + ' authority cap matches the tournament timer', defaultAuthorityCapTicks(game),
         (game === 'stack-tower' ? 180 : 120) * 60);
     }

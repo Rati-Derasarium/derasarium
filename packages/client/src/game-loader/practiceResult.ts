@@ -59,12 +59,6 @@ export function describePracticeResult(result: GameOverPayload): PracticeResultC
         summary: `Highest tile ${outcome.bestTile.toLocaleString()}`,
         scoring: 'Each merge adds the value of the new tile.',
       }
-    case 'brick-breaker':
-      return {
-        headline: outcome.cause === 'time' ? 'Time up' : 'Out of lives',
-        summary: `${outcome.wavesCleared} ${outcome.wavesCleared === 1 ? 'wave' : 'waves'} cleared`,
-        scoring: 'Brick hits, breaks and wave clears earn points. Combos increase the points per hit.',
-      }
     case 'neon-snake':
       return {
         headline: snakeHeadlines[outcome.cause],

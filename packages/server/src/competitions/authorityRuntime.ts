@@ -62,10 +62,6 @@ export class LiveControls {
       this.tokens--; this.seq=p.seq; this.lastInput=now;
       if (p.resign) this.chessMove = { resign: true };
       else if (p.moveFrom && p.moveTo) this.chessMove = { moveFrom: p.moveFrom, moveTo: p.moveTo };
-    } else if (gameId === 'brick-breaker') {
-      for (const k of ['left','right'] as const) if (p[k] !== undefined && typeof p[k] !== 'boolean') throw Error('INPUT_SHAPE');
-      this.tokens--; this.seq=p.seq; this.lastInput=now;
-      this.held={moveLeft:Boolean(p.left),moveRight:Boolean(p.right),moveUp:false,moveDown:false,shootPressed:false};
     } else if (gameId === '2048-blitz' || gameId === 'neon-snake') {
       const moveKeys = ['moveUp','moveDown','moveLeft','moveRight'] as const;
       for (const k of moveKeys) if (p[k] !== undefined && typeof p[k] !== 'boolean') throw Error('INPUT_SHAPE');
@@ -115,9 +111,6 @@ export class LiveControls {
       const m = this.chessMove;
       this.chessMove = {};
       return m;
-    }
-    if (gameId === 'brick-breaker') {
-      return { left: this.held.moveLeft, right: this.held.moveRight };
     }
     if (gameId === '2048-blitz' || gameId === 'neon-snake') {
       const moves = { ...this.movePulses };

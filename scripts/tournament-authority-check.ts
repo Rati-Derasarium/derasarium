@@ -36,9 +36,12 @@ async function client(userId:string){
     const b=bindings.get(userId),f=frames.get(userId);if(!s.connected||!b||!f||f.state!=='ACTIVE'||!f.startAt||f.serverTime<f.startAt)return;
     const opponent=[...bindings.entries()].find(([id,other])=>id!==userId&&other.matchId===b.matchId)?.[0];
     const attacking=opponent!==undefined&&userId<opponent;
+    // The countdown can show zero before the first simulation tick. Wait for
+    // an active tick before spending the scripted mistake on a stale frame.
+    if (b.gameId==='competitive-sudoku' && (f.tickCount<1 || !opponent || f.gameOver)) return;
     const input={...b,seq:++seq,snapshot:f.seq};
     if(b.gameId==='competitive-sudoku'){
-      if (!f.sudoku || !opponent || f.gameOver) return;
+      if (!f.sudoku) return;
       // The faster player makes one mistake. The cleaner player starts
       // half a second later and must advance in each semifinal and the final.
       if (seq===1) {

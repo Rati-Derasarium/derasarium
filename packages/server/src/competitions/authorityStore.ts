@@ -8,11 +8,12 @@ import { getServerGamePlugin } from '../games/registry';
 import { pool } from '../db/client';
 import { StagingMockAccountingRouter } from '../accounting/stagingMockRouter';
 import type { CompetitionAccountingPort } from '../accounting/port';
+import { retiredTournamentGames } from './tournamentPersistence';
 import { TournamentService } from './tournamentService';
 
 export const nonceHash = (nonce: string) => createHash('sha256').update(nonce).digest('hex');
 
-const engineTimedGames = new Set(['prism-drop', '2048-blitz', 'brick-breaker', 'neon-snake', 'competitive-sudoku']);
+const engineTimedGames = new Set(['prism-drop', '2048-blitz', 'neon-snake', 'competitive-sudoku']);
 
 export function defaultAuthorityCapTicks(gameId: string): number {
   if (!engineTimedGames.has(gameId)) return AUTHORITY_CAP_TICKS;
@@ -87,7 +88,7 @@ export class AuthorityStore {
         if(!root||root.state!=='PLAYING'||!bracket||bracket.state!=='READY'||!bracket.player1_id||!bracket.player2_id||root.starts_at&&Date.now()<new Date(root.starts_at).getTime())throw Error('BRACKET_NOT_READY');
         readyMs=root.terms.config.readyMs;
       }else if((await c.query('SELECT 1 FROM competition_authority_runs WHERE instance_id=$1',[instanceId])).rowCount)throw Error('AUTHORITY_ALREADY_EXISTS');
-      if (bracket && inst?.game_id === 'peakguess') throw Error('TEMPLATE_RETIRED');
+      if (bracket && inst && retiredTournamentGames.has(inst.game_id)) throw Error('TEMPLATE_RETIRED');
       const plugin = inst ? getServerGamePlugin(inst.game_id) : undefined;
       if (!inst || !['LOCKED',...(bracket?['ACTIVE']:[])].includes(inst.status) || !plugin || (!bracket&&inst.participant_capacity !== 2)) throw Error('AUTHORITY_UNSUPPORTED');
       // Recovered and later slots must use the authority version frozen at entry.

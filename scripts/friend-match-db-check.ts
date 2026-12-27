@@ -25,7 +25,7 @@ import {
   handleCreateGuestLink,
   handleJoinGuestLink,
 } from "../packages/server/src/matchmaking/invites.ts";
-import { SNAKE_DUEL_VERSION, type AuthoritySnapshot } from "@derasarium/shared";
+import { PRISM_DUEL_VERSION, SNAKE_DUEL_VERSION, type AuthoritySnapshot } from "@derasarium/shared";
 import { prismInput, submitScore } from "../packages/server/src/matchmaking/matches.ts";
 import { turnBasedPvpRuntime } from "../packages/server/src/matchmaking/turnBasedPvp.ts";
 import type { MatchmakingSocket, MatchmakingSocketData } from "../packages/server/src/matchmaking/socketAuth.ts";
@@ -314,7 +314,7 @@ async function main() {
       const joinerSock = fakeSocket(joinerId, "FMJoinerFour");
 
       handleCreateGuestLink(hostSock, {
-        gameId: "brick-breaker",
+        gameId: "prism-drop",
         currency: "COINS",
         stake: 0,
         rules: { forfeitGraceSec: 60, allowRematch: false },
@@ -328,14 +328,27 @@ async function main() {
       check("T4: arcade match started with custom rules", Boolean(hostMatched && hostMatched.rules?.forfeitGraceSec === 60 && hostMatched.rules?.allowRematch === false));
 
       const matchId = hostMatched!.matchId;
-      submitScore(hostSock, { matchId, score: 500, reason: "gameover" });
-      submitScore(joinerSock, { matchId, score: 250, reason: "gameover" });
-
+      // Both players drop straight down until the server ends the duel.
+      const seats = [hostSock, joinerSock];
+      const lastSeq = [0, 0];
+      await waitForCondition(async () => {
+        seats.forEach((socket, i) => {
+          const frame = socket.emitted.filter(e => e.event === "prism:frame").at(-1)?.payload as AuthoritySnapshot | undefined;
+          if (!frame || frame.gameOver || lastSeq[i] >= frame.seq) return;
+          lastSeq[i] = frame.seq;
+          prismInput(socket, {
+            sessionId: matchId, instanceId: matchId, matchId, gameId: "prism-drop",
+            version: PRISM_DUEL_VERSION, nonce: "", seq: frame.seq, epoch: frame.epoch,
+            snapshot: frame.seq, hardDrop: frame.state === "ACTIVE",
+          });
+        });
+        return seats.every(socket => socket.emitted.some(e => e.event === "matchResolved"));
+      }, 14000);
       const hostResolved = await waitForEvent<MatchResolvedPayload>(hostSock, "matchResolved");
       const joinerResolved = await waitForEvent<MatchResolvedPayload>(joinerSock, "matchResolved");
       check(
         "T4: matchResolved carries canRematch === false for both players",
-        Boolean(hostResolved && joinerResolved && hostResolved.canRematch === false && joinerResolved.canRematch === false),
+        Boolean(hostResolved && joinerResolved && hostResolved.outcome !== "void" && hostResolved.canRematch === false && joinerResolved.canRematch === false),
         `host=${String(hostResolved?.canRematch)}, joiner=${String(joinerResolved?.canRematch)}`,
       );
     }

@@ -3,6 +3,7 @@
 // Run only after applying all migrations to that disposable database:
 //   TEST_DATABASE_URL=... npx tsx scripts/atomic-wager-lifecycle-check.ts
 import "./require-disposable-test-database.ts";
+import { registerDynamicArcadeFixture, TEST_ARCADE } from "./legacy-arcade-fixture.ts";
 
 import { randomUUID } from "node:crypto";
 import type { SubmitScorePayload } from "@derasarium/shared";
@@ -36,6 +37,7 @@ function fakeSocket(userId: string, username: string): MatchmakingSocket & { emi
 }
 
 async function main(): Promise<void> {
+  await registerDynamicArcadeFixture();
   process.env.NODE_ENV = "test";
   const [{ and, eq, inArray }, { db, pool }, schema, ledger, matches, runner] = await Promise.all([
     import("drizzle-orm"),
@@ -71,7 +73,7 @@ async function main(): Promise<void> {
     const a = fakeSocket(p1, p1);
     const b = fakeSocket(p2, p2);
     const result = await matches.createMatch(
-      "neon-runner",
+      TEST_ARCADE,
       { socket: a, userId: p1, username: p1, stake, currency: currency as any },
       { socket: b, userId: p2, username: p2, stake, currency: currency as any },
       424242,
@@ -132,7 +134,7 @@ async function main(): Promise<void> {
     check("no negative balance after concurrent escrow", (await ledger.getBalances(shared)).coins === 0);
 
     const duplicate = await matches.createMatch(
-      "neon-runner",
+      TEST_ARCADE,
       { socket: success.a, userId: richA, username: richA, stake: 100, currency: "COINS" },
       { socket: success.b, userId: richB, username: richB, stake: 100, currency: "COINS" },
       424242,

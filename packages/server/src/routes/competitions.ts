@@ -16,7 +16,7 @@ import { allowedMockUser, isMockTemplate, validMockAuthorization } from '../conf
 import { createRateLimiterMiddleware } from "../utils/rateLimiter";
 import { decodeHistoryCursor, parseHistoryLimit } from "../utils/cursorPagination";
 import { readCatalogRooms, readCoinTournamentCatalog, readMyCompetitionsPage, readPlayerInstance, readTournamentCatalog } from '../competitions/playerReadModel';
-import { coinTournamentsEnabled, ensureCoinTournamentCatalog, ensureTournamentCatalog, isCoinTemplate, isPrivateCoinTemplate, knockoutEnabled } from '../competitions/tournamentPersistence';
+import { coinTournamentsEnabled, retiredTournamentGames, ensureCoinTournamentCatalog, ensureTournamentCatalog, isCoinTemplate, isPrivateCoinTemplate, knockoutEnabled } from '../competitions/tournamentPersistence';
 import {
   cancelPrivateTournamentByCode,
   createPrivateTournament,
@@ -385,7 +385,7 @@ competitionsRouter.get("/templates/:id", async (req, res) => {
       return;
     }
     const template = await templateService.getTemplate(templateId);
-    if (!template) {
+    if (!template || retiredTournamentGames.has(template.gameId)) {
       res.status(404).json({ error: "Competition template not found." });
       return;
     }

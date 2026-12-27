@@ -10,13 +10,14 @@ import cookieParser from 'cookie-parser';
 import { createServer } from 'node:http';
 import { CHECKERS_AUTHORITY_VERSION, getCertifiedGameIds, PRISM_DROP_AUTHORITY_VERSION, TOURNAMENT_CAPACITIES } from '@derasarium/shared';
 import { pool } from '../packages/server/src/db/client';
+import { readPrivateTournamentByCode, listMyPrivateTournaments } from '../packages/server/src/competitions/privateTournamentService';
 import { TournamentService } from '../packages/server/src/competitions/tournamentService';
 import { AuthorityStore } from '../packages/server/src/competitions/authorityStore';
 import { CoinTournamentAccountingAdapter } from '../packages/server/src/accounting/coinTournamentAdapter';
 import { ensureCoinTournamentCatalog, ensureTournamentCatalog, tournamentLock, tournamentTx } from '../packages/server/src/competitions/tournamentPersistence';
 import { COIN_TOURNAMENT_CONFIG_REVISION, COIN_TOURNAMENT_ENTRY_COINS, freezeCoinTournamentTerms } from '../packages/server/src/competitions/tournamentRules';
 import { qualificationView } from '../packages/server/src/competitions/tournamentQualification';
-import { readMyCompetitions, readPlayerInstance } from '../packages/server/src/competitions/playerReadModel';
+import { readMyCompetitions, readMyCompetitionsPage, readPlayerInstance } from '../packages/server/src/competitions/playerReadModel';
 import { competitionsRouter } from '../packages/server/src/routes/competitions';
 import { moneyLabel } from '../packages/client/src/lib/competitionPresentation';
 import { CompetitionQualification, CompetitionResult, CompetitionRules, CompetitionTerms } from '../packages/client/src/components/CompetitionUI';
@@ -270,20 +271,23 @@ async function main() {
   check('nonparticipants receive no refund details',
     !(await readPlayerInstance(latencyId, users[17]))?.tournament?.refundReason);
 
+  const retiredTemplateIds: string[] = [];
   // Recreate a funded bracket frozen by the previous release. Never mutate
   // materialized terms to emulate the upgrade.
-  for (const retiredGame of ['connect-4','checkers','blitz-chess','memory-heist','peakguess']) {
+  for (const retiredGame of ['connect-4','checkers','blitz-chess','memory-heist','peakguess','brick-breaker']) {
     const legacyId = 'inst_' + randomUUID(), slot = randomUUID();
     const oldPlayers = users.slice(0, 2);
     const oldBalances = await Promise.all(oldPlayers.map(coinBalance));
     const legacyTerms = freezeCoinTournamentTerms(2);
-    const oldTemplate = retiredGame==='peakguess' ? 'tmpl_coin_ko_'+randomUUID().replaceAll('-','') : templateFor(retiredGame,2);
+    const removed = !getCertifiedGameIds().includes(retiredGame);
+    const inviteCode = randomUUID().replaceAll('-','');
+    const oldTemplate = removed ? 'tmpl_coin_ko_'+randomUUID().replaceAll('-','') : templateFor(retiredGame,2);
     await tournamentTx(async c => {
-      if (retiredGame==='peakguess') {
+      if (removed) {
         await c.query(`INSERT INTO competition_templates(id,game_id,title,format,participant_capacity,currency,entry_fee_minor,rules_version,skill_assessment_version,jurisdiction,enabled)
-          VALUES($1,'peakguess','STANDARD','TOURNAMENT_BRACKET',2,'COINS',$2,'peakguess-rv001-v1','knockout-coins-v1','GLOBAL',true)`,[oldTemplate,legacyTerms.entryMinor]);
+          VALUES($1,$3,'STANDARD','TOURNAMENT_BRACKET',2,'COINS',$2,$4,'knockout-coins-v1','GLOBAL',true)`,[oldTemplate,legacyTerms.entryMinor,retiredGame,retiredGame+'-rv001-v1']);
         await c.query(`INSERT INTO competition_products(template_id,game_id,product,terms,cycle_id,provenance)
-          VALUES($1,'peakguess','STANDARD',$2,NULL,'COINS')`,[oldTemplate,legacyTerms]);
+          VALUES($1,$3,'STANDARD',$2,NULL,'COINS')`,[oldTemplate,legacyTerms,retiredGame]);
       }
       await c.query(`INSERT INTO competition_instances(id,template_id,game_id,format,participant_capacity,currency,entry_fee_minor,rules_version,skill_assessment_version,jurisdiction)
         SELECT $1,id,game_id,format,participant_capacity,currency,entry_fee_minor,$3,skill_assessment_version,jurisdiction
@@ -292,10 +296,18 @@ async function main() {
         [randomUUID(),legacyId,legacyTerms.prizeMinor]);
       await c.query("INSERT INTO competition_tournaments(instance_id,terms,provenance) VALUES($1,$2,'COINS')",[legacyId,legacyTerms]);
     });
-    if (retiredGame==='peakguess') {
+    if (removed) {
+      retiredTemplateIds.push(oldTemplate);
       let blocked=false;
       try { await service.join(oldTemplate,oldPlayers[0]!); } catch(e) { blocked=e instanceof Error && e.message==='TEMPLATE_RETIRED'; }
-      check('Old PeakGuess invitations cannot reserve coins',blocked);
+      check(retiredGame+' invitations cannot reserve coins',blocked);
+      await pool.query(`INSERT INTO private_tournaments(
+          id,invite_code,creator_user_id,template_id,instance_id,game_id,title,participant_capacity,entry_fee_coins,prize_pool_coins,expires_at)
+        VALUES($1,$2,$3,$4,$5,$6,'Retired bracket',2,$7,$8,now()+interval '1 hour')`,
+        [randomUUID(),inviteCode,oldPlayers[0],oldTemplate,legacyId,retiredGame,legacyTerms.entryMinor,legacyTerms.prizeMinor]);
+      check(retiredGame+' stale private invites and open rooms are unavailable',
+        await readPrivateTournamentByCode(inviteCode)===null &&
+        !(await listMyPrivateTournaments(oldPlayers[0]!)).some(t=>t.instanceId===legacyId));
     }
     for (const [seat,userId] of oldPlayers.entries()) {
       const entry = {competitionInstanceId:legacyId,userId};
@@ -312,6 +324,16 @@ async function main() {
       [legacyId,JSON.stringify(oldPlayers),createHash('sha256').update(JSON.stringify(oldPlayers)).digest('hex')]);
     await pool.query("INSERT INTO competition_bracket_matches(id,instance_id,round,position,player1_id,player2_id,state) VALUES($1,$2,1,0,$3,$4,'READY')",
       [slot,legacyId,...oldPlayers]);
+    if (removed) {
+      const viewer = oldPlayers[0]!;
+      const first = await readMyCompetitionsPage(viewer,{limit:1});
+      const afterCursor = await readMyCompetitionsPage(viewer,{limit:1,cursor:{ts:new Date(Date.now()+60000),id:legacyId}});
+      check(retiredGame+' pending recovery cannot be resumed by instance ID',
+        await readPlayerInstance(legacyId,viewer)===null);
+      check(retiredGame+' hidden before the history page limit with and without a cursor',
+        first.instances.length===1 && first.instances[0].id!==legacyId &&
+        afterCursor.instances[0]?.id===first.instances[0].id);
+    }
     let refused=false;
     try { await store.create(legacyId,120,127,slot); }
     catch(error) { refused = error instanceof Error && error.message==='TEMPLATE_RETIRED'; }
@@ -320,6 +342,14 @@ async function main() {
     await service.recover();
     await service.process(legacyId);
     const retired = await root(legacyId);
+    if (removed) {
+      const viewer = oldPlayers[0]!;
+      const receipt = (await readMyCompetitions(viewer)).find(row=>row.id===legacyId);
+      check(retiredGame+' refund remains visible in participant history',
+        (await readPrivateTournamentByCode(inviteCode,viewer))?.tournamentState==='VOIDED' &&
+        (await readPlayerInstance(legacyId,viewer))?.resultKind==='VOID' &&
+        receipt?.status==='VOIDED' && receipt.participants.find((p:{userId:string})=>p.userId===viewer)?.entryReturned);
+    }
     const refunds = (await pool.query('SELECT outcome,total_awarded_coins FROM coin_tournament_settlements WHERE competition_instance_id=$1',[legacyId])).rows;
     check(retiredGame+' recovery refunds both captured v1 entries exactly once without awarding a prize',
       retired.state==='VOIDED' && retired.void_reason==='TEMPLATE_RETIRED' && !retired.winner_user_id &&
@@ -343,6 +373,13 @@ async function main() {
   const port = (server.address() as { port: number }).port;
   const baseUrl = `http://127.0.0.1:${port}/api/competitions`;
   try {
+    for (const id of retiredTemplateIds) {
+      const stale = await fetch(baseUrl+'/templates/'+id);
+      check('saved retired template detail returns 404',stale.status===404 && !('template' in (await stale.json() as object)));
+    }
+    const currentTemplate = await fetch(baseUrl+'/templates/'+ids1[0]);
+    check('current Coin template detail remains available',currentTemplate.status===200 &&
+      (await currentTemplate.json() as any).template?.id===ids1[0]);
     const coinRes = await (await fetch(`${baseUrl}/templates?currency=COINS`)).json() as any;
     check('GET /templates?currency=COINS returns the certified Coin STANDARD catalog with promosEnabled=false',
       coinRes.playerMode === 'coins' && coinRes.joiningAvailable === true && coinRes.templates.length === expectedProducts &&

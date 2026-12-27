@@ -45,9 +45,6 @@ export const CLIENT_GAME_PLUGINS: Readonly<Record<string, ClientGamePlugin>> = {
   "memory-heist": defineModulePlugin("memory-heist", () => import("@derasarium/games/memory-heist"), {
     competitionControlsKey: "competition.memoryHeistControls",
   }),
-  "brick-breaker": defineModulePlugin("brick-breaker", () => import("@derasarium/games/brick-breaker"), {
-    competitionControlsKey: "competition.brickBreakerControls",
-  }),
   "blitz-chess": defineModulePlugin("blitz-chess", () => import("@derasarium/games/blitz-chess"), {
     competitionControlsKey: "competition.blitzChessControls",
   }),

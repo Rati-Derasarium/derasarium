@@ -12,7 +12,6 @@ import { Blitz2048Engine } from "../games/2048-blitz/engine";
 import { NeonSnakeEngine } from "../games/neon-snake/engine";
 import { HEIST_COLORS, HEIST_LOCALES } from "../games/memory-heist/constants";
 import { MemoryHeistEngine } from "../games/memory-heist/engine";
-import { BrickBreakerEngine } from "../games/brick-breaker/engine";
 import { BlitzChessEngine } from "../games/blitz-chess/engine";
 import { Connect4Engine } from "../games/connect-4/engine";
 import { CheckersEngine } from "../games/checkers/engine";
@@ -454,38 +453,6 @@ for (const locale of HEIST_LOCALES) {
   } else {
     check("Memory Heist observe fixture contains a parked car", false);
   }
-}
-
-// ---------------------------------------------------------------------------
-// Test 3.79: Brick Breaker 300-Frame Headless Canvas draw() Suite
-// ---------------------------------------------------------------------------
-console.log("\nTest 3.79: Brick Breaker 300-Frame Headless Canvas draw() Suite\n");
-
-{
-  const mockCtx = createMockCanvasContext();
-  const engine = new BrickBreakerEngine(55667788);
-  engine.resize(VIRTUAL_VIEWPORT.width, VIRTUAL_VIEWPORT.height);
-  engine.reset();
-
-  const initialCallCount = totalVerifiedDrawCalls;
-  let thrownError: Error | null = null;
-
-  try {
-    for (let frame = 0; frame < 300; frame++) {
-      engine.update(1 / 60, {
-        left: engine.ballX < engine.paddleX - 6,
-        right: engine.ballX > engine.paddleX + 6,
-      });
-      engine.render(mockCtx);
-    }
-  } catch (err) {
-    thrownError = err as Error;
-  }
-
-  const callsInRun = totalVerifiedDrawCalls - initialCallCount;
-  check("Brick Breaker 300 frames execute with 0 thrown exceptions", thrownError === null, thrownError?.message);
-  check("Brick Breaker verified draw calls > 1,000 without NaN/Infinity", callsInRun > 1000, `Recorded ${callsInRun} calls`);
-  check("Brick Breaker tracks paddle, hits bricks, and scores deterministically", engine.score > 0 && engine.lives > 0, `score=${engine.score}, lives=${engine.lives}`);
 }
 
 // ---------------------------------------------------------------------------

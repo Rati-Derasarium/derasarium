@@ -13,6 +13,7 @@ import { pool } from "../db/client";
 import { getBalances } from "../wallet/ledger";
 import {
   coinTournamentsEnabled,
+  retiredTournamentGames,
   PRIVATE_COIN_TEMPLATE_PREFIX,
   tournamentLock,
   tournamentTx,
@@ -43,6 +44,10 @@ type PrivateTournamentJoinRow = {
   current_participants: number;
   tournament_state: string;
 };
+
+function visiblePrivateTournament(row: PrivateTournamentJoinRow) {
+  return !retiredTournamentGames.has(row.game_id) || ["SETTLED", "VOIDED", "CANCELLED"].includes(row.tournament_state);
+}
 
 async function buildPrivateTournamentView(
   row: PrivateTournamentJoinRow,
@@ -323,7 +328,7 @@ export async function readPrivateTournamentByCode(
   if (!PRIVATE_TOURNAMENT_INVITE_CODE_PATTERN.test(code)) return null;
 
   let row = await fetchPrivateTournamentRowByCode(code);
-  if (!row) return null;
+  if (!row || !visiblePrivateTournament(row)) return null;
 
   if (row.tournament_state === "WAITING" && now >= new Date(row.expires_at).getTime()) {
     try {
@@ -370,7 +375,7 @@ export async function listMyPrivateTournaments(userId: string): Promise<PrivateT
      LIMIT 20`,
     [userId],
   );
-  return Promise.all(res.rows.map((row) => buildPrivateTournamentView(row, userId)));
+  return Promise.all(res.rows.filter(visiblePrivateTournament).map((row) => buildPrivateTournamentView(row, userId)));
 }
 
 export async function cancelPrivateTournamentByCode(

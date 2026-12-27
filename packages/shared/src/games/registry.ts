@@ -4,7 +4,6 @@ import {
   SUDOKU_AUTHORITY_VERSION,
   BLITZ_2048_AUTHORITY_VERSION,
   BLITZ_CHESS_AUTHORITY_VERSION,
-  BRICK_BREAKER_AUTHORITY_VERSION,
   CHECKERS_AUTHORITY_VERSION,
   CONNECT_4_AUTHORITY_VERSION,
   LEXIDUEL_AUTHORITY_VERSION,
@@ -160,25 +159,6 @@ export const GAME_MANIFESTS: readonly GameManifest[] = [
     },
   },
   {
-    id: "brick-breaker",
-    title: "Brick Breaker",
-    tagline: "Deterministic neon paddle & armored brick wave breaker",
-    genre: "arena-shooter",
-    certified: true,
-    modes: ["practice", "casual", "tournament"],
-    i18nKeyPrefix: "games.brickBreaker",
-    thumbnail: "brick-breaker",
-    modulePath: "./brick-breaker/index.ts",
-    authorityVersion: BRICK_BREAKER_AUTHORITY_VERSION,
-    certificationScope: "LEVEL_3_CERTIFIED",
-    matchConfig: {
-      defaultDurationSec: 120,
-      tieBreaker: "draw",
-      minPlayers: 2,
-      maxPlayers: 2,
-    },
-  },
-  {
     id: "blitz-chess",
     title: "Blitz Chess",
     tagline: "Live 3+0 blitz, five bot levels and daily chess puzzles",
@@ -307,7 +287,6 @@ export function isTurnBasedPvpGame(gameId: string): boolean {
 
 const GENRE_DISPLAY_ORDER: readonly GameGenre[] = [
   "runner",
-  "arena-shooter",
   "puzzle",
   "reflex-timing",
   "quiz",

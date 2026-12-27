@@ -1,7 +1,6 @@
 export type GameGenre =
   | "runner"
   | "racer"
-  | "arena-shooter"
   | "falling-block"
   | "physics-table"
   | "turn-based-board"

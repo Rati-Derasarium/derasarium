@@ -15,7 +15,7 @@ import {
   type TournamentCardInfo,
 } from '@derasarium/shared'
 import { encodeHistoryCursor } from '../utils/cursorPagination'
-import { cycleFromRow } from './tournamentPersistence'
+import { cycleFromRow, retiredTournamentGames } from './tournamentPersistence'
 import { qualificationView } from './tournamentQualification'
 import { roundName } from './tournamentRules'
 
@@ -23,7 +23,7 @@ export async function readTournamentCatalog(templates:CompetitionTemplate[],view
   const rows=(await pool.query(`SELECT p.*,row_to_json(cy) AS cycle FROM competition_products p LEFT JOIN competition_special_cycles cy ON cy.id=p.cycle_id WHERE p.template_id=ANY($1::text[]) AND p.provenance='SANDBOX'`,[templates.map(t=>t.id)])).rows;
   const tracks=new Map(await Promise.all([...new Set(rows.map(r=>r.game_id as string))].map(async game=>[game,await qualificationView(viewerId,game,now)] as const)));
   const productOrder={STANDARD:0,PROMO:1,GIFT:2};
-  return templates.filter(t=>t.gameId!=='peakguess'&&rows.some(r=>r.template_id===t.id)).map(template=>{
+  return templates.filter(t=>!retiredTournamentGames.has(t.gameId)&&rows.some(r=>r.template_id===t.id)).map(template=>{
     const row=rows.find(r=>r.template_id===template.id)!,progress=tracks.get(row.game_id)!,cycle=row.cycle?cycleFromRow(row.cycle):null;
     const ticket=row.product==='GIFT'?progress.gift:progress.promo;
     const eligibility:TournamentCardInfo['eligibility']=!viewerId?'SIGN_IN':row.product==='STANDARD'?'AVAILABLE':
@@ -32,7 +32,7 @@ export async function readTournamentCatalog(templates:CompetitionTemplate[],view
     return {...template,participantCapacity:row.terms.capacity,entryFeeMinor:row.terms.entryMinor,currency:'GEL',
       prizes:[{id:`public_${template.id}`,templateId:template.id,placement:1,amountMinor:row.terms.prizeMinor,currency:'GEL'}],
       tournament:{product:row.product,cycle,eligibility,...progress,nextPromoCycle:next('PROMO'),nextGiftCycle:next('GIFT')}} as CompetitionTemplate;
-  }).sort((a,b)=>['prism-drop','penalty-clash','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','brick-breaker','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(a.gameId)-['prism-drop','penalty-clash','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','brick-breaker','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(b.gameId)||productOrder[a.tournament!.product]-productOrder[b.tournament!.product]||a.participantCapacity-b.participantCapacity);
+  }).sort((a,b)=>['prism-drop','penalty-clash','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(a.gameId)-['prism-drop','penalty-clash','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(b.gameId)||productOrder[a.tournament!.product]-productOrder[b.tournament!.product]||a.participantCapacity-b.participantCapacity);
 }
 
 export async function readCoinTournamentCatalog(templates:CompetitionTemplate[],viewerId?:string) {
@@ -44,7 +44,7 @@ export async function readCoinTournamentCatalog(templates:CompetitionTemplate[],
     return {...template,participantCapacity:row.terms.capacity,entryFeeMinor:row.terms.entryMinor,currency:'COINS',
       prizes:[{id:`public_${template.id}`,templateId:template.id,placement:1,amountMinor:row.terms.prizeMinor,currency:'COINS'}],
       tournament:{product:'STANDARD',cycle:null,eligibility,promosEnabled:false,promo:emptyTrack,gift:emptyTrack,nextPromoCycle:null,nextGiftCycle:null}} as CompetitionTemplate;
-  }).sort((a,b)=>['prism-drop','penalty-clash','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','brick-breaker','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(a.gameId)-['prism-drop','penalty-clash','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','brick-breaker','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(b.gameId)||a.participantCapacity-b.participantCapacity);
+  }).sort((a,b)=>['prism-drop','penalty-clash','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(a.gameId)-['prism-drop','penalty-clash','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(b.gameId)||a.participantCapacity-b.participantCapacity);
 }
 
 export async function readCatalogRooms(templateIds: string[], viewerId?: string) {
@@ -79,7 +79,8 @@ function refundNotice(root: { state: string; void_reason: string | null }, hasMa
 
 export async function readPlayerInstance(id: string,viewerId?:string) {
   const instance = await instanceService.getPublicInstanceSummary(id)
-  if (!instance) return null
+  if (!instance || (retiredTournamentGames.has(instance.gameId) &&
+      !['SETTLED','VOIDED','CANCELLED'].includes(instance.status))) return null
   const [decision, returned, privRes] = await Promise.all([
     pool.query(`SELECT d.kind FROM competition_authority_decisions d JOIN competition_authority_runs r ON r.id=d.run_id
       WHERE r.instance_id=$1 AND d.applied_at IS NOT NULL LIMIT 1`, [id]),
@@ -135,6 +136,9 @@ export async function readMyCompetitionsPage(
 
   // Query 1: Keyset-paginated slice backed by idx_comp_part_user_registered.
   // Operator-only mock competitions never become normal player discovery.
+  // Filter before LIMIT so pending retirement cannot displace a receipt or
+  // create an empty page. Keep completed, cancelled and refunded entries.
+  const retiredIds = [...retiredTournamentGames];
   const pageRes = cursor
     ? await pool.query<{
         id: string;
@@ -162,6 +166,7 @@ export async function readMyCompetitionsPage(
          JOIN competition_instances ci ON ci.id = cp.instance_id
          WHERE cp.user_id = $1
            AND ci.template_id NOT LIKE 'tmpl_staging_mock_7i_%'
+           AND (ci.game_id <> ALL($5::text[]) OR ci.status IN ('SETTLED','VOIDED','CANCELLED'))
            AND (cp.registered_at, cp.instance_id) < ($2::timestamptz, $3::text)
          ORDER BY cp.registered_at DESC, cp.instance_id DESC
          LIMIT $4`,
@@ -170,6 +175,7 @@ export async function readMyCompetitionsPage(
           cursor.ts instanceof Date ? cursor.ts.toISOString() : new Date(cursor.ts).toISOString(),
           cursor.id,
           fetchLimit,
+          retiredIds,
         ],
       )
     : await pool.query<{
@@ -198,9 +204,10 @@ export async function readMyCompetitionsPage(
          JOIN competition_instances ci ON ci.id = cp.instance_id
          WHERE cp.user_id = $1
            AND ci.template_id NOT LIKE 'tmpl_staging_mock_7i_%'
+           AND (ci.game_id <> ALL($3::text[]) OR ci.status IN ('SETTLED','VOIDED','CANCELLED'))
          ORDER BY cp.registered_at DESC, cp.instance_id DESC
          LIMIT $2`,
-        [userId, fetchLimit],
+        [userId, fetchLimit, retiredIds],
       );
 
   const filtered = pageRes.rows.filter((r) => !isMockTemplate(r.template_id));

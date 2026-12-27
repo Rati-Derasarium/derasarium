@@ -2,6 +2,7 @@
 // Run only with an isolated TEST_DATABASE_URL.
 
 import "./require-disposable-test-database.ts";
+import { registerDynamicArcadeFixture, TEST_ARCADE } from "./legacy-arcade-fixture.ts";
 
 import dotenv from "dotenv";
 dotenv.config({ path: "packages/server/.env" });
@@ -41,6 +42,7 @@ function fakeSocket(userId: string, username: string): MatchmakingSocket {
 console.log("=== match-lifecycle-durability-check ===");
 
 async function main() {
+  await registerDynamicArcadeFixture();
   const { db, ensureUserSchema } = await import("../packages/server/src/db/client.ts");
   const { users, matchesHistory, matchSettlements, ledgerEntries } = await import("../packages/server/src/db/schema.ts");
   const { eq, and } = await import("drizzle-orm");
@@ -84,7 +86,7 @@ async function main() {
   const entryA1: QueueEntry = { socket: socketA1, userId: p1Id, username: "Player 1", currency: "COINS", stake: 100 };
   const entryB1: QueueEntry = { socket: socketB1, userId: p2Id, username: "Player 2", currency: "COINS", stake: 100 };
 
-  await createMatch("neon-runner", entryA1, entryB1, seed1);
+  await createMatch(TEST_ARCADE, entryA1, entryB1, seed1);
 
   // Extract created matchId from emitted socket event
   // @ts-expect-error test payload access
@@ -147,7 +149,7 @@ async function main() {
   const entryA2: QueueEntry = { socket: socketA2, userId: p1Id, username: "Player 1", currency: "COINS", stake: 50 };
   const entryB2: QueueEntry = { socket: socketB2, userId: p2Id, username: "Player 2", currency: "COINS", stake: 50 };
 
-  await createMatch("space-blaster", entryA2, entryB2, generateSeed());
+  await createMatch(TEST_ARCADE, entryA2, entryB2, generateSeed());
   // @ts-expect-error test payload access
   const matchId2 = (socketA2.emitted.find((e) => e.event === "matched")?.payload as any)?.matchId;
 

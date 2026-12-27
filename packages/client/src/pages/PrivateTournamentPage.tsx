@@ -20,6 +20,7 @@ import {
 } from '../components/CompetitionUI'
 import { ChevronRightIcon, LinkIcon, TrophyIcon, UserIcon } from '../components/icons'
 import { AuthorityCompetition } from '../game-loader/AuthorityCompetition'
+import { getClientGamePlugin } from '../games/registry'
 import { apiFetch, ApiError } from '../lib/api'
 import { canNativeShare, copyTextToClipboard } from '../lib/clipboard'
 import type { PlayerCompetition } from '../lib/competitionPresentation'
@@ -84,6 +85,13 @@ export default function PrivateTournamentPage({
         const res = await apiFetch<{ tournament: PrivateTournamentView }>(
           `/api/competitions/private/${encodeURIComponent(inviteCode)}`,
         )
+        const retired = !getClientGamePlugin(res.tournament.gameId)
+        const terminal = ['SETTLED', 'VOIDED', 'CANCELLED'].includes(res.tournament.status)
+        if (retired && !terminal) {
+          setNotFound(true)
+          setTournament(null)
+          return
+        }
         setTournament(res.tournament)
         setNotFound(false)
         setError(null)

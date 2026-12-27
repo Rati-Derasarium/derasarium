@@ -676,7 +676,7 @@ async function runPhase5AdminChecks(): Promise<void> {
     const coinOnlyGames = registryEntries.filter(([_, status]) => status === "COIN_COMPETITIVE");
     check(
       "34. Game eligibility registry lists candidate and coin-only games accurately",
-      candidateGames.length === 13 && coinOnlyGames.length === 0 && registryEntries.length === GAME_MANIFESTS.length &&
+      candidateGames.length === 12 && coinOnlyGames.length === 0 && registryEntries.length === GAME_MANIFESTS.length &&
       GAME_MANIFESTS.every(game => game.certified && GAME_COMPETITION_ELIGIBILITY_REGISTRY[game.id] === "PAID_COMPETITIVE_CANDIDATE"),
     );
 

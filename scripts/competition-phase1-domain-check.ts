@@ -148,10 +148,6 @@ check(
   GAME_COMPETITION_ELIGIBILITY_REGISTRY["memory-heist"] === "PAID_COMPETITIVE_CANDIDATE",
 );
 check(
-  "Brick Breaker is classified as PAID_COMPETITIVE_CANDIDATE",
-  GAME_COMPETITION_ELIGIBILITY_REGISTRY["brick-breaker"] === "PAID_COMPETITIVE_CANDIDATE",
-);
-check(
   "Blitz Chess is classified as PAID_COMPETITIVE_CANDIDATE",
   GAME_COMPETITION_ELIGIBILITY_REGISTRY["blitz-chess"] === "PAID_COMPETITIVE_CANDIDATE",
 );
@@ -171,7 +167,7 @@ check(
   "spot is marked PAID_COMPETITIVE_CANDIDATE",
   GAME_COMPETITION_ELIGIBILITY_REGISTRY["spot-the-difference"] === "PAID_COMPETITIVE_CANDIDATE",
 );
-check("Exactly 13 games (including Competitive Sudoku) are Level 3-certified", Object.values(GAME_COMPETITION_CERTIFICATIONS).filter((entry) => entry.testGelCompetition === "LEVEL_3_CERTIFIED").length === 13);
+check("Exactly 12 games (including Competitive Sudoku) are Level 3-certified", Object.values(GAME_COMPETITION_CERTIFICATIONS).filter((entry) => entry.testGelCompetition === "LEVEL_3_CERTIFIED").length === 12);
 
 // Strict invariant: NO game is marked PAID_COMPETITIVE_APPROVED in Phase 1
 const anyApproved = Object.values(GAME_COMPETITION_ELIGIBILITY_REGISTRY).some(

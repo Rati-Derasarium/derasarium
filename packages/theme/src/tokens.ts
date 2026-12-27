@@ -31,7 +31,6 @@ export type ThemeColorName = keyof typeof colors;
 export const categoryColors = {
   runner: "#22c55e",
   racer: "#38bdf8",
-  "arena-shooter": "#f43f5e",
   "falling-block": "#fb923c",
   "physics-table": "#14b8a6",
   "turn-based-board": "#60a5fa",

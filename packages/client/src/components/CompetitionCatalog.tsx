@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { getGameManifest, getGameTitle, type CompetitionTemplate } from '@derasarium/shared'
 import { apiFetch } from '../lib/api'
 import { useAuth } from '../auth/AuthContext'
+import { getClientGamePlugin } from '../games/registry'
 import { AuthorityCompetition, DISMISSED_COMPETITION_KEY, type CompetitionLobbyState } from '../game-loader/AuthorityCompetition'
 import {
   catalogPresentation,
@@ -70,9 +71,11 @@ export default function CompetitionCatalog({ gameId, currency = 'GEL', onClose, 
     apiFetch<{ templates: CompetitionTemplate[]; rooms?: CatalogRoom[]; playerMode?: string; joiningAvailable?: boolean }>(path, { signal: controller.signal })
       .then(res => {
         if (activeCatalogRequest.current !== controller) return
-        const filteredTemplates = res.templates.filter(template => template.enabled && (!gameId || template.gameId === gameId))
+        const filteredTemplates = res.templates.filter(template =>
+          template.enabled && getClientGamePlugin(template.gameId) && (!gameId || template.gameId === gameId),
+        )
         const filteredTemplateIds = new Set(filteredTemplates.map(template => template.id))
-        const filteredRooms = (res.rooms ?? []).filter(room => !gameId || filteredTemplateIds.has(room.templateId))
+        const filteredRooms = (res.rooms ?? []).filter(room => filteredTemplateIds.has(room.templateId))
         setTemplates(filteredTemplates); setRooms(filteredRooms)
         setRoomsKnown(Array.isArray(res.rooms))
         setAvailable((currency === 'COINS' ? res.playerMode === 'coins' : res.playerMode === 'sandbox') && res.joiningAvailable === true && Array.isArray(res.rooms))

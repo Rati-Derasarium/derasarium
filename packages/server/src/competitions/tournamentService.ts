@@ -7,7 +7,7 @@ import type { CompetitionAccountingPort } from '../accounting/port';
 import { StagingMockAccountingRouter } from '../accounting/stagingMockRouter';
 import { CoinTournamentAccountingAdapter } from '../accounting/coinTournamentAdapter';
 import { evaluateEligibility } from '../payments/eligibility';
-import { supportedTournamentRules, coinTournamentsEnabled, createTournamentInstance, currentTournamentConfig, isCoinTemplate, isPrivateCoinTemplate, knockoutEnabled, readProduct, tournamentLock, tournamentTx, type ProductRow } from './tournamentPersistence';
+import { retiredTournamentGames, supportedTournamentRules, coinTournamentsEnabled, createTournamentInstance, currentTournamentConfig, isCoinTemplate, isPrivateCoinTemplate, knockoutEnabled, readProduct, tournamentLock, tournamentTx, type ProductRow } from './tournamentPersistence';
 import { consumeTournamentTicket, recordStandardQualification, replaceTournamentTickets, ticketForJoin } from './tournamentQualification';
 import { seedBracket } from './tournamentRules';
 import { allowedMockUser, isMockTemplate, stagingMockAction } from '../config/stagingMockCommercial';
@@ -17,7 +17,7 @@ import { accruePartnerCommissionsForSettledTournament } from '../partners/partne
 
 function domainError(code:string){return Object.assign(new Error(code),{code});}
 const retiredVersions = Object.fromEntries(
-  ['connect-4','checkers','blitz-chess','memory-heist','peakguess'].map(game => [game,game+'-rv001-v1']),
+  ['connect-4','checkers','blitz-chess','memory-heist',...retiredTournamentGames].map(game => [game,game+'-rv001-v1']),
 );
 function retiredCoinRules(game:string,version:string){
   return retiredVersions[game]===version;
@@ -29,7 +29,7 @@ export class TournamentService {
     readonly coinAccounting:CoinTournamentAccountingAdapter=new CoinTournamentAccountingAdapter(),
   ){}
   private async eligible(userId:string,product:ProductRow){
-    if(product.game_id==='peakguess')throw domainError('TEMPLATE_RETIRED');
+    if(retiredTournamentGames.has(product.game_id))throw domainError('TEMPLATE_RETIRED');
     if(product.provenance==='COINS'){
       if(product.product!=='STANDARD'||product.cycle_id!==null)throw domainError('COIN_PROMO_DISABLED');
       const template=(await pool.query('SELECT enabled,rules_version FROM competition_templates WHERE id=$1',[product.template_id])).rows[0];

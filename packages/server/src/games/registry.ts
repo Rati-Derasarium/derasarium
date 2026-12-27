@@ -3,14 +3,12 @@ import { StackTowerEngine } from "@derasarium/games/stack-tower/engine";
 import { Blitz2048Engine } from "@derasarium/games/2048-blitz/engine";
 import { BlitzRun } from "@derasarium/games/2048-blitz/rules";
 import { NeonSnakeEngine } from "@derasarium/games/neon-snake/engine";
-import { BrickBreakerEngine } from "@derasarium/games/brick-breaker/engine";
 import { BlitzChessEngine } from "@derasarium/games/blitz-chess/engine";
 import { Connect4Engine } from "@derasarium/games/connect-4/engine";
 import { CheckersEngine } from "@derasarium/games/checkers/engine";
 import {
   BLITZ_2048_AUTHORITY_VERSION,
   BLITZ_CHESS_AUTHORITY_VERSION,
-  BRICK_BREAKER_AUTHORITY_VERSION,
   CHECKERS_AUTHORITY_VERSION,
   CONNECT_4_AUTHORITY_VERSION,
   GAME_MANIFESTS,
@@ -69,15 +67,6 @@ interface Blitz2048ServerState {
 interface NeonSnakeServerState {
   engine: NeonSnakeEngine;
   guard: ControlGuard;
-}
-
-interface BrickBreakerServerState {
-  engine: BrickBreakerEngine;
-  guard: ControlGuard;
-  held: {
-    left: boolean;
-    right: boolean;
-  };
 }
 
 interface BlitzChessServerState {
@@ -508,88 +497,6 @@ const neonSnakeServerPlugin: ServerGamePlugin<NeonSnakeServerState> = {
   resolveTie: defaultDrawTieResolver,
 };
 
-const brickBreakerServerPlugin: ServerGamePlugin<BrickBreakerServerState> = {
-  gameId: "brick-breaker",
-  authorityVersion: BRICK_BREAKER_AUTHORITY_VERSION,
-  allowedControlKeys: [...BASE_CONTROL_KEYS, "left", "right"],
-  defaultReferenceEntryMinor: 400,
-
-  createState(seed: number): BrickBreakerServerState {
-    const engine = new BrickBreakerEngine(seed);
-    engine.resize(VIRTUAL_VIEWPORT.width, VIRTUAL_VIEWPORT.height);
-    return {
-      engine,
-      guard: new ControlGuard(),
-      held: { left: false, right: false },
-    };
-  },
-
-  applyInput(state, controls, now, snapshotTimes) {
-    state.guard.validateAndConsume(controls, now, snapshotTimes);
-    for (const key of ["left", "right"] as const) {
-      if (controls[key] !== undefined && typeof controls[key] !== "boolean") {
-        throw Error("INPUT_SHAPE");
-      }
-    }
-    state.guard.commit(controls.seq, now);
-    state.held = {
-      left: Boolean(controls.left),
-      right: Boolean(controls.right),
-    };
-  },
-
-  tick(state, dtSec, now) {
-    if (now - state.guard.lastInput > 250) {
-      state.held = { left: false, right: false };
-    }
-    return Boolean(state.engine.update(dtSec, { ...state.held }));
-  },
-
-  getScore(state) {
-    return state.engine.score;
-  },
-
-  getTickCount(state) {
-    return state.engine.tickCount;
-  },
-
-  isFinished(state, capTicks) {
-    return state.engine.gameOver || state.engine.tickCount >= capTicks;
-  },
-
-  serializeSnapshot(state, base): AuthoritySnapshot {
-    return {
-      ...base,
-      tickCount: state.engine.tickCount,
-      score: state.engine.score,
-      gameOver: state.engine.gameOver,
-      ticksRemaining: state.engine.ticksRemaining,
-      paddleX: Math.round(state.engine.paddleX * 10) / 10,
-      ballX: Math.round(state.engine.ballX * 10) / 10,
-      ballY: Math.round(state.engine.ballY * 10) / 10,
-      ballVx: Math.round(state.engine.ballVx),
-      ballVy: Math.round(state.engine.ballVy),
-      bricks: state.engine.bricks.filter((b) => b.hp > 0).map((b) => ({ ...b })),
-      lives: state.engine.lives,
-      wave: state.engine.wave,
-      combo: state.engine.combo,
-      launchTicks: state.engine.launchTicks,
-      trail: state.engine.trail.map((pt) => ({ x: Math.round(pt.x), y: Math.round(pt.y) })),
-    };
-  },
-
-  resetControls(state, resetSession = false) {
-    state.held = { left: false, right: false };
-    if (resetSession) state.guard = new ControlGuard();
-  },
-
-  getLastInputAt(state) {
-    return state.guard.lastInput;
-  },
-
-  resolveTie: defaultDrawTieResolver,
-};
-
 const SQUARE_RE = /^[a-h][1-8]$/;
 
 const blitzChessServerPlugin: ServerGamePlugin<BlitzChessServerState> = {
@@ -963,7 +870,6 @@ export const SERVER_GAME_PLUGINS: Readonly<Record<string, ServerGamePlugin<any>>
   "competitive-sudoku": sudokuServerPlugin,
   "neon-snake": neonSnakeServerPlugin,
   "memory-heist": memoryHeistServerPlugin,
-  "brick-breaker": brickBreakerServerPlugin,
   "blitz-chess": blitzChessServerPlugin,
   "connect-4": connect4ServerPlugin,
   "checkers": checkersServerPlugin,

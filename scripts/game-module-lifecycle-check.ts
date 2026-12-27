@@ -15,8 +15,6 @@ import { NeonSnakeEngine } from '../games/neon-snake/engine';
 import { GRID_COLS, MATCH_DURATION_TICKS as SNAKE_DURATION_TICKS } from '../games/neon-snake/constants';
 import { MemoryHeistModule } from '../games/memory-heist';
 import { MemoryHeistEngine } from '../games/memory-heist/engine';
-import { BrickBreakerModule } from '../games/brick-breaker';
-import { BrickBreakerEngine } from '../games/brick-breaker/engine';
 import { BlitzChessModule } from '../games/blitz-chess';
 import { BlitzChessEngine } from '../games/blitz-chess/engine';
 import { Connect4Module } from '../games/connect-4';
@@ -103,7 +101,6 @@ try {
     ['2048-blitz', Blitz2048Module, Blitz2048Engine],
     ['neon-snake', NeonSnakeModule, NeonSnakeEngine],
     ['memory-heist', MemoryHeistModule, MemoryHeistEngine],
-    ['brick-breaker', BrickBreakerModule, BrickBreakerEngine],
     ['blitz-chess', BlitzChessModule, BlitzChessEngine],
     ['connect-4', Connect4Module, Connect4Engine],
     ['checkers', CheckersModule, CheckersEngine],

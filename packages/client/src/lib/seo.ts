@@ -123,7 +123,6 @@ const GAME_DESCRIPTIONS: Readonly<Record<string, string>> = {
   '2048-blitz': 'Merge number tiles on a 4×4 board in a two-minute 2048 challenge.',
   'neon-snake': 'Collect apples and steer around walls and your own tail as the pace picks up.',
   'memory-heist': 'Study each scene, then answer questions about what you saw.',
-  'brick-breaker': 'Aim your rebounds and clear waves of armored bricks.',
   'blitz-chess': 'Think fast and play chess with three minutes per side.',
   'connect-4': 'Drop pieces and connect four before your opponent does.',
   checkers: 'Plan your jumps and captures on a classic checkers board.',
