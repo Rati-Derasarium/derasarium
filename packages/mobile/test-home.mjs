@@ -67,6 +67,18 @@ try {
   await offline.locator('[data-game-id="competitive-sudoku"]').tap()
   await offline.getByRole('gridcell').first().waitFor()
   check('Sudoku opens offline', await offline.getByRole('gridcell').count() === 36)
+  await offline.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  const resume = offline.getByRole('button', { name: 'Resume' })
+  await resume.waitFor()
+  await offline.evaluate(() => {
+    delete document.hidden
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  check('standalone player pauses after backgrounding', await resume.isVisible())
+  await resume.tap()
   await offline.locator('[data-mobile-back]').tap()
   await offline.getByRole('button', { name: 'Leave game' }).tap()
   await offline.locator('[data-game-id="stack-tower"]').tap()

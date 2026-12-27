@@ -1,6 +1,6 @@
 # Derasarium mobile player
 
-The first phone build is a local two-game practice library in the existing monorepo. The native app and staging home-screen preview share the same React entry. No account, email code, account balance, staff tools, matchmaking, chat, purchase or tournament is available here.
+The first phone build is a local two-game practice library in the existing monorepo. The native app and staging home-screen preview share the same React player. The preview uses a browser entry without native plugin imports so it builds with only the web client workspace installed. No account, email code, account balance, staff tools, matchmaking, chat, purchase or tournament is available here.
 
 ## Phase 0 | Build and ownership
 

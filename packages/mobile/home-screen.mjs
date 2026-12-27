@@ -6,7 +6,23 @@ import { dirname, join } from 'node:path'
 // A separate build keeps the service worker and manifest out of both native apps.
 // Vercel cleanUrls serves /mobile/play.html at /mobile/play.
 const target = process.argv[2] ?? 'out/web/mobile'
-const bundle = await build({ base: '/mobile/', build: { write: false } })
+const bundle = await build({
+  base: '/mobile/',
+  build: { write: false },
+  plugins: [{
+    name: 'derasarium-browser-only',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        if (!html.includes('src="/src/main.tsx"')) throw Error('Missing mobile entry')
+        return html.replace('src="/src/main.tsx"', 'src="/src/browser.tsx"')
+      },
+    },
+    resolveId(id) {
+      if (id.startsWith('@capacitor/')) this.error('Native plugin in website build: ' + id)
+    },
+  }],
+})
 const digest = createHash('sha256')
 const files = []
 function publish(file, body) {
