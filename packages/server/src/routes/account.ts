@@ -7,6 +7,7 @@ import { users } from "../db/schema";
 import { disconnectUserSessions } from '../auth/session';
 import { signSessionToken, SESSION_COOKIE_NAME, getSessionCookieOptions } from '../auth/jwt';
 import { createRateLimiterMiddleware } from "../utils/rateLimiter";
+import { deletionRequestRouter } from "./deletionRequest";
 
 const passwordChangeLimiter = createRateLimiterMiddleware({
   windowMs: 15 * 60 * 1000,
@@ -16,6 +17,7 @@ const passwordChangeLimiter = createRateLimiterMiddleware({
 
 export const accountRouter = Router();
 
+accountRouter.use("/deletion-request", deletionRequestRouter);
 accountRouter.use(attachSession, requireAuth);
 
 accountRouter.post("/change-password", passwordChangeLimiter, async (req, res) => {

@@ -1,5 +1,6 @@
 import { lazy } from 'react'
 
+export const DeleteAccountPage = lazy(() => import('./DeleteAccountPage'))
 export const OnlinePlayer = lazy(() => import('./index'))
 
 export function supportsOnlinePlayer(location: Location, api: string) {

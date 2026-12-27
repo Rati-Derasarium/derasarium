@@ -40,7 +40,7 @@ export const FAQ_ITEMS: FAQItem[] = [
   },
   {
     id: 'close-account', categoryId: 'account-and-privacy', question: 'Where can I ask about closing my account or getting a copy of my data?',
-    answer: 'See the Privacy Policy for information about personal data. If you can log in, use Support chat to ask about account closure or your data. Include what you want to request and keep sensitive information out of the message.',
+    answer: 'Open Account in the mobile player and choose Delete account, or follow the deletion link in the Privacy Policy on the website. Sign in to confirm your request. For a copy of your data, use support chat. Never send passwords or verification codes.',
     tags: ['delete account', 'data export', 'personal information'], relatedPolicySlug: 'privacy', relatedPolicyLabel: 'Privacy Policy',
   },
   {

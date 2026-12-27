@@ -47,6 +47,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 }
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000
+const ACCOUNT_DELETION_THREAD_PREFIX = 'account-deletion-'
 
 function statusChipLabel(status: SupportStatus): string {
   if (status === 'OPEN') return 'Waiting'
@@ -451,7 +452,8 @@ export default function AdminSupportInboxView({
   }, [loadThreads, loadThreadDetail])
 
   // Auto-scroll to latest message or typing bubble
-  const openPlayerTyping = Boolean(detail?.player.id && typingByUserId[detail.player.id])
+  const isVerifiedDeletionRequest = detail?.thread.id.startsWith(ACCOUNT_DELETION_THREAD_PREFIX) ?? false
+  const openPlayerTyping = !isVerifiedDeletionRequest && Boolean(detail?.player.id && typingByUserId[detail.player.id])
   useEffect(() => {
     if (detail?.messages.length || openPlayerTyping) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'auto' })
@@ -481,7 +483,7 @@ export default function AdminSupportInboxView({
   }
 
   const handleSendStaffReply = useCallback(async () => {
-    if (!detail || !canManage || busyAction) return
+    if (!detail || !canManage || busyAction || isVerifiedDeletionRequest) return
     setFeedback(null)
 
     const bodyCheck = validateSupportBody(replyBody)
@@ -529,7 +531,7 @@ export default function AdminSupportInboxView({
     } finally {
       setBusyAction(false)
     }
-  }, [detail, canManage, busyAction, replyBody, stopStaffTyping, scheduleSilentListRefresh])
+  }, [detail, canManage, busyAction, isVerifiedDeletionRequest, replyBody, stopStaffTyping, scheduleSilentListRefresh])
 
   function handleComposerKeyDown(e: ReactKeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -758,6 +760,9 @@ export default function AdminSupportInboxView({
                         <span className={`admin-support-badge admin-support-badge--${item.status}`}>
                           {statusChipLabel(item.status)} · {item.priority ?? 'Normal'}
                         </span>
+                        {item.id.startsWith(ACCOUNT_DELETION_THREAD_PREFIX) && (
+                          <span className="admin-support-topic-pill">Verified deletion request</span>
+                        )}
                         <span className="admin-support-row__assignee">
                           {item.assignedAdminUsername ? `@${item.assignedAdminUsername}` : 'Unassigned'}
                         </span>
@@ -814,7 +819,9 @@ export default function AdminSupportInboxView({
                         {statusChipLabel(detail.thread.status)}
                       </span>
                       <span className="admin-support-topic-pill">
-                        {CATEGORY_LABELS[detail.thread.category] ?? detail.thread.category}
+                        {isVerifiedDeletionRequest
+                          ? 'Verified deletion request'
+                          : CATEGORY_LABELS[detail.thread.category] ?? detail.thread.category}
                       </span>
                     </div>
                     <div className="admin-support-context-bar__stats">
@@ -866,7 +873,7 @@ export default function AdminSupportInboxView({
                     disabled={!canManage || busyAction}
                     onClick={() => void handleToggleResolve()}
                   >
-                    {isResolvedOrClosed ? 'Reopen Chat' : 'Resolve Chat'}
+                    {isResolvedOrClosed ? 'Reopen' : 'Resolve'} {isVerifiedDeletionRequest ? 'Request' : 'Chat'}
                   </button>
                 </div>
               </header>
@@ -874,7 +881,7 @@ export default function AdminSupportInboxView({
               <details className="cc-case" key={detail.thread.id}>
                 <summary>Priority, linked records & private notes</summary>
                 <Journal type="support" canInspectTournament={canInspectTournament} onSave={()=>void loadThreads({ silent:true })} id={detail.thread.id} go={navigate} canEdit={canManage} />
-                {canManage && <details><summary>Saved replies</summary>
+                {canManage && !isVerifiedDeletionRequest && <details><summary>Saved replies</summary>
                   <Journal type="reply" id="platform" onChoose={text=>setReplyBody(text)}/>
                 </details>}
               </details>
@@ -953,7 +960,7 @@ export default function AdminSupportInboxView({
                   )
                 })}
 
-                {detail.thread.status === 'RESOLVED' && (
+                {detail.thread.status === 'RESOLVED' && !isVerifiedDeletionRequest && (
                   <div className="admin-support-system-divider" role="status">
                     <span>Chat marked resolved · Replying will reopen it</span>
                   </div>
@@ -983,7 +990,14 @@ export default function AdminSupportInboxView({
               </div>
 
               <div className="admin-support-composer">
-                {detail.thread.status === 'CLOSED' ? (
+                {isVerifiedDeletionRequest ? (
+                  <div className="admin-support-closed-bar" role="status">
+                    <span>
+                      Staff replies are unavailable for deletion requests. Erasing the account and its personal data requires
+                      separate authorized processing. Resolve or close the request only after that processing is complete.
+                    </span>
+                  </div>
+                ) : detail.thread.status === 'CLOSED' ? (
                   <div className="admin-support-closed-bar">
                     <span>This conversation is closed. Reopen it to send a message.</span>
                     {canManage && (

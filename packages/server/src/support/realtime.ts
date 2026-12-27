@@ -14,6 +14,7 @@ import { supportThreads } from "../db/schema";
 import type { MatchmakingServer } from "../matchmaking";
 import type { MatchmakingSocket } from "../matchmaking/socketAuth";
 import { checkSocketRateLimit } from "../utils/rateLimiter";
+import { isAccountDeletionThreadId } from "./threadScope";
 
 const ADMIN_SUPPORT_STAFF_ROOM = "support:staff";
 const MAX_THREAD_ID_LEN = 128;
@@ -99,6 +100,7 @@ export function attachSupportRealtime(io: MatchmakingServer): void {
         typeof rawPayload.threadId === "string" && rawPayload.threadId.trim().length > 0
           ? rawPayload.threadId.trim().slice(0, MAX_THREAD_ID_LEN)
           : undefined;
+      if (threadId && isAccountDeletionThreadId(threadId)) return;
 
       // Always overwrite userId and username with server-verified socket.data
       adminSupportNs.to(ADMIN_SUPPORT_STAFF_ROOM).emit("support:typing", {
@@ -179,7 +181,7 @@ export function attachSupportRealtime(io: MatchmakingServer): void {
       }
 
       const rawThreadId = typeof rawPayload.threadId === "string" ? rawPayload.threadId.trim() : "";
-      if (rawThreadId.length === 0 || rawThreadId.length > MAX_THREAD_ID_LEN) return;
+      if (rawThreadId.length === 0 || rawThreadId.length > MAX_THREAD_ID_LEN || isAccountDeletionThreadId(rawThreadId)) return;
       if (!supportIo) return;
 
       try {
@@ -209,7 +211,7 @@ export function detachSupportRealtime(): void {
 }
 
 export function emitSupportUpdateToUser(userId: string, payload: SupportUpdatePayload): void {
-  if (!supportIo || !userId) return;
+  if (!supportIo || !userId || isAccountDeletionThreadId(payload.threadId)) return;
   supportIo.to(supportUserRoom(userId)).emit("support:update", payload);
 }
 

@@ -10,7 +10,7 @@ import './game-loader/neon-snake.css'
 import './game-loader/prism-drop.css'
 import './game-loader/memory-heist.css'
 import './i18n'
-import { OnlinePlayer, supportsOnlinePlayer } from './mobile-online/route'
+import { DeleteAccountPage, OnlinePlayer, supportsOnlinePlayer } from './mobile-online/route'
 import { API_URL } from './lib/api'
 import { staffRedirect } from './lib/staffRedirect'
 import { gameRegistryWarning } from './lib/localGameRegistry'
@@ -24,11 +24,12 @@ const staffHost = ['admin-staging.derasarium.com', 'admin.derasarium.com'].inclu
 const staffPath = /^\/admin(?:\/|$)/i.test(location.pathname)
 const local = ['localhost', '127.0.0.1'].includes(host)
 const mobileOnline = location.pathname === '/mobile/online'
+const deleting = location.pathname === '/delete-account'
 const CommandCenter = lazy(() => import('./admin/AdminConsolePage'))
 const redirect = staffRedirect(location)
 if (redirect) location.replace(redirect)
-if (mobileOnline) {
-  document.title = 'Play online · Derasarium'
+if (mobileOnline || deleting) {
+  document.title = deleting ? 'Delete account · Derasarium' : 'Play online · Derasarium'
   document.querySelector('meta[name="robots"]')?.setAttribute('content', 'noindex, nofollow, noarchive')
 }
 if (staffHost || staffPath) {
@@ -42,8 +43,8 @@ createRoot(document.getElementById('root')!).render(
       {staffHost || (local && staffPath)
         ? <Suspense fallback={<p role="status">Opening Command Center…</p>}><CommandCenter /></Suspense>
         : staffPath ? <p>Use the dedicated Command Center address.</p>
-        : mobileOnline ? supportsOnlinePlayer(location, API_URL)
-          ? <Suspense fallback={<p role="status">Opening online play…</p>}><OnlinePlayer /></Suspense>
+        : mobileOnline || deleting ? supportsOnlinePlayer(location, API_URL)
+          ? <Suspense fallback={<p role="status">Opening online play…</p>}>{deleting ? <DeleteAccountPage /> : <OnlinePlayer />}</Suspense>
           : <p>Online mobile play is unavailable here.</p>
         : <App />}
     </ErrorBoundary>

@@ -82,13 +82,13 @@
   font: 700 1.5rem/1.18 var(--font-display);
   margin: 0;
 }
-.online-panel p, .online-cups-intro p, .online-policy p {
+.online-panel > p, .online-cups-intro p, .online-policy p {
   font-size: 0.94rem;
   line-height: 1.55;
   color: var(--color-text-secondary);
   margin: 0 0 0.65rem;
 }
-.online-panel .ac-btn { width: 100%; min-height: 3rem; }
+.online-panel > .ac-btn { width: 100%; min-height: 3rem; }
 .online-panel .online-legal { display: flex; margin: 0; gap: 1rem; justify-self: center; }
 .online-legal a { display: block; padding: 0.65rem; color: var(--color-text-secondary); }
 .online-policy { overflow-wrap: anywhere; }
@@ -125,3 +125,35 @@
   .online-player .competition-play__header:has(.competition-play__header-btn) .competition-play__title { display: none; }
   .online-player .competition-play__badge { max-width: 100%; }
 }
+
+.online-account-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  flex-wrap: wrap;
+  width: 100%;
+  border-top: 1px solid var(--color-border);
+  padding-top: 0.35rem;
+}
+
+.online-account-links a, .online-account-links button, .online-cups-intro a {
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 0.38rem;
+  color: var(--color-text-secondary);
+  font: 500 0.875rem var(--font-sans);
+  text-decoration: underline;
+  text-underline-offset: 0.2rem;
+}
+
+.online-account-links button {
+  border: none;
+  background: transparent;
+  width: 100%;
+  justify-content: center;
+  cursor: pointer;
+  color: #fca5a5;
+}
+
+.online-cups-intro a { color: var(--color-primary-hover); padding: 0; justify-self: start; }

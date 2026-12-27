@@ -105,6 +105,12 @@ app.get("/", (_req, res) => {
 // crashing the process (this is exactly what happened under Express 4
 // during initial testing, before the upgrade).
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+  // JSON parse errors can include fragments of credentials in the exception.
+  if (err?.type === "entity.parse.failed" && err?.status === 400) {
+    res.setHeader("Cache-Control", "no-store");
+    res.status(400).json({ error: "Invalid JSON." });
+    return;
+  }
   logger.error("[server] unhandled error:", err);
   res.status(500).json({ error: "Internal server error" });
 };

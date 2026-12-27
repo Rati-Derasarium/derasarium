@@ -75,6 +75,16 @@ try {
     await page.locator('.online-back').tap()
     await page.locator('[data-mobile-library]').waitFor()
     check('practice still opens', page.url() === launch)
+    const deletion = await page.goto(origin + '/delete-account')
+    await page.locator('[data-deletion-login]').waitFor()
+    check('web deletion page is accessible without installing the app', deletion.ok() &&
+      await page.locator('.deletion-details').isVisible() && !await page.locator('[data-deletion-form]').count())
+    check('web deletion is private', deletion.headers()['x-robots-tag']?.includes('noindex') &&
+      deletion.headers()['cache-control']?.includes('no-store'))
+    await page.locator('[data-deletion-login]').tap()
+    check('deletion requires sign-in', await page.locator('.player-auth input[name="username"]').isVisible())
+    await page.goto(launch)
+    await page.locator('[data-mobile-library]').waitFor()
   }
   const cached = await page.evaluate(async () => {
     const key = (await caches.keys()).find(key => key.startsWith('derasarium-player-'))

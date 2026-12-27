@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, like, ne, or, sql } from "drizzle-orm";
 import {
+  SUPPORT_ACTIVE_STATUSES,
   hasPermission,
   isValidSupportCategory,
   isValidSupportStatus,
@@ -17,6 +18,11 @@ import {
 import { requirePermission } from "../auth/permissions";
 import { db } from "../db/client";
 import { adminAuditLogs, supportMessages, supportThreads, users } from "../db/schema";
+import {
+  ACCOUNT_DELETION_THREAD_PATTERN,
+  isAccountDeletionThreadId,
+  SUPPORT_LOCK_NAMESPACE,
+} from "../support/threadScope";
 import { getBalances } from "../wallet/ledger";
 import { emitSupportUpdateToStaff, emitSupportUpdateToUser } from "../support/realtime";
 
@@ -416,6 +422,11 @@ adminSupportRouter.post("/threads/:id/messages", requirePermission("SUPPORT_MANA
     return;
   }
 
+  if (isAccountDeletionThreadId(threadId)) {
+    res.status(409).json({ error: "Deletion requests cannot receive replies. Use private notes for staff records." });
+    return;
+  }
+
   const bodyResult = validateSupportBody(req.body?.message ?? req.body?.body);
   if (!bodyResult.valid) {
     res.status(400).json({ error: bodyResult.error });
@@ -594,6 +605,12 @@ adminSupportRouter.patch("/threads/:id/status", requirePermission("SUPPORT_MANAG
     return;
   }
 
+  const deletion = isAccountDeletionThreadId(threadId);
+  if (deletion && status === "PENDING_PLAYER") {
+    res.status(409).json({ error: "Deletion requests cannot wait for a chat reply." });
+    return;
+  }
+
   const trimmedReason =
     typeof reason === "string" && reason.trim().length > 0
       ? reason.trim().slice(0, 300)
@@ -601,6 +618,14 @@ adminSupportRouter.patch("/threads/:id/status", requirePermission("SUPPORT_MANAG
   const now = new Date();
 
   const outcome = await db.transaction(async (tx) => {
+    if (deletion) {
+      // Intake uses this same per-player lock. Acquire it before the receipt row
+      // so a new submission and staff reopening different receipts serialize.
+      await tx.execute(sql`
+        SELECT pg_advisory_xact_lock(${SUPPORT_LOCK_NAMESPACE}, hashtext(user_id))
+        FROM support_threads WHERE id = ${threadId}
+      `);
+    }
     const locked = await tx.execute<{
       id: string;
       user_id: string;
@@ -618,6 +643,19 @@ adminSupportRouter.patch("/threads/:id/status", requirePermission("SUPPORT_MANAG
     }
 
     const previousStatus = threadRow.status as SupportStatus;
+    if (deletion && status === "OPEN" && !SUPPORT_ACTIVE_STATUSES.includes(previousStatus)) {
+      const [active] = await tx
+        .select({ id: supportThreads.id })
+        .from(supportThreads)
+        .where(and(
+          eq(supportThreads.userId, threadRow.user_id),
+          ne(supportThreads.id, threadId),
+          like(supportThreads.id, ACCOUNT_DELETION_THREAD_PATTERN),
+          inArray(supportThreads.status, SUPPORT_ACTIVE_STATUSES),
+        ))
+        .limit(1);
+      if (active) return { kind: "duplicate" as const };
+    }
     const closedAt = status === "CLOSED" ? now : null;
 
     const [updatedThread] = await tx
@@ -649,6 +687,11 @@ adminSupportRouter.patch("/threads/:id/status", requirePermission("SUPPORT_MANAG
 
   if (outcome.kind === "not_found") {
     res.status(404).json({ error: "Support thread not found." });
+    return;
+  }
+
+  if (outcome.kind === "duplicate") {
+    res.status(409).json({ error: "This account already has an outstanding deletion request." });
     return;
   }
 

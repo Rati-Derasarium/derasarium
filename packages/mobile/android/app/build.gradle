@@ -1,3 +1,11 @@
+import com.android.aapt.Resources.XmlNode
+import com.android.build.api.artifact.SingleArtifact.BUNDLE
+import groovy.json.JsonSlurper
+
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.zip.ZipFile
+
 apply plugin: 'com.android.application'
 
 android {
@@ -7,8 +15,8 @@ android {
         applicationId "com.derasarium.app.staging"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3
-        versionName "0.3.0"
+        versionCode 4
+        versionName "0.4.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -18,6 +26,8 @@ android {
     }
     buildTypes {
         release {
+            debuggable false
+            signingConfig null
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -43,3 +53,99 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+def androidNamespace = 'http://schemas.android.com/apk/res/android'
+def appId = 'com.derasarium.app.staging'
+def mobile = rootProject.projectDir.parentFile
+
+def requireBundle = { condition, message ->
+    if (!condition) throw new GradleException("Store bundle: ${message}")
+}
+
+def attribute = { element, namespace, name ->
+    element.attributeList.find { it.namespaceUri == namespace && it.name == name }
+}
+
+def value = { attr ->
+    if (attr == null) return null
+    def item = attr.compiledItem
+    if (item.hasStr()) return item.str.value
+    if (item.hasPrim() && item.prim.hasIntDecimalValue()) return item.prim.intDecimalValue.toString()
+    if (item.hasPrim() && item.prim.hasBooleanValue()) return item.prim.booleanValue.toString()
+    return attr.value
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType('release')) { variant ->
+    def bundle = variant.artifacts.get(BUNDLE.INSTANCE)
+    tasks.register('exportUnsignedStoreBundle') {
+        group = 'build'
+        description = 'Verifies and exports the unsigned Derasarium staging release bundle.'
+        dependsOn ':app:bundleRelease'
+        inputs.file(bundle)
+        doLast {
+            def source = bundle.get().asFile.toPath()
+            def dist = new File(mobile, 'dist')
+            def assets = fileTree(dist)
+            requireBundle(new File(dist, 'index.html').length() > 0 && !assets.isEmpty(), 'run mobile sync before packaging')
+
+            new ZipFile(source.toFile()).withCloseable { zip ->
+                def entries = zip.entries().toList()
+                def names = entries.collect { it.name }
+                requireBundle(names.size() == names.toSet().size(), 'duplicate ZIP entry')
+                requireBundle(!names.any { it ==~ /(?i)META-INF\/(SIG-[^\/]+|[^\/]+\.(SF|RSA|DSA|EC))/ },
+                    'bundle contains signing entries')
+
+                def packagedBytes = { name ->
+                    def entry = zip.getEntry(name)
+                    requireBundle(entry != null && !entry.directory, "missing ${name}")
+                    zip.getInputStream(entry).withCloseable { it.readAllBytes() }
+                }
+
+                def manifest = XmlNode.parseFrom(packagedBytes('base/manifest/AndroidManifest.xml')).element
+                requireBundle(packagedBytes('BundleConfig.pb').length > 0 && zip.getEntry('base/dex/classes.dex')?.size > 0,
+                    'incomplete Android App Bundle')
+                requireBundle(manifest.name == 'manifest' && value(attribute(manifest, '', 'package')) == appId,
+                    'unexpected application identity')
+                requireBundle(value(attribute(manifest, androidNamespace, 'versionName')) == '0.4.0'
+                    && value(attribute(manifest, androidNamespace, 'versionCode')) == '4', 'unexpected release version')
+
+                def elements = manifest.childList.findAll { it.hasElement() }.collect { it.element }
+                def sdk = elements.find { it.name == 'uses-sdk' }
+                requireBundle(sdk && value(attribute(sdk, androidNamespace, 'minSdkVersion')) == '24'
+                    && value(attribute(sdk, androidNamespace, 'targetSdkVersion')) == '36', 'unexpected SDK versions')
+                def app = elements.find { it.name == 'application' }
+                requireBundle(app, 'missing application manifest element')
+                ['debuggable', 'testOnly'].each { name ->
+                    def flag = attribute(app, androidNamespace, name)
+                    requireBundle(flag == null || value(flag) == 'false', "${name} must be disabled")
+                }
+                ['usesCleartextTraffic', 'allowBackup'].each { name ->
+                    requireBundle(value(attribute(app, androidNamespace, name)) == 'false', "${name} must be disabled")
+                }
+
+                def json = new JsonSlurper()
+                def config = json.parse(packagedBytes('base/assets/capacitor.config.json'))
+                requireBundle(config.appId == appId && !config.containsKey('server') && config.android?.allowMixedContent == false,
+                    'unexpected Capacitor identity or network settings')
+                def plugins = json.parse(packagedBytes('base/assets/capacitor.plugins.json'))
+                requireBundle(plugins*.pkg == ['@capacitor/app'], 'unexpected Capacitor plugins')
+                assets.visit { asset ->
+                    if (!asset.directory) {
+                        def name = "base/assets/public/${asset.relativePath.pathString}"
+                        requireBundle(Arrays.equals(packagedBytes(name), asset.file.bytes), "stale ${name}")
+                    }
+                }
+            }
+
+            def output = new File(mobile, 'out/Derasarium-staging-unsigned.aab').toPath()
+            Files.createDirectories(output.parent)
+            def pending = Files.createTempFile(output.parent, '.Derasarium-staging-', '.aab.tmp')
+            try {
+                Files.copy(source, pending, StandardCopyOption.REPLACE_EXISTING)
+                Files.move(pending, output, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                Files.deleteIfExists(pending)
+            }
+        }
+    }
+}

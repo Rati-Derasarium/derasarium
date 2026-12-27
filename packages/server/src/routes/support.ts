@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, notLike, sql } from "drizzle-orm";
 import {
   isValidSupportCategory,
   SUPPORT_ACTIVE_STATUSES,
@@ -23,10 +23,8 @@ import { db } from "../db/client";
 import { supportMessages, supportThreads, users } from "../db/schema";
 import { createRateLimiterMiddleware } from "../utils/rateLimiter";
 import { emitSupportUpdateToStaff, emitSupportUpdateToUser } from "../support/realtime";
+import { ACCOUNT_DELETION_THREAD_PATTERN, SUPPORT_LOCK_NAMESPACE } from "../support/threadScope";
 
-// Distinct advisory lock namespace (wallet ledger uses 1094927180) so support
-// locks never contend with wallet or match settlement locks.
-const SUPPORT_LOCK_NAMESPACE = 1094927181;
 const MAX_THREAD_ID_LEN = 128;
 const CHAT_HISTORY_LIMIT = 200;
 
@@ -72,6 +70,7 @@ async function getPlayerUnreadSummary(userId: string) {
     FROM support_messages m
     INNER JOIN support_threads t ON t.id = m.thread_id
     WHERE t.user_id = ${userId}
+      AND t.id NOT LIKE ${ACCOUNT_DELETION_THREAD_PATTERN}
       AND m.sender_role = 'STAFF'
       AND m.created_at > t.player_last_read_at
   `).then((r) => r.rows);
@@ -80,6 +79,7 @@ async function getPlayerUnreadSummary(userId: string) {
     SELECT COUNT(*)::int AS active_threads_count
     FROM support_threads
     WHERE user_id = ${userId}
+      AND id NOT LIKE ${ACCOUNT_DELETION_THREAD_PATTERN}
       AND status IN ('OPEN', 'PENDING_PLAYER')
   `).then((r) => r.rows);
 
@@ -120,7 +120,7 @@ supportRouter.get("/chat", supportReadLimiter, async (req, res) => {
   const playerThreads = await db
     .select()
     .from(supportThreads)
-    .where(eq(supportThreads.userId, userId))
+    .where(and(eq(supportThreads.userId, userId), notLike(supportThreads.id, ACCOUNT_DELETION_THREAD_PATTERN)))
     .orderBy(desc(supportThreads.lastMessageAt), desc(supportThreads.createdAt))
     .limit(50);
 
@@ -213,6 +213,7 @@ supportRouter.post("/chat/messages", supportReplyLimiter, async (req, res) => {
       SELECT id, category, status
       FROM support_threads
       WHERE user_id = ${userId}
+        AND id NOT LIKE ${ACCOUNT_DELETION_THREAD_PATTERN}
       ORDER BY last_message_at DESC, created_at DESC
       LIMIT 1
       FOR UPDATE
@@ -348,7 +349,7 @@ supportRouter.post("/chat/read", supportReadLimiter, async (req, res) => {
     .set({
       playerLastReadAt: sql`GREATEST(now(), ${supportThreads.lastMessageAt})`,
     })
-    .where(eq(supportThreads.userId, userId))
+    .where(and(eq(supportThreads.userId, userId), notLike(supportThreads.id, ACCOUNT_DELETION_THREAD_PATTERN)))
     .returning({
       id: supportThreads.id,
       status: supportThreads.status,
@@ -404,7 +405,7 @@ supportRouter.get("/threads", supportReadLimiter, async (req, res) => {
   const rows = await db
     .select()
     .from(supportThreads)
-    .where(eq(supportThreads.userId, userId))
+    .where(and(eq(supportThreads.userId, userId), notLike(supportThreads.id, ACCOUNT_DELETION_THREAD_PATTERN)))
     .orderBy(desc(supportThreads.lastMessageAt), desc(supportThreads.createdAt))
     .limit(50);
 
@@ -424,6 +425,7 @@ supportRouter.get("/threads", supportReadLimiter, async (req, res) => {
     FROM support_messages m
     INNER JOIN support_threads t ON t.id = m.thread_id
     WHERE t.user_id = ${userId}
+      AND t.id NOT LIKE ${ACCOUNT_DELETION_THREAD_PATTERN}
       AND m.sender_role = 'STAFF'
       AND m.created_at > t.player_last_read_at
     GROUP BY m.thread_id
@@ -509,6 +511,7 @@ supportRouter.post("/threads", supportCreateThreadLimiter, async (req, res) => {
       SELECT COUNT(*)::int AS cnt
       FROM support_threads
       WHERE user_id = ${userId}
+        AND id NOT LIKE ${ACCOUNT_DELETION_THREAD_PATTERN}
         AND status IN ('OPEN', 'PENDING_PLAYER')
     `);
     const activeCount = Number(activeCountRes.rows[0]?.cnt ?? 0);
@@ -629,7 +632,11 @@ supportRouter.get("/threads/:id", supportReadLimiter, async (req, res) => {
   const [thread] = await db
     .select()
     .from(supportThreads)
-    .where(and(eq(supportThreads.id, threadId), eq(supportThreads.userId, userId)))
+    .where(and(
+      eq(supportThreads.id, threadId),
+      eq(supportThreads.userId, userId),
+      notLike(supportThreads.id, ACCOUNT_DELETION_THREAD_PATTERN),
+    ))
     .limit(1);
 
   if (!thread) {
@@ -719,6 +726,7 @@ supportRouter.post("/threads/:id/messages", supportReplyLimiter, async (req, res
       SELECT id, user_id, status, category, subject, created_at
       FROM support_threads
       WHERE id = ${threadId} AND user_id = ${userId}
+        AND id NOT LIKE ${ACCOUNT_DELETION_THREAD_PATTERN}
       FOR UPDATE
     `);
 
@@ -736,6 +744,7 @@ supportRouter.post("/threads/:id/messages", supportReplyLimiter, async (req, res
         SELECT COUNT(*)::int AS cnt
         FROM support_threads
         WHERE user_id = ${userId}
+          AND id NOT LIKE ${ACCOUNT_DELETION_THREAD_PATTERN}
           AND status IN ('OPEN', 'PENDING_PLAYER')
       `);
       const activeCount = Number(activeCountRes.rows[0]?.cnt ?? 0);
@@ -865,7 +874,11 @@ supportRouter.post("/threads/:id/read", supportReadLimiter, async (req, res) => 
     .set({
       playerLastReadAt: sql`GREATEST(now(), ${supportThreads.lastMessageAt})`,
     })
-    .where(and(eq(supportThreads.id, threadId), eq(supportThreads.userId, userId)))
+    .where(and(
+      eq(supportThreads.id, threadId),
+      eq(supportThreads.userId, userId),
+      notLike(supportThreads.id, ACCOUNT_DELETION_THREAD_PATTERN),
+    ))
     .returning({
       id: supportThreads.id,
       status: supportThreads.status,

@@ -18,6 +18,16 @@ Use Node 24 and the root's pinned npm 11.21.1. Run commands at the repository ro
 | `npm run mobile:ios` | Build, sync and check the iOS project for Xcode. |
 | `npm --workspace=@derasarium/mobile run icons` | Regenerate icons and splash artwork from the client brand mark. |
 
+### Store previews
+
+| Command | Result |
+| --- | --- |
+| `npm run mobile:store:check` | Check the staging identity, versions, platform configuration, listing, private routes and open submission items. |
+| `npm run mobile:store:android` | Build and sync both native projects, run the Android release tasks and inspect the exported unsigned staging bundle. |
+| `npm run mobile:store:assets` | Use the existing mobile build and Chrome to render five screens each for Play phone, iPhone and iPad, the Play icon and a feature graphic with a SHA-256 inventory. |
+
+Use the Android prerequisites below for the bundle command. Run it in place of a separate sync. For assets alone, run `npm run mobile:build` first. Generated files live under `packages/mobile/out` in `Derasarium-staging-unsigned.aab` and `store-preview/`. The APK is the Android test installation. The AAB is for packaging inspection only. The [private release checklist](../packages/mobile/store/REVIEW.md) tracks what remains before submission.
+
 ### Android
 
 Set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to an authorized local SDK. Install stable SDK Platform 36, Build Tools 35.0.0 and 36.0.0, and Platform Tools using [Google's SDK tools](https://developer.android.com/tools/sdkmanager). Add Platform Tools to PATH. The Gradle wrapper fetches checked build tooling on first use. No global Gradle installation is needed.
@@ -35,7 +45,7 @@ Use `adb -s SERIAL` for a specific handset when several are connected. A debug c
 
 Check Apple menu → About This Mac against [Apple’s supported models](https://support.apple.com/en-us/120282) and [Xcode requirements](https://developer.apple.com/xcode/system-requirements). Some Intel Macs running macOS Sequoia 15.6 can use Xcode 26 through 26.3. For an older machine, use an authorized hosted macOS runner with Xcode 26 or later for an unsigned simulator build. Distribution signing and TestFlight require a separate Apple Developer team setup. No remote builds or paid services are enabled by these commands.
 
-On a Mac, run `npm run mobile:ios`, then open `packages/mobile/ios/App/App.xcodeproj`. Resolve Swift packages and run the App scheme in an iPhone simulator. For an authorized physical device, select the development team locally, confirm the staging identifier and use Xcode Run. Syncing files on Windows does not compile Swift or sign an iPhone app.
+On a Mac, run `npm run mobile:ios`, then run `bash packages/mobile/ios-preflight.sh` for an unsigned Release simulator build, identity checks and privacy manifest validation. Open `packages/mobile/ios/App/App.xcodeproj`. Resolve Swift packages and run the App scheme in an iPhone simulator. For an authorized physical device, select the development team locally, confirm the staging identifier and use Xcode Run. Syncing files on Windows does not compile Swift or sign an iPhone app.
 
 ## Delivery and recovery
 

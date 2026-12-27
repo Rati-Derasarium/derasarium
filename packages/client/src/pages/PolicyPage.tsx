@@ -112,6 +112,12 @@ export default function PolicyPage({ policySlug, onNavigate }: PolicyPageProps) 
         <div className="public-doc__layout">
           <article className="public-doc__body">
             <p className="public-doc__summary">{doc.summary}</p>
+            {(policySlug === 'privacy' || policySlug === 'contact') &&
+              (location.hostname === 'staging.derasarium.com' || ['localhost', '127.0.0.1'].includes(location.hostname)) && (
+                <div className="guide-actions">
+                  <a href="/delete-account">Delete your Derasarium account</a>
+                </div>
+              )}
             {policySlug === 'contact' && (
               <div className="guide-actions">
                 {user

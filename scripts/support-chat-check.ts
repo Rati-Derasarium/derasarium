@@ -2,6 +2,7 @@
 // (Player live chat widget + Admin real-time Support Chat console).
 // Run: npx tsx scripts/support-chat-check.ts
 
+import { SUPPORT_LOCK_NAMESPACE } from "../packages/server/src/support/threadScope";
 import { createUnreadRequests } from "../packages/client/src/support/unreadRequests";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -146,11 +147,17 @@ check(
   "Player support router enforces requireAuth and Cache-Control: no-store",
   supportRouteSrc.includes("requireAuth") && supportRouteSrc.includes('"Cache-Control", "no-store"'),
 );
-check(
-  "Player support router uses distinct advisory lock namespace (1094927181)",
-  /const SUPPORT_LOCK_NAMESPACE = 1094927181;/.test(supportRouteSrc) &&
-    !/pg_advisory_xact_lock\s*\(\s*1094927180/.test(supportRouteSrc),
-);
+const deletionRouteSrc = readUtf8("packages/server/src/routes/deletionRequest.ts");
+check("Support uses its own advisory lock namespace", SUPPORT_LOCK_NAMESPACE === 1094927181);
+for (const [label, source] of [["Chat", supportRouteSrc], ["Deletion request", deletionRouteSrc]] as const) {
+  const locks = source.match(/pg_advisory_xact_lock\s*\([^\n]+/g) ?? [];
+  check(
+    label + " serializes all support writes with the shared user lock",
+    source.includes('from "../support/threadScope"') &&
+      locks.length > 0 &&
+      locks.every(lock => /^pg_advisory_xact_lock\(\$\{SUPPORT_LOCK_NAMESPACE\}, hashtext\(\$\{user(?:Id|\.id)\}\)\)/.test(lock)),
+  );
+}
 check("Player support mark-read uses GREATEST(now(), last_message_at)", supportRouteSrc.includes("GREATEST(now()"));
 
 const realtimeSrc = readUtf8("packages/server/src/support/realtime.ts");

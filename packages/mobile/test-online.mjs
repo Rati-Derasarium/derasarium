@@ -32,8 +32,50 @@ const back = page => page.evaluate(() => !window.dispatchEvent(new Event('derasa
 const tab = (page, id) => page.locator('[data-online-nav="' + id + '"]').tap()
 const submit = page => page.locator('.player-auth form button[type="submit"]').tap()
 const roster = []
+async function deletionFlow(page, password) {
+  const path = '/api/account/deletion-request'
+  const web = site + '/delete-account'
+  const malformed = await page.request.post(api + path, { headers: { 'Content-Type': 'application/json' }, data: '{invalid' })
+  check('invalid JSON is rejected without reflecting the submitted value',
+    malformed.status() === 400 && !((await malformed.text()).includes('invalid')))
+  await page.locator('.online-account-links a[href="/privacy"]').tap()
+  await page.locator('.online-policy').waitFor()
+  check('account privacy opens in the app', await back(page))
+  const open = page.locator('[data-delete-account]')
+  const form = page.locator('[data-deletion-form]')
+  await open.tap()
+  await form.waitFor()
+  check('back cancels before requesting account deletion', await back(page))
+  await form.waitFor({ state: 'detached' })
+  await open.tap()
+  await form.waitFor()
+  const title = await page.locator('dialog[open] .competition-dialog-heading h2').boundingBox()
+  check('account deletion fits a phone', await fits(page) && title.width > 115 && title.height < 85)
+  const send = async secret => {
+    await form.locator('[name="currentPassword"]').fill(secret)
+    await form.locator('[name="confirm"]').check()
+    await form.locator('button[type="submit"]').tap()
+  }
+  await send('wrong-' + randomUUID())
+  await page.locator('.deletion-request [role="alert"]').waitFor()
+  check('wrong password clears confirmation', !await form.locator('input[type="checkbox"]').isChecked() &&
+    await form.locator('input[type="password"]').inputValue() === '')
+  await capture(page, 'deletion')
+  await send(password)
+  const receipt = page.locator('[data-deletion-receipt] code')
+  const id = await receipt.innerText()
+  check('received a verified request reference', id.startsWith('account-deletion-'))
+  await back(page)
+  await page.goto(web)
+  check('web and app show the same outstanding request', await receipt.innerText() === id &&
+    await page.locator('[data-deletion-receipt]').getByText(/still active/).isVisible())
+  await page.goto(start)
+  await page.locator('[data-online-logout]').waitFor()
+}
+
 async function register(width) {
-  const page = await browser.newPage({ viewport: { width, height: 812 }, isMobile: true, hasTouch: true })
+  const context = await browser.newContext({ viewport: { width, height: 812 }, isMobile: true, hasTouch: true })
+  const page = await context.newPage()
   roster.push(page)
   page.setDefaultTimeout(14000)
   page.on('pageerror', err => errors.push(err.message))
@@ -89,11 +131,46 @@ async function register(width) {
     await page.locator('[data-online-logout]').waitFor()
     check('returning sign-in', await page.locator('h1').innerText() === username)
   }
+  if (width === 390) await deletionFlow(page, password)
   await tab(page, 'play')
   await page.locator('[data-duel-game="connect-4"]').waitFor()
   check('all free duel games fit', await page.locator('[data-duel-game]').count() === 12 && await fits(page))
   await capture(page, 'duels')
-  return page
+  return {
+    page,
+    signInOn: async other => {
+      await other.locator('[data-online-login]').tap()
+      const login = other.locator('.player-auth form')
+      await login.locator('input[name="username"]').fill(username)
+      await login.locator('input[name="password"]').fill(password)
+      await submit(other)
+      await other.locator('[data-online-logout]').waitFor()
+      assert.equal(await other.locator('h1').innerText(), username)
+    },
+  }
+}
+async function checkAccountSwitch(stale, signInOn) {
+  await stale.goto(start)
+  await stale.locator('[data-delete-account]').waitFor()
+  const displayed = await stale.locator('h1').innerText()
+  const second = await stale.context().newPage()
+  try {
+    await second.route('**/*', route => [site, api].includes(new URL(route.request().url()).origin)
+      ? route.continue() : route.abort())
+    await second.goto(start)
+    await second.locator('[data-online-logout]').tap()
+    await signInOn(second)
+    assert.notEqual(await second.locator('h1').innerText(), displayed)
+    const response = stale.waitForResponse(r => r.request().method() === 'GET' &&
+      new URL(r.url()).pathname === '/api/account/deletion-request')
+    await stale.locator('[data-delete-account]').tap()
+    check('another tab changed the account', (await response).status() === 409)
+    await stale.getByText(/Your session changed/).waitFor()
+    check('stale tab cannot see a receipt or submit a request',
+      !await stale.locator('[data-deletion-receipt], [data-deletion-form]').count())
+  } finally {
+    await second.close()
+  }
 }
 async function openGame(page) {
   await page.locator('[data-duel-game="connect-4"]').tap()
@@ -141,8 +218,8 @@ async function enter(page, index) {
   await confirm.tap()
 }
 try {
-  const a = await register(390)
-  const b = await register(360)
+  const { page: a, signInOn } = await register(390)
+  const { page: b } = await register(360)
   await openGame(a)
   await a.getByTestId('queue-elapsed-clock').filter({ hasText: /00:0[1-9]/ }).waitFor()
   check('queue owns Android Back', await back(a))
@@ -229,6 +306,7 @@ try {
   const balances = await Promise.all(roster.map(async page =>
     (await (await page.request.get(api + '/api/auth/me')).json()).user.balances.coins))
   check('server awarded winner and refunded cancelled entry', balances[0] === 1001 && balances[1] === 999)
+  await checkAccountSwitch(b, signInOn)
   check('no uncaught page errors', errors.length === 0)
   console.log('Mobile online:', passed, 'passed, 0 failed')
 } catch (error) {

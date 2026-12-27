@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Derasarium studio artwork</title>
+<style>
+  @font-face { font-family: Display; src: url(/display.woff2); font-weight: 300 700; }
+  * { box-sizing: border-box; }
+  body {
+    width: 1024px;
+    height: 500px;
+    margin: 0;
+    background: #070a10;
+    color: #f6fbff;
+    overflow: hidden;
+    font-family: Display, sans-serif;
+  }
+  .art { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; transform: skew(-15deg) scale(1.20); }
+  .slice { overflow: hidden; border-inline: 2px solid #376062; }
+  .slice img { height: 100%; width: 180%; margin-left: -40%; object-fit: cover; transform: skew(15deg); }
+  .slice:nth-child(1) img { object-position: 56% 50%; }
+  .slice:nth-child(2) img { object-position: 48% 50%; }
+  .slice:nth-child(4) img { object-position: 45% 50%; }
+  .hero {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(ellipse 57% 91% at 50% 52%, #07151f 9%, #070d18f5 32%, #040a13cd 49%, #0409151f 86%),
+      linear-gradient(180deg,#070a1022,#070a1008 58%,#070a10ae);
+  }
+  svg { width: 152px; height: 152px; filter: drop-shadow(0 8px 32px #10b98136); }
+  h1 { font-size: 88px; letter-spacing: -5.5px; line-height: 1; margin: 20px 0 24px; font-weight: 700; text-shadow: 0 3px 18px #020609; }
+  .modes { display: flex; gap: 18px; align-items: center; font-size: 20px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: #c8f7e5; }
+  .modes i { display: block; height: 7px; width: 7px; background: #ffce52; transform: rotate(45deg); }
+</style>
+</head>
+<body>
+  <div class="art">
+    <div class="slice"><img alt="" src="/covers/neon-snake.webp"></div>
+    <div class="slice"><img alt="" src="/covers/competitive-sudoku.webp"></div>
+    <div class="slice"><img alt="" src="/covers/prism-drop.webp"></div>
+    <div class="slice"><img alt="" src="/covers/stack-tower.webp"></div>
+    <div class="slice"><img alt="" src="/covers/blitz-chess.webp"></div>
+  </div>
+  <div class="hero">
+    <svg viewBox="0 0 32 32" aria-label="Derasarium crown and helmet"><!-- brand-mark --></svg>
+    <h1>Derasarium</h1>
+    <div class="modes">Arcade <i></i> Board <i></i> Puzzle</div>
+  </div>
+</body>
+</html>

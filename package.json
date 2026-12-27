@@ -4,6 +4,9 @@
   "private": true,
   "scripts": {
     "build": "npm --workspace=@derasarium/client run build",
+    "mobile:store:android": "npm --workspace=@derasarium/mobile run store:android",
+    "mobile:store:check": "npm --workspace=@derasarium/mobile run store:check",
+    "mobile:store:assets": "npm --workspace=@derasarium/mobile run store:assets",
     "mobile:build": "npm --workspace=@derasarium/mobile run build",
     "mobile:sync": "npm --workspace=@derasarium/mobile run sync",
     "mobile:test:home": "npm --workspace=@derasarium/mobile run test:home",

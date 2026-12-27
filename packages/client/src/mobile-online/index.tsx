@@ -11,6 +11,7 @@ import { shelfKey } from '../lib/arcadeShelf'
 import { games } from '../mobile/catalog'
 import type { OnlineTab } from '../mobile/MobilePlayer'
 import OnlineDuel, { clearDuel } from './duel'
+import DeletionRequest from './DeletionRequest'
 import './online.css'
 
 const destinations = [
@@ -32,6 +33,7 @@ function Account({ onSigningOut }: { onSigningOut: (value: boolean) => void }) {
   const { user, refreshUser, logOut, resendVerification } = useAuth()
   const [action, setAction] = useState<string>()
   const [notice, setNotice] = useState('')
+  const [deleting, setDeleting] = useState(false)
   if (!user) return null
 
   async function run(name: string, task: () => Promise<string>) {
@@ -70,6 +72,15 @@ function Account({ onSigningOut }: { onSigningOut: (value: boolean) => void }) {
       clearDuel(user.id)
       return ''
     })}>{action === 'logout' ? 'Signing out…' : 'Sign out'}</button>
+    <nav className="online-account-links" aria-label="Account settings">
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+      <a href="/contact">Support</a>
+      <button type="button" data-delete-account disabled={!!action} onClick={() => setDeleting(true)}>Delete account</button>
+    </nav>
+    {deleting && <CompetitionDialog title="Delete account" onClose={() => setDeleting(false)}>
+      <DeletionRequest key={user.id} userId={user.id} username={user.username} />
+    </CompetitionDialog>}
   </section>
 }
 
@@ -79,6 +90,7 @@ function Tournaments({ busy, onBusy }: { busy: boolean; onBusy: (value: boolean)
     {!busy && <div className="online-cups-intro">
       <h1>Tournaments</h1>
       <p>Choose a bracket. Review the coin entry and prizes before joining.</p>
+      <a href="/rules">Competition rules</a>
       <select aria-label="Tournament game" value={selectedGame} onChange={e => selectGame(e.target.value)}>
         <option value="">All games</option>
         {games.map(game => <option key={game.id} value={game.id}>{game.title}</option>)}

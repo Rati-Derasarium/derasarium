@@ -6,7 +6,7 @@ Derasarium combines an offline library of all 12 games with a separate staging s
 
 | Boundary | Decision |
 | --- | --- |
-| App identity | Derasarium 0.3.0, build 3. Android and iOS both use `com.derasarium.app.staging`. The eventual production identifier is unregistered by this change. |
+| App identity | Derasarium 0.4.0, build 4. Android and iOS both use `com.derasarium.app.staging`. The eventual production identifier is unregistered by this change. |
 | Repository | Develop in a feature branch from staging. Keep both native projects in `packages/mobile`. Commit project files, launcher artwork and the Gradle wrapper. Exclude SDKs, build products, signing material and generated copies of the web bundle. |
 | Toolchain | Root npm lockfile, Capacitor 8, React 19 and Vite. Android uses JDK 21, Gradle 8.14.3, API 36 and min SDK 24 with WebView 108+. iOS uses Swift Package Manager, deployment target 15.4 and a Mac with Xcode 26+. |
 | Configuration | The mobile build has a dedicated HTML entry, restrictive content policy, no remote server URL and no website environment file loading. Capacitor App handles lifecycle events. The app-local OnlinePlayer plugin accepts a fixed tab name. |
@@ -41,6 +41,14 @@ The online page is a private route in the regular web build. Its staging host an
 - **Duels** use the existing socket ticket and match loader. Public matchmaking and friend codes are limited to free games. A user-scoped match ID can request participant-verified recovery. It cannot authorize a join or restore a score.
 - **Tournaments** use the public COINS catalog, existing entry confirmation and authority controller. Game filters apply after the joined-room check. The server decides eligibility, entry terms, cancellation, clocks, results and awards. The player keeps the controller mounted if connectivity changes during play. Competitive clocks can continue while the app is backgrounded.
 - **Practice** stays local. It never creates an account, submits a score, awards coins or transitions directly into a paid entry.
+
+## Phase 4 | Store preparation
+
+The staging Account panel and [web request](https://staging.derasarium.com/delete-account) share a deletion form. Both require a current server session, the account ID shown by the client, the current password and explicit confirmation. The web path also works without the installed app. The private routes bypass offline storage and carry noindex and no-store headers.
+
+The server reads and creates pending receipts at `/api/account/deletion-request`. It serializes new requests for a player and checks the account and credentials again in the transaction. A retry returns the active receipt. Only the server assigns the reserved `account-deletion-` ID prefix. These ACCOUNT records appear in Command Center with the verified label. They are separate from ordinary support chat, its activity limit and its real-time events. The intake process never erases accounts, changes balances or settles games. Resolving the record only changes its status.
+
+See the [private review worksheet](../packages/mobile/store/REVIEW.md) for operational deletion, disclosures, signing and remaining release requirements.
 
 Private tournament hosting, commercial services, production app identifiers, store signing and distribution are outside this staging build.
 

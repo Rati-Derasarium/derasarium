@@ -1,8 +1,9 @@
 # Mobile verification
 
-Run the repository typecheck, client lint and read-only regression suite before review. Native assets are generated, so use the order below. Browser tests use a separate temporary Chrome profile. Set `CHROME_PATH` if Chrome is outside its usual location. Set `MOBILE_SCREENSHOT_DIR` to an absolute directory to retain visual samples.
+Run the repository typecheck, client lint and applicable regression suite before review. For database or account query changes run the full suite with a verified disposable local TEST_DATABASE_URL and DERASARIUM_TEST_DATA_DIRECTORY. Run database suites serially. Native assets are generated, so use the order below. Browser tests use a separate temporary Chrome profile. Set `CHROME_PATH` if Chrome is outside its usual location. Set `MOBILE_SCREENSHOT_DIR` to an absolute directory to retain visual samples.
 
 ```sh
+npm run mobile:store:check
 npm run mobile:sync
 npm run mobile:smoke
 npm run mobile:test:home
@@ -19,6 +20,12 @@ node --import tsx packages/mobile/test-online.mjs
 ```
 
 The two separate browser contexts create synthetic accounts and play with disposable coins. Verify in-app policy reading, registration and session restore, failed and successful logout, free queue cancellation, invitation preview, a live Connect 4 duel and recovery, all four tournament sizes per game, lobby recovery and cancellation, identical Sudoku grids and final results. Never target a hosted database or run this fixture on staging. The staging home-screen suite uses a clean guest profile and makes no account or match changes.
+
+## Store acceptance
+
+Run the [platform packaging and screenshot commands](MOBILE_RELEASE.md) on supported hosts. Verify the staging identity and release build number in the artifacts. Confirm the Play bundle is unsigned and non-debuggable. Check preview art against the actual app. Retake screenshots after native testing.
+
+The loopback integration opens privacy, cancels deletion, rejects a wrong password and confirms the verified receipt survives navigation to the web page. The database regression checks session, account and password changes, duplicates, chat isolation, staff handling and preservation of account and ledger rows. The guest staging test inspects deletion page headers and sign-in access without submitting anything. Perform actual erasure and notification drills only after the [operations process](../packages/mobile/store/REVIEW.md) is approved, using disposable accounts.
 
 ## Handset matrix
 
