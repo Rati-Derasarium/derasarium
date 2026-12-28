@@ -9,7 +9,7 @@ if (!process.env.JWT_SECRET) process.env.JWT_SECRET = "dev_secret_for_standalone
 
 import { eq } from "drizzle-orm";
 import { db } from "../packages/server/src/db/client.ts";
-import { users, passwordResetTokens } from "../packages/server/src/db/schema.ts";
+import { users, passwordResetTokens, socialIdentities } from "../packages/server/src/db/schema.ts";
 import { hashPassword, verifyPassword } from "../packages/server/src/auth/password.ts";
 import { resetOwnerAdminPassword } from "./reset-owner-admin-password.ts";
 
@@ -136,11 +136,19 @@ async function main() {
     expiresAt: new Date(Date.now() + 3600000),
   });
 
+  await db.insert(socialIdentities).values([
+    { userId: testAdminId, provider: "google", subjectHash: "a".repeat(64) },
+    { userId: testUserId, provider: "apple", subjectHash: "b".repeat(64) },
+  ]);
   await resetOwnerAdminPassword(targetAdmin.username, "AnotherValidPass2026!");
   const remainingTokens = await db.query.passwordResetTokens.findMany({
     where: eq(passwordResetTokens.userId, testAdminId),
   });
   check("Prior password reset tokens are invalidated on password reset", remainingTokens.length === 0);
+
+  const identities = (id: string) => db.select().from(socialIdentities).where(eq(socialIdentities.userId, id));
+  check("Admin recovery also clears linked player sign-ins", (await identities(testAdminId)).length === 0);
+  check("Recovery preserves the unrelated player's linked sign-in", (await identities(testUserId)).length === 1);
 
   // Cleanup
   await db.delete(users).where(eq(users.id, testAdminId));

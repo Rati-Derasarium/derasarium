@@ -110,9 +110,18 @@ export default function PenaltyClash(props: ArcadeRunProps) {
     }
   }, [over, paint])
 
+  const cancelCharge = useCallback((pointerId: number | null) => {
+    if (pointerId === null || pointer.current !== pointerId) return
+    pointer.current = null
+    const state = engine.state
+    if (state.chargeAtMs === null || state.releaseAtMs !== null) return
+    state.chargeAtMs = null
+    setView(snapshot(state))
+  }, [engine])
+
   useLayoutEffect(() => {
-    if (running) return () => { pointer.current = null }
-  }, [running])
+    if (!running) cancelCharge(pointer.current)
+  }, [cancelCharge, running])
 
   useFrame(running, (seconds) => {
     if (engine.gameOver) return
@@ -224,8 +233,8 @@ export default function PenaltyClash(props: ArcadeRunProps) {
                     pointer.current = null
                     if (engine.state.releaseAtMs === null) act('release')
                   }}
-                  onLostPointerCapture={event => { if (pointer.current === event.pointerId) pointer.current = null }}
-                  onPointerCancel={event => { if (pointer.current === event.pointerId) pointer.current = null }}
+                  onLostPointerCapture={event => cancelCharge(event.pointerId)}
+                  onPointerCancel={event => cancelCharge(event.pointerId)}
                   onClick={event => {
                     if (event.detail !== 0) return
                     act(view.released ? 'strike' : view.charging ? 'release' : 'charge')

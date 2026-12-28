@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { TrophyIcon } from '../components/icons'
 
 export default function RoundResult({ title, children, onReplay, onLibrary, replayLabel = 'Play again', showTrophy = true }: {
@@ -10,7 +10,7 @@ export default function RoundResult({ title, children, onReplay, onLibrary, repl
   showTrophy?: boolean
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => heading.current?.focus({ preventScroll: true }), [])
+  useLayoutEffect(() => heading.current?.focus(), [])
   return (
     <section className="mobile-result" aria-labelledby="mobile-result-title">
       {showTrophy && <span className="mobile-result__icon"><TrophyIcon size={27} /></span>}

@@ -13,7 +13,7 @@ function check(label, condition) {
 }
 
 check('Staging workspace only', pkg.private && config.appId === 'com.derasarium.app.staging' && !config.server)
-check('Release version', pkg.version === '0.6.0')
+check('Release version', pkg.version === '0.7.0')
 check('English store name', listing.locale === 'en-US' && listing.name === config.appName)
 for (const [field, max] of Object.entries({ name: 30, appleSubtitle: 30, playShortDescription: 80, description: 4000 })) {
   const value = listing[field]

@@ -1,3 +1,4 @@
+import { matchStorage } from '../lib/matchStorage'
 import { ConnectReport } from './ConnectReview'
 import { CheckersReport } from './CheckersReview'
 import { ChessReport } from './ChessReview'
@@ -244,7 +245,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
     const pendingSpotReports = new Set<string>()
     let towerFrame:AuthoritySnapshot|null=null
     let sudokuMatchId: string | undefined
-    let instanceId:string|null=sessionStorage.getItem(storageKey), seq=0, snapshot:AuthoritySnapshot|null=null, complete=false, pendingRecovery=false
+    let instanceId:string|null=matchStorage.getItem(storageKey), seq=0, snapshot:AuthoritySnapshot|null=null, complete=false, pendingRecovery=false
     activeInstanceIdRef.current=instanceId
     exitedRef.current=false
     let presentation=new AuthorityPresentation(), animation=0, diagnosticStarted=0, lastStatus=''
@@ -263,9 +264,9 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
         setCanCancel(!binding.current&&!pvpActiveRef.current&&result.instance.status==='PENDING_ENTRANTS'&&result.instance.participants.some(p=>p.userId===userId.current))
         if(['SETTLED','CANCELLED','VOIDED'].includes(result.instance.status)||result.instance.tournament?.playerState==='ELIMINATED') {
           if(pendingRevealRef.current){
-            sessionStorage.removeItem(storageKey);setCanCancel(false);reportComplete()
+            matchStorage.removeItem(storageKey);setCanCancel(false);reportComplete()
           } else {
-            complete=true;pvpActiveRef.current=false;pvpMatchIdRef.current=null;setPvpMatch(null);setTerminal(true);setActive(false);setCanCancel(false);sessionStorage.removeItem(storageKey);neutral();reportComplete()
+            complete=true;pvpActiveRef.current=false;pvpMatchIdRef.current=null;setPvpMatch(null);setTerminal(true);setActive(false);setCanCancel(false);matchStorage.removeItem(storageKey);neutral();reportComplete()
           }
         } else if(!binding.current&&!pvpActiveRef.current&&result.instance.status==='PENDING_ENTRANTS'){
           if(result.instance.currentParticipants>=result.instance.participantCapacity){
@@ -305,7 +306,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
     })
     socket.on('competition:joined',p=>{
       if(exitedRef.current)return
-      instanceId=p.instanceId;activeInstanceIdRef.current=p.instanceId;waitingInstance.current=p.instanceId;sessionStorage.setItem(storageKey,p.instanceId)
+      instanceId=p.instanceId;activeInstanceIdRef.current=p.instanceId;waitingInstance.current=p.instanceId;matchStorage.setItem(storageKey,p.instanceId)
       if(!binding.current&&!pvpActiveRef.current){
         if(p.currentParticipants>=p.participantCapacity){pendingRecovery=true;setEnteredPlay(true);say('starting')}
         else say('waiting')
@@ -323,7 +324,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
         if (isSudoku) setSudokuFrame(undefined)
         binding.current=null;pvpActiveRef.current=false;pvpMatchIdRef.current=null;setPvpMatch(null);setPvpState(null);setPvpEnded(null);setPvpError(null);setLexiState(null);setLexiEnded(null);setLexiError(null);setSpotState(null);setSpotEnded(null);setSpotError(null);setPenaltyState(null);setPenaltyEnded(null);setPenaltyError(null);setMemoryHeistError(null);snapshot=null;presentation=new AuthorityPresentation();setHasSession(false);setActive(false);neutral();pendingRecovery=true;say('knockout.nextRound');void readInstance();return
       }
-      complete=true;pvpActiveRef.current=false;pvpMatchIdRef.current=null;setPvpMatch(null);sessionStorage.removeItem(storageKey);setTerminal(true);setActive(false);setCanCancel(false);neutral()
+      complete=true;pvpActiveRef.current=false;pvpMatchIdRef.current=null;setPvpMatch(null);matchStorage.removeItem(storageKey);setTerminal(true);setActive(false);setCanCancel(false);neutral()
       reportComplete()
       void readInstance();void refresh.current()
     }
@@ -340,7 +341,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
       waitingInstance.current=null
       instanceId=p.instanceId
       activeInstanceIdRef.current=p.instanceId
-      sessionStorage.setItem(storageKey,p.instanceId)
+      matchStorage.setItem(storageKey,p.instanceId)
       setCanCancel(false)
       setHasSession(true)
       setEnteredPlay(true)
@@ -458,7 +459,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
       if(pvpMatchIdRef.current&&p.matchId!==pvpMatchIdRef.current)return
       setMemoryHeistError(p)
     })
-    socket.on('competition:cancelled',()=>{clearRevealHold();complete=true;sessionStorage.removeItem(storageKey);setTerminal(true);setCanCancel(false);reportComplete();void readInstance();void refresh.current();cancelled.current?.()})
+    socket.on('competition:cancelled',()=>{clearRevealHold();complete=true;matchStorage.removeItem(storageKey);setTerminal(true);setCanCancel(false);reportComplete();void readInstance();void refresh.current();cancelled.current?.()})
     socket.on('competition:error',p=>say(`errors.${resolveCompetitionErrorReason(competitionErrorKey(p.code),currencyRef.current)}`))
     socket.on('authority:error',p=>{
       if(complete)return
@@ -475,7 +476,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
         setSudokuFrame(undefined)
         boardMatched.current?.(p.instanceId)
       }
-      binding.current=p;pendingRecovery=false;setHasSession(true);setEnteredPlay(true);waitingInstance.current=null;setCanCancel(false);instanceId=p.instanceId;activeInstanceIdRef.current=p.instanceId;sessionStorage.setItem(storageKey,p.instanceId);seq=0;snapshot=null;setSnakeFrame(undefined);towerFrame=null;blitzSent=0;neutral();presentation=new AuthorityPresentation();socket.emit('authority:ready',p);void readInstance()})
+      binding.current=p;pendingRecovery=false;setHasSession(true);setEnteredPlay(true);waitingInstance.current=null;setCanCancel(false);instanceId=p.instanceId;activeInstanceIdRef.current=p.instanceId;matchStorage.setItem(storageKey,p.instanceId);seq=0;snapshot=null;setSnakeFrame(undefined);towerFrame=null;blitzSent=0;neutral();presentation=new AuthorityPresentation();socket.emit('authority:ready',p);void readInstance()})
     socket.on('authority:snapshot',p=>{
       if(complete)return
       const received=performance.now()
@@ -539,7 +540,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
       if(pvpActiveRef.current&&!skipHold&&gameId!=='memory-heist'){
         if(pendingRevealRef.current)return
         setActive(false);setCanCancel(false);neutral()
-        sessionStorage.removeItem(storageKey);reportComplete()
+        matchStorage.removeItem(storageKey);reportComplete()
         pendingRevealRef.current='terminal';setPendingReveal('terminal')
         void readInstance();void refresh.current()
         revealTimerRef.current=window.setTimeout(()=>{commitReveal('terminal')},FINAL_REVEAL_HOLD_MS)
@@ -882,11 +883,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
     exitedRef.current = true
     const dismissedId = activeInstanceIdRef.current ?? instance?.id ?? null
     if (dismissedId) {
-      try {
-        sessionStorage.setItem(DISMISSED_COMPETITION_KEY, dismissedId)
-      } catch {
-        // ignore storage errors
-      }
+      matchStorage.setItem(DISMISSED_COMPETITION_KEY, dismissedId)
     }
     setConfirmForfeit(false)
     setConfirmExit(false)

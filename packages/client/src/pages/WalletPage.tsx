@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
@@ -42,30 +42,35 @@ export default function WalletPage({
 
   const currentLang = i18n.language || 'en'
 
-  function loadHistory() {
+  const historyRequest = useRef<AbortController | null>(null)
+  const loadHistory = useCallback(() => {
+    historyRequest.current?.abort()
     if (!user) {
       setLoadingHistory(false)
       setHistoryError(null)
       setHistory([])
       return
     }
+    const controller = new AbortController()
+    historyRequest.current = controller
     setLoadingHistory(true)
     setHistoryError(null)
-    apiFetch<{ history: LedgerHistoryItem[] }>('/api/wallet/history')
+    apiFetch<{ history: LedgerHistoryItem[] }>('/api/wallet/history', { signal: controller.signal })
       .then((res) => {
-        setHistory(res.history)
+        if (!controller.signal.aborted) setHistory(res.history)
       })
       .catch((err) => {
-        setHistoryError(err instanceof ApiError ? err.message : 'Failed to load transaction history.')
+        if (!controller.signal.aborted) setHistoryError(err instanceof ApiError ? err.message : 'Failed to load transaction history.')
       })
       .finally(() => {
-        setLoadingHistory(false)
+        if (!controller.signal.aborted) setLoadingHistory(false)
       })
-  }
+  }, [user])
 
   useEffect(() => {
     loadHistory()
-  }, [user])
+    return () => historyRequest.current?.abort()
+  }, [loadHistory])
 
   async function handleAddTestFunds() {
     setFaucetLoading(true)

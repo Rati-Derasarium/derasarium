@@ -24,9 +24,10 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,20}$/
 type AuthModalProps = {
   initialMode: 'login' | 'signup'
   onClose: () => void
+  onAuthenticated?: () => void
 }
 
-export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
+export default function AuthModal({ initialMode, onClose, onAuthenticated = onClose }: AuthModalProps) {
   const { t } = useTranslation()
   const dialogTitleId = useId()
   const signupUsernameId = useId()
@@ -215,7 +216,7 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
             referralCode.trim() ? { code: referralCode.trim(), source: referralCodeSource } : undefined,
             activeTurnstileToken,
           )
-          onClose()
+          onAuthenticated()
         } catch (err) {
           if (err instanceof ApiError && err.status === 400 && /verif/i.test(err.message)) {
             if (enrollment) switchMode('login')
@@ -332,7 +333,7 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
           referralCode.trim() ? { code: referralCode.trim(), source: referralCodeSource } : undefined,
           activeTurnstileToken,
         )
-        onClose()
+        onAuthenticated()
       } catch (signupErr) {
         if (
           signupErr instanceof ApiError &&
@@ -362,7 +363,7 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
       } else {
         await logIn(username, password)
       }
-      onClose()
+      onAuthenticated()
     } catch (e) {
       if (linking) setLocalError(e instanceof ApiError ? e.message : 'Could not link this account. Please try again.')
     } finally {
@@ -490,7 +491,7 @@ export default function AuthModal({ initialMode, onClose }: AuthModalProps) {
         ) : (
           <div>
             {!enrollment && signupStep === 'account' && (
-              <SocialSignIn onClose={onClose} onEnroll={enroll} onError={setLocalError} disabled={submitting} />
+              <SocialSignIn onClose={onAuthenticated} onEnroll={enroll} onError={setLocalError} disabled={submitting} />
             )}
             {enrollment && (
               <p className="player-auth__proof" role="status">

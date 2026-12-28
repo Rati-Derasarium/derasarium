@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FriendEntry } from '@derasarium/shared'
 import { gameRegistry } from '@derasarium/games'
@@ -33,34 +33,33 @@ export default function FriendsPage({
   const [loading, setLoading] = useState(true)
   const [inviteFor, setInviteFor] = useState<FriendEntry | null>(null)
 
-  async function refresh() {
+  const friendsRequest = useRef<AbortController | null>(null)
+  const refresh = useCallback(async () => {
+    friendsRequest.current?.abort()
     if (!user) {
       setLoading(false)
       setError(null)
       setFriends([])
       return
     }
+    const controller = new AbortController()
+    friendsRequest.current = controller
     setLoading(true)
     setError(null)
     try {
-      const res = await apiFetch<{ friends: FriendEntry[] }>('/api/friends')
-      setFriends(res.friends)
+      const res = await apiFetch<{ friends: FriendEntry[] }>('/api/friends', { signal: controller.signal })
+      if (!controller.signal.aborted) setFriends(res.friends)
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t('friends.loadFailed', { defaultValue: 'Failed to load friends list.' }))
+      if (!controller.signal.aborted) setError(e instanceof ApiError ? e.message : t('friends.loadFailed', { defaultValue: 'Failed to load friends list.' }))
     } finally {
-      setLoading(false)
+      if (!controller.signal.aborted) setLoading(false)
     }
-  }
+  }, [user, t])
 
   useEffect(() => {
-    if (!user) {
-      setLoading(false)
-      setError(null)
-      setFriends([])
-      return
-    }
     void refresh()
-  }, [user])
+    return () => friendsRequest.current?.abort()
+  }, [refresh])
 
   async function sendRequest(e: React.FormEvent) {
     e.preventDefault()

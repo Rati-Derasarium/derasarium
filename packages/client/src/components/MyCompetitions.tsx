@@ -1,3 +1,4 @@
+import { matchStorage } from '../lib/matchStorage'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -132,11 +133,11 @@ export default function MyCompetitions({
 
   function resume(instance: PlayerCompetition) {
     if (instance.privateTournament?.inviteCode && onOpenPrivateTournament) {
-      sessionStorage.setItem(`authority:${instance.templateId}`, instance.id)
+      matchStorage.setItem(`authority:${instance.templateId}`, instance.id)
       onOpenPrivateTournament(instance.privateTournament.inviteCode)
       return
     }
-    sessionStorage.setItem(`authority:${instance.templateId}`, instance.id)
+    matchStorage.setItem(`authority:${instance.templateId}`, instance.id)
     onLaunch(templateForInstance(instance))
   }
 

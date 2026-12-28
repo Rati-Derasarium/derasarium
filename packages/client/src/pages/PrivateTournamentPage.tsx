@@ -1,3 +1,4 @@
+import { matchStorage } from '../lib/matchStorage'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -215,7 +216,7 @@ export default function PrivateTournamentPage({
         method: 'POST',
         body: JSON.stringify({}),
       })
-      sessionStorage.removeItem(`authority:${tournament.templateId}`)
+      matchStorage.removeItem(`authority:${tournament.templateId}`)
       setLiveSessionActive(false)
       await Promise.all([refreshUser(), loadTournament(true)])
     } catch (err) {

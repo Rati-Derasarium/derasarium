@@ -130,8 +130,7 @@ export class NeonSnakeModule extends EventTarget implements GameModule {
   private handleVisibilityChange = () => {
     if (document.hidden) {
       this.clearInputs();
-      if(this.state==="countdown"&&this.countdownTimeoutId!==null){clearTimeout(this.countdownTimeoutId);this.state="paused";if(this.pauseOverlay)this.pauseOverlay.style.display="flex";return}
-      if (this.state === "running") {
+      if (this.state === "running" || (this.mode === "practice" && this.state === "countdown")) {
         if (this.mode === "match") {
           this.endRun("backgrounded");
           this.dispatchEvent(new CustomEvent("visibilityHidden", { detail: { matchForfeited: true } }));
@@ -309,15 +308,26 @@ export class NeonSnakeModule extends EventTarget implements GameModule {
 
   private resume() {
     if (this.state !== "paused") return;
-    this.state = "running";
     if (this.pauseOverlay) this.pauseOverlay.style.display = "none";
-    if(!this.fixedLoop){this.runCountdown(0);return}this.fixedLoop.start();
+    if (!this.fixedLoop) {
+      this.state = "countdown";
+      this.runCountdown(0);
+      return;
+    }
+    this.state = "running";
+    this.fixedLoop.start();
   }
 
   pause(): void {
     if (this.mode === "match") return;
-    if (this.state !== "running") return;
+    if (this.state !== "running" && this.state !== "countdown") return;
+    if (this.state === "countdown") {
+      if (this.countdownTimeoutId !== null) clearTimeout(this.countdownTimeoutId);
+      this.countdownTimeoutId = null;
+      if (this.countdownEl) this.countdownEl.style.display = "none";
+    }
     this.state = "paused";
+    this.clearInputs();
     this.fixedLoop?.stop();
     if (this.pauseOverlay) this.pauseOverlay.style.display = "flex";
   }

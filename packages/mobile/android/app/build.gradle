@@ -15,8 +15,8 @@ android {
         applicationId "com.derasarium.app.staging"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 6
-        versionName "0.6.0"
+        versionCode 7
+        versionName "0.7.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -106,8 +106,8 @@ androidComponents.onVariants(androidComponents.selector().withBuildType('release
                     'incomplete Android App Bundle')
                 requireBundle(manifest.name == 'manifest' && value(attribute(manifest, '', 'package')) == appId,
                     'unexpected application identity')
-                requireBundle(value(attribute(manifest, androidNamespace, 'versionName')) == '0.6.0'
-                    && value(attribute(manifest, androidNamespace, 'versionCode')) == '6', 'unexpected release version')
+                requireBundle(value(attribute(manifest, androidNamespace, 'versionName')) == '0.7.0'
+                    && value(attribute(manifest, androidNamespace, 'versionCode')) == '7', 'unexpected release version')
 
                 def elements = manifest.childList.findAll { it.hasElement() }.collect { it.element }
                 def sdk = elements.find { it.name == 'uses-sdk' }
@@ -119,9 +119,11 @@ androidComponents.onVariants(androidComponents.selector().withBuildType('release
                     def flag = attribute(app, androidNamespace, name)
                     requireBundle(flag == null || value(flag) == 'false', "${name} must be disabled")
                 }
-                ['usesCleartextTraffic', 'allowBackup'].each { name ->
+                ['usesCleartextTraffic', 'allowBackup', 'fullBackupContent'].each { name ->
                     requireBundle(value(attribute(app, androidNamespace, name)) == 'false', "${name} must be disabled")
                 }
+
+                requireBundle(attribute(app, androidNamespace, 'dataExtractionRules') != null, 'missing data transfer rules')
 
                 def json = new JsonSlurper()
                 def config = json.parse(packagedBytes('base/assets/capacitor.config.json'))

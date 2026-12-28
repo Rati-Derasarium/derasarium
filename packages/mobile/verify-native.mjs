@@ -23,8 +23,8 @@ android('Staging application ID and namespace', () => {
   assert.match(androidGradle(), /^\s*namespace = "com\.derasarium\.app\.staging"$/m)
 })
 android('Release version and build number', () => {
-  assert.match(androidGradle(), /^\s*versionName "0\.6\.0"$/m)
-  assert.match(androidGradle(), /^\s*versionCode 6$/m)
+  assert.match(androidGradle(), /^\s*versionName "0\.7\.0"$/m)
+  assert.match(androidGradle(), /^\s*versionCode 7$/m)
 })
 android('Android SDK versions', () => {
   assert.match(variables(), /^\s*minSdkVersion = 24$/m)
@@ -41,6 +41,29 @@ android('Manifest blocks cleartext and backup', async () => {
   const [app] = (await appManifest()).application
   assert.equal(app.$['android:usesCleartextTraffic'], 'false')
   assert.equal(app.$['android:allowBackup'], 'false')
+  assert.equal(app.$['android:fullBackupContent'], 'false')
+})
+android('Cloud backup and device transfers exclude every storage domain', async () => {
+  const [app] = (await appManifest()).application
+  assert.equal(app.$['android:dataExtractionRules'], '@xml/data_extraction_rules')
+  const xml = await parseStringPromise(read('android/app/src/main/res/xml/data_extraction_rules.xml'))
+  const rules = xml['data-extraction-rules']
+  const domains = ['root', 'file', 'database', 'sharedpref', 'external',
+    'device_root', 'device_file', 'device_database', 'device_sharedpref']
+  assert.deepEqual(Object.keys(rules).sort(), ['cloud-backup', 'device-transfer'])
+  for (const section of ['cloud-backup', 'device-transfer']) {
+    assert.equal(rules[section].length, 1)
+    const [scope] = rules[section]
+    assert.equal(scope.include, undefined)
+    assert.deepEqual(scope.exclude.map(({ $ }) => $.domain).sort(), [...domains].sort())
+    assert.ok(scope.exclude.every(({ $ }) => $.path === '.'))
+  }
+})
+android('Adaptive icons include a themed foreground', async () => {
+  for (const name of ['ic_launcher', 'ic_launcher_round']) {
+    const xml = await parseStringPromise(read('android/app/src/main/res/mipmap-anydpi-v26/' + name + '.xml'))
+    assert.equal(xml['adaptive-icon'].monochrome?.[0].$['android:drawable'], '@mipmap/ic_launcher_foreground')
+  }
 })
 android('Online activity is internal', async () => {
   const [app] = (await appManifest()).application
@@ -55,8 +78,8 @@ function xcodeSetting(key, expected, occurrences) {
 
 ios('Staging bundle ID in both configurations', () => xcodeSetting('PRODUCT_BUNDLE_IDENTIFIER', appId, 2))
 ios('Marketing version and build number', () => {
-  xcodeSetting('MARKETING_VERSION', '0.6.0', 2)
-  xcodeSetting('CURRENT_PROJECT_VERSION', '6', 2)
+  xcodeSetting('MARKETING_VERSION', '0.7.0', 2)
+  xcodeSetting('CURRENT_PROJECT_VERSION', '7', 2)
 })
 ios('iOS 15.4 deployment target', () => xcodeSetting('IPHONEOS_DEPLOYMENT_TARGET', '15.4', 4))
 ios('No specific team, certificate or provisioning profile', () => {

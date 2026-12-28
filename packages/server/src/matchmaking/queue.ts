@@ -64,6 +64,8 @@ const queues = new Map<string, QueueEntry[]>();
 const userToQueueKey = new Map<string, string>();
 // Per-user seek expiry timer (120s default, configurable for tests).
 const seekTimers = new Map<string, ReturnType<typeof setTimeout>>();
+// A socket can cancel while its rating or match reservation is still pending.
+const cancelVersions = new WeakMap<MatchmakingSocket, number>();
 
 // Single-process pairing serialization lock (Render free plan runs 1 instance).
 // Guarantees two concurrent matchmaking runs cannot pair the same player twice.
@@ -343,6 +345,7 @@ export function removeFromQueue(socket: MatchmakingSocket): boolean {
 
 export function handleCancelQueue(socket: MatchmakingSocket): boolean {
   // A delayed cancel must never clear a newer search belonging to another tab.
+  cancelVersions.set(socket, (cancelVersions.get(socket) ?? 0) + 1);
   const removed = removeFromQueue(socket);
   if (removed && socket.connected) {
     socket.emit("queueCancelled");
@@ -412,6 +415,7 @@ export async function handleJoinQueue(
   }
 
   const userId = socket.data.userId;
+  const cancelVersion = cancelVersions.get(socket);
 
   // Fast-path rejection before waiting on the pairing lock if user is already busy.
   if (deps.isUserBusy?.(userId)) {
@@ -430,7 +434,7 @@ export async function handleJoinQueue(
   }
 
   await withPairingLock(async () => {
-    if (!socket.connected) return;
+    if (!socket.connected || cancelVersions.get(socket) !== cancelVersion) return;
 
     // Re-check inside the lock to close the race between concurrent pairing runs.
     if (deps.isUserBusy?.(userId)) {
@@ -451,10 +455,12 @@ export async function handleJoinQueue(
       throw err;
     }
 
+    if (!deps.launchMatch) return;
     const pair = tryPair(payload.gameId, currency, stake);
-    if (!pair || !deps.launchMatch) return;
+    if (!pair) return;
 
     const [a, b] = pair;
+    const pairVersions = pair.map(({ socket }) => cancelVersions.get(socket));
     deps.clearPendingInvites?.(a.socket, b.socket);
     const pairedAt = Date.now();
     const result = await deps.launchMatch(payload.gameId, a, b);
@@ -462,8 +468,9 @@ export async function handleJoinQueue(
 
     if (!result.matchId && result.insufficientUserIds && result.insufficientUserIds.length > 0) {
       const underfunded = new Set(result.insufficientUserIds);
-      for (const candidate of [a, b]) {
-        if (!underfunded.has(candidate.userId) && !deps.isUserBusy?.(candidate.userId)) {
+      for (const [index, candidate] of pair.entries()) {
+        if (!underfunded.has(candidate.userId) && !deps.isUserBusy?.(candidate.userId) &&
+            cancelVersions.get(candidate.socket) === pairVersions[index]) {
           requeueEntryAtFront(payload.gameId, candidate);
         }
       }

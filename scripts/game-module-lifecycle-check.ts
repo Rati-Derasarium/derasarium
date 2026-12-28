@@ -55,6 +55,13 @@ class ElementFixture extends EventTarget {
       if (canvas) return canvas;
     }
   }
+  findByText(text: string): ElementFixture | undefined {
+    if (this.textContent === text) return this;
+    for (const child of this.children) {
+      const element = child.findByText(text);
+      if (element) return element;
+    }
+  }
   override addEventListener(type: string, listener: EventListenerOrEventListenerObject | null) {
     if (!listener) return;
     const set = this.listeners.get(type) ?? new Set(); set.add(listener); this.listeners.set(type, set);
@@ -130,6 +137,27 @@ try {
       module.start();
       if (name === "neon-snake") check("Neon Snake draws its arena during countdown", canvas.drawCount > 0);
       check(`${name}: start schedules one countdown`, timers.size === 1);
+      if (name === 'blitz-chess' || name === 'connect-4' || name === 'checkers' || name === 'neon-snake') {
+        const countdown = container.findByText('3')!;
+        const resume = container.findByText('RESUME')! as ElementFixture & { onclick(): void };
+        const overlay = resume.parent!;
+        documentFixture.hidden = true;
+        documentFixture.dispatchEvent(new Event('visibilitychange'));
+        check(`${name}: backgrounding pauses practice during countdown`,
+          timers.size === 0 && countdown.style.display === 'none' && overlay.style.display === 'flex');
+        documentFixture.hidden = false;
+        documentFixture.dispatchEvent(new Event('visibilitychange'));
+        resume.onclick();
+        documentFixture.hidden = true;
+        documentFixture.dispatchEvent(new Event('visibilitychange'));
+        check(`${name}: a resumed countdown can pause again before the game starts`,
+          timers.size === 0 && countdown.style.display === 'none' && overlay.style.display === 'flex');
+        documentFixture.hidden = false;
+        documentFixture.dispatchEvent(new Event('visibilitychange'));
+        resume.onclick();
+        check(`${name}: resume restores a single visible countdown`,
+          timers.size === 1 && countdown.style.display === 'block' && overlay.style.display === 'none');
+      }
       let detail: GameOverPayload | undefined;
       module.addEventListener('gameOver', (event) => { detail = (event as CustomEvent<GameOverPayload>).detail; });
       if (name === 'blitz-chess' || name === 'connect-4' || name === 'checkers') {
@@ -195,6 +223,7 @@ try {
       check(`${name}: destroy removes DOM and disconnects observer`, container.children.length === 0 && !observer.connected);
     } finally {
       module.destroy(); prototype.resize = originalResize;
+      timers.clear();
     }
   }
   const result = { reason: 'collision', score: 1230, durationMs: 1000, seed: 1 };

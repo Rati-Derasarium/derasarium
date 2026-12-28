@@ -20,6 +20,8 @@ Use Node 24 and the root's pinned npm 11.21.1. Run commands at the repository ro
 
 ### Store previews
 
+See the [Phase 6 release rehearsal](PHASE6_READINESS.md). The assets command also exports an offline review file at `packages/mobile/out/field-guide.html`.
+
 | Command | Result |
 | --- | --- |
 | `npm run mobile:store:check` | Check the staging identity, versions, platform configuration, listing, private routes and open submission items. |
@@ -49,7 +51,9 @@ On a Mac, run `npm run mobile:ios`, then run `bash packages/mobile/ios-preflight
 
 ### iOS simulator handoff
 
-Run `npm ci` and `npm run mobile:ios:preview` from the repository root on a compatible Mac with the [Xcode and simulator SDKs](https://developer.apple.com/xcode/system-requirements/) above. The command builds the offline player, syncs the native project, checks the simulator build and its identity, then exports `packages/mobile/out/Derasarium-0.5.0-staging-simulator.zip` and prints its SHA-256. Only collect the artifact after a successful command. Unzip it and drag App.app into a compatible running Simulator. Use the same processor architecture as the build host.
+Start with the [Mac checker and Finder launcher](MAC_QUICKSTART.md).
+
+Run `npm ci` and `npm run mobile:ios:preview` from the repository root on a compatible Mac with the [Xcode and simulator SDKs](https://developer.apple.com/xcode/system-requirements/) above. The command builds the offline player, syncs the native project, checks the simulator build and its identity, then exports `packages/mobile/out/Derasarium-0.7.0-staging-simulator.zip` and prints its SHA-256. Only collect the artifact after a successful command. Unzip it and drag App.app into a compatible running Simulator. Use the same processor architecture as the build host.
 
 The same command can run on an authorized private macOS runner using a clean staging checkout. No CI runner or paid service is enabled by this repository. Confirm any hosting cost before starting one. This ZIP is for Simulator only. On an older Mac without a supported Xcode, use the iPhone home-screen preview until a compatible Mac is available.
 

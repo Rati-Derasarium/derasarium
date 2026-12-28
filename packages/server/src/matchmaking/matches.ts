@@ -312,13 +312,7 @@ function cancelDisconnectTimers(match: MatchState): void {
   }
 }
 
-// Single cleanup path for every way a match can end (both submitted, forfeit
-// timer fired, a player disconnected) — always clears the pending forfeit
-// timer along with the match state, so a stale timer can never fire against
-// a match that already ended some other way.
-function endMatch(matchId: string): MatchState | undefined {
-  const match = matches.get(matchId);
-  if (!match) return undefined;
+function stopMatchGameplay(match: MatchState): void {
   if (match.noShowTimer) {
     clearTimeout(match.noShowTimer);
     match.noShowTimer = null;
@@ -331,21 +325,25 @@ function endMatch(matchId: string): MatchState | undefined {
     clearTimeout(match.forfeitTimer);
     match.forfeitTimer = null;
   }
+  cancelDisconnectTimers(match);
+  clearInterval(match.prismTimer);
+  turnBasedPvpRuntime.cleanupSession(match.id);
+  lexiduelPvpRuntime.cleanupSession(match.id);
+  spotPvpRuntime.cleanupSession(match.id);
+  penaltyClashPvpRuntime.cleanupSession(match.id);
+  memoryHeistPvpRuntime.cleanupSession(match.id);
+}
+
+function endMatch(matchId: string): MatchState | undefined {
+  const match = matches.get(matchId);
+  if (!match) return undefined;
+  stopMatchGameplay(match);
   if (match.resolutionRetryTimer) {
     clearTimeout(match.resolutionRetryTimer);
     match.resolutionRetryTimer = null;
   }
-
-  cancelDisconnectTimers(match);
-
-  clearInterval(match.prismTimer);
   matches.delete(matchId);
   for (const player of match.players) socketToMatch.delete(player.socket);
-  turnBasedPvpRuntime.cleanupSession(matchId);
-  lexiduelPvpRuntime.cleanupSession(matchId);
-  spotPvpRuntime.cleanupSession(matchId);
-  penaltyClashPvpRuntime.cleanupSession(matchId);
-  memoryHeistPvpRuntime.cleanupSession(matchId);
   return match;
 }
 
@@ -400,7 +398,7 @@ export function handleMatchReady(socket: MatchmakingSocket, payload: { matchId?:
 
 export async function triggerNoShowAbort(matchId: string): Promise<void> {
   const match = matches.get(matchId);
-  if (!match || !match.presenceGated || match.joinedUserIds.size >= 2 || match.resolutionInFlight) {
+  if (!match || !match.presenceGated || match.joinedUserIds.size >= 2 || match.resolutionAttempts > 0) {
     return;
   }
   if (match.noShowTimer) {
@@ -416,7 +414,7 @@ export async function triggerNoShowAbort(matchId: string): Promise<void> {
 
 export async function triggerWatchdogAbort(matchId: string): Promise<void> {
   const match = matches.get(matchId);
-  if (!match || match.resolutionInFlight || match.prism instanceof BlitzDuel || match.prism instanceof SnakeDuel || match.prism instanceof SudokuDuel) return;
+  if (!match || match.resolutionAttempts > 0 || match.prism instanceof BlitzDuel || match.prism instanceof SnakeDuel || match.prism instanceof SudokuDuel) return;
   if (
     turnBasedPvpRuntime.isSupported(match.gameId) ||
     lexiduelPvpRuntime.isSupported(match.gameId) ||
@@ -472,17 +470,10 @@ async function emitResolved(
   disconnectedPlayer?: MatchPlayer,
   abortInfo?: AbortResolutionInfo,
 ): Promise<void> {
-  if (match.resolutionInFlight) return;
-  if (usesBoardSettlement(match.gameId)) {
-    // Only the scheduled retry (which clears its timer before re-entry)
-    // may resume this decision after a transient settlement failure.
-    if (match.resolutionRetryTimer) return;
-    cancelDisconnectTimers(match);
-    if (match.noShowTimer) clearTimeout(match.noShowTimer);
-    match.noShowTimer = null;
-    turnBasedPvpRuntime.cleanupSession(match.id);
-  }
-  clearInterval(match.prismTimer);
+  // Freeze play and other terminal triggers before the first database attempt.
+  // Only the scheduled retry may resume this decision after a transient failure.
+  if (match.resolutionInFlight || match.resolutionRetryTimer) return;
+  if (match.resolutionAttempts === 0) stopMatchGameplay(match);
   match.resolutionInFlight = true;
   match.resolutionAttempts++;
   const [p1, p2] = match.players;
@@ -1151,10 +1142,9 @@ export async function resolveTurnBasedMatch(
   reason: TurnMatchEndReason,
 ): Promise<void> {
   const match = matches.get(matchId);
-  if (!match) return;
+  if (!match || match.resolutionAttempts > 0) return;
 
   const [p1, p2] = match.players;
-  if (usesBoardSettlement(match.gameId) && match.resolutionAttempts > 0) return;
   if (usesBoardSettlement(match.gameId) && reason === "disconnect" && winnerSeat) {
     const winner = winnerSeat === "p1" ? p1 : p2;
     winner.result = { score: 1, reason };
@@ -1186,7 +1176,7 @@ export async function resolveSpotMatch(
   completion: SpotMatchCompletion,
 ): Promise<void> {
   const match = matches.get(matchId);
-  if (!match) return;
+  if (!match || match.resolutionAttempts > 0) return;
 
   const [p1, p2] = match.players;
   const lost = completion.reason === "completed" ? undefined : completion.winnerSeat === "p1" ? p2 : p1;
@@ -1207,7 +1197,7 @@ async function resolveDirectScoreMatch(
   completion: LexiDuelMatchCompletion | PenaltyClashMatchCompletion,
 ): Promise<void> {
   const match = matches.get(matchId);
-  if (!match) return;
+  if (!match || match.resolutionAttempts > 0) return;
 
   const [p1, p2] = match.players;
   const { reason, winnerSeat, scoreP1, scoreP2 } = completion;
@@ -1225,7 +1215,7 @@ export async function resolveMemoryHeistMatch(
   completion: MemoryHeistMatchCompletion,
 ): Promise<void> {
   const match = matches.get(matchId);
-  if (!match) return;
+  if (!match || match.resolutionAttempts > 0) return;
 
   const [p1, p2] = match.players;
   // Keep the winner's encoded score. Record a forfeited seat as absent
@@ -1241,7 +1231,7 @@ export function prismInput(socket: MatchmakingSocket, payload: AuthorityControls
   const id = socketToMatch.get(socket);
   if (!id || !payload || payload.matchId !== id) return;
   const match = matches.get(id);
-  if (!match?.prism || match.resolutionInFlight) return;
+  if (!match?.prism || match.resolutionAttempts > 0) return;
   const player = playerFor(match, socket);
   if (!player) return;
   const accepted = match.prism.accept(match.players.indexOf(player), payload);
@@ -1259,7 +1249,7 @@ export async function submitScore(socket: MatchmakingSocket, payload: SubmitScor
   if (!matchId || matchId !== payload.matchId) return; // stale/bogus matchId — ignore
 
   const match = matches.get(matchId);
-  if (!match) return;
+  if (!match || match.resolutionAttempts > 0) return;
 
   if (match.prism || turnBasedPvpRuntime.isSupported(match.gameId)) return;
   // LexiDuel, Spot, Penalty Clash, and Memory Heist are 100% server-authoritative — never accept client-reported scores.
@@ -1306,6 +1296,7 @@ export async function submitScore(socket: MatchmakingSocket, payload: SubmitScor
 }
 
 async function executeDisconnectForfeit(match: MatchState, disconnected: MatchPlayer): Promise<void> {
+  if (match.resolutionAttempts > 0) return;
   if (match.presenceGated && !match.joinedUserIds.has(disconnected.userId)) {
     await emitResolved(match, undefined, {
       abortCode: "unready_disconnect",
@@ -1352,7 +1343,7 @@ export async function handleDisconnect(socket: MatchmakingSocket, graceMs?: numb
   const disconnected = playerFor(match, socket);
   if (!disconnected) return;
 
-  if (disconnected.result || (usesBoardSettlement(match.gameId) && match.resolutionAttempts > 0)) return;
+  if (disconnected.result || match.resolutionAttempts > 0) return;
 
   const timerKey = `${matchId}:${disconnected.userId}`;
   if (disconnectTimers.has(timerKey)) return;

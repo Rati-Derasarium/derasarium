@@ -29,7 +29,7 @@ import { redactSensitiveData, logger } from '../packages/server/src/utils/safeLo
 import { createRateLimiterMiddleware } from '../packages/server/src/utils/rateLimiter';
 import { CommercialLedger, assertFinancialAmount } from '../packages/server/src/accounting/commercialLedger';
 import { playerCompetitionError } from '../packages/server/src/competitions/playerError';
-import { getSentEmailsHistory, sendPasswordResetEmail } from '../packages/server/src/email/emailService';
+import { clearSentEmailsHistory, getSentEmailsHistory, sendPasswordResetEmail } from '../packages/server/src/email/emailService';
 
 let passed=0,failed=0;
 const check=(label:string,ok:unknown)=>{console.log(`${ok?'PASS':'FAIL'} ${label}`);ok?passed++:failed++;};
@@ -125,15 +125,30 @@ async function main(){
     check('copied cookie is rejected after logout',(await call('/api/auth/me','GET',cookieA)).status===401);
     const stale=await socket({socketTicket:ticket.token});check('copied socket ticket is rejected after logout',Boolean(stale.result.error));stale.s.disconnect();
     cookieA=`${SESSION_COOKIE_NAME}=${signSessionToken({sub:a},hash)}`;
+    const issueLink = (id: string) => pool.query(
+      "INSERT INTO password_reset_tokens(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')",
+      [randomUUID(), id, digest(randomUUID())],
+    );
+    const links = async (id: string) => (await pool.query("SELECT id FROM password_reset_tokens WHERE user_id=$1", [id])).rowCount;
+    const requested = await Promise.all([1, 2].map(() =>
+      call('/api/auth/forgot-password', 'POST', undefined, { username: a })));
+    check('concurrent recovery requests leave exactly one current link',
+      requested.every(response => response.status === 200) && await links(a) === 1);
+    clearSentEmailsHistory(); // End the local logger fixture before checking hosted delivery.
+    await issueLink(b);
     const change=await call('/api/account/change-password','POST',cookieA,{currentPassword:password,newPassword:'ChangedSecurityPassword2!'});
     check('password change succeeds',change.status===200);
     check('old password session is rejected',(await call('/api/auth/me','GET',cookieA)).status===401);
     const changedCookie=change.headers.get('set-cookie')!.split(';')[0];
     check('current browser gets a fresh valid session',(await call('/api/auth/me','GET',changedCookie)).status===200);
+    check('password change retires outstanding recovery links for that account',await links(a)===0);
+    await issueLink(a); // An older outstanding link from the same account.
     const reset=randomUUID();await pool.query('INSERT INTO password_reset_tokens(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,now()+interval \'1 hour\')',[randomUUID(),a,digest(reset)]);
     const resetResults=await Promise.all(['ResetWinnerPassword3!','ResetWinnerPassword4!'].map(newPassword=>call('/api/auth/reset-password','POST',undefined,{token:reset,newPassword})));
     check('exactly one concurrent reset consumes the token',resetResults.filter(r=>r.status===200).length===1&&resetResults.filter(r=>r.status===400).length===1);
     check('reset token cannot be replayed',(await call('/api/auth/reset-password','POST',undefined,{token:reset,newPassword:'ResetAgainPassword5!'})).status===400);
+    check('reset clears any sibling recovery links in the same transaction',await links(a)===0);
+    check('another account keeps its own recovery link',await links(b)===1);
     check('reset invalidates all older user sessions',(await call('/api/auth/me','GET',changedCookie)).status===401);
     check('unrelated user session survives another account recovery',(await call('/api/auth/me','GET',cookieB)).status===200);
     const verify=randomUUID();await pool.query('INSERT INTO email_verification_tokens(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,now()+interval \'1 hour\')',[randomUUID(),b,digest(verify)]);

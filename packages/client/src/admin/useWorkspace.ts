@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from 'react'
+import { useCallback, useState, useEffect, useEffectEvent } from 'react'
 import { apiFetch, ApiError } from '../lib/api'
 import { hasPermission, type AdminPermission } from '@derasarium/shared'
 import { useAnalyticsReport } from './useAnalyticsReport'
@@ -486,8 +486,8 @@ export function useWorkspace(activeTab: Tab, adminUser: AdminUser, search: strin
 
   const analytics = useAnalyticsReport(activeTab === 'analytics' && hasPerm('ANALYTICS_VIEW'))
 
-  // Switch tabs & trigger data loads
-  useEffect(() => {
+  // Fetch for the selected route without reloading as the operator types a filter.
+  const loadTab = useEffectEvent((activeTab: Tab, focus: string) => {
     setStatusMessage(null)
     setErrorMessage(null)
     if (activeTab === 'competitions_overview' && hasPerm('WALLET_VIEW')) fetchCompMetrics()
@@ -509,7 +509,10 @@ export function useWorkspace(activeTab: Tab, adminUser: AdminUser, search: strin
     if (activeTab === 'matches') fetchMatches(1)
     if (activeTab === 'ledger') fetchLedger(1)
     if (activeTab === 'audit') fetchAudit(1)
-  }, [activeTab])
+  })
+  useEffect(() => {
+    loadTab(activeTab, focus)
+  }, [activeTab, focus])
 
   // Auto-poll Live Now monitor every 5s while the tab is open
   useEffect(() => {

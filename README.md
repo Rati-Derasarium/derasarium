@@ -1,17 +1,23 @@
 # Derasarium
 
-Derasarium is a competitive browser skill-gaming platform built on **Level 3 live server authority** — clients send control intent while the server owns physics, collisions, scoring, reconnects, and terminal outcomes.
+Derasarium is a competitive skill-gaming platform for web, Android and iOS previews built on **Level 3 live server authority** — clients send control intent while the server owns physics, collisions, scoring, reconnects, and terminal outcomes.
 The platform enforces strict dual-currency isolation between free non-monetary **COINS** (casual play and 2/4/8/16-player Coins Knockout Tournaments) and simulated **TEST / SANDBOX GEL** (zero real-world value, hidden from public UI by default).
 Real-money payments, deposits, withdrawals, and commercial competitions remain hard-disabled (`REAL_MONEY_* = false`).
 
 ---
+
+## Current mobile preview
+
+[Phase 6 readiness](docs/PHASE6_READINESS.md) · [Mac setup](docs/MAC_QUICKSTART.md) · [Store checklist](packages/mobile/store/REVIEW.md)
+
+The 0.7.0 (7) native preview uses the hosted staging site for online play. The staging release includes support for Google and Apple sign-in and updated receipt handling. Sign-in providers require separate configuration. Store submission remains on hold and production stays offline.
 
 ## Repository Map
 
 | Path | Purpose |
 |---|---|
 | `packages/client/` | React 19 + Vite SPA (`@derasarium/client`), English UI copy (`en.json`), player UX, and [Derasarium Command Center](docs/COMMAND_CENTER.md) on the staff host. |
-| `packages/mobile/` | [Offline phone player](docs/MOBILE_ARCHITECTURE.md), [Android and iOS builds](docs/MOBILE_RELEASE.md) and [device checks](docs/MOBILE_TESTING.md). |
+| `packages/mobile/` | [Offline practice and hosted online play](docs/MOBILE_ARCHITECTURE.md), [Android and iOS builds](docs/MOBILE_RELEASE.md) and [device checks](docs/MOBILE_TESTING.md). |
 | `packages/server/` | Express + Socket.IO + Drizzle ORM / PostgreSQL backend (`@derasarium/server`), Level 3 authority runtime, matchmaking, and double-entry ledgers. |
 | `packages/shared/` | Shared TypeScript protocol types, currency/tournament rules, game registry, and policy versions (`@derasarium/shared`). |
 | `packages/theme/` | Shared design tokens and category colors (`@derasarium/theme`). |
@@ -33,7 +39,7 @@ npm install
 cp packages/server/.env.example packages/server/.env
 cp packages/client/.env.example packages/client/.env.local
 
-# 3. Apply all PostgreSQL migrations (0000 -> 0016)
+# 3. Verify DATABASE_URL points to local PostgreSQL, then apply the migrations in packages/server/drizzle/meta/_journal.json
 npm run db:migrate
 
 # 4. Run backend (port 4000) and frontend (port 5173) in separate terminals
@@ -44,7 +50,7 @@ npm --workspace=@derasarium/client run dev
 ### Verification Commands
 
 ```bash
-# Typecheck all workspaces + scripts + production Vite build
+# Typecheck shared, theme, games, server, scripts and client, then build the web client
 npm run typecheck
 
 # Client lint

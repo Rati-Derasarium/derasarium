@@ -3,7 +3,7 @@ import { Router } from "express";
 import { hashPassword, validatePasswordPolicy, verifyPassword } from "../auth/password";
 import { attachSession, requireAuth } from "../auth/middleware";
 import { db } from "../db/client";
-import { socialIdentities, users } from "../db/schema";
+import { passwordResetTokens, socialIdentities, users } from "../db/schema";
 import { disconnectUserSessions } from '../auth/session';
 import { signSessionToken, SESSION_COOKIE_NAME, getSessionCookieOptions } from '../auth/jwt';
 import { createRateLimiterMiddleware } from "../utils/rateLimiter";
@@ -67,6 +67,7 @@ accountRouter.post("/change-password", passwordChangeLimiter, async (req, res) =
     const [updated] = await tx.update(users).set({ passwordHash: newPasswordHash })
       .where(and(eq(users.id, user.id), eq(users.passwordHash, user.passwordHash), eq(users.status, "active"))).returning();
     if (!updated) return false;
+    await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, updated.id));
     await tx.delete(socialIdentities).where(eq(socialIdentities.userId, updated.id));
     return true;
   });

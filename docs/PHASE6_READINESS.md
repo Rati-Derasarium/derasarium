@@ -1,0 +1,33 @@
+# Phase 6 · Free release rehearsal
+
+**Native preview 0.7.0 (7) · Submission on hold.** The installed APK loads online play from the hosted staging site. Packaged practice changes require a new build. The [staging release procedure](DEPLOYMENT.md) covers migration 0024 and the web and API changes. Provider activation, account setup, purchases, store submission and production deployment are separate decisions.
+
+## Review without an account or network
+
+1. Install the internal Android APK on an authorized test device or use the [Mac checker and Simulator instructions](MAC_QUICKSTART.md). Keep the unsigned Android bundle for packaging review. It cannot be installed as an APK.
+2. Open the exported `field-guide.html` locally. It includes five Chromium views for each of three device sizes, two Play graphics, listing text and a checklist for one device at a time. Choose a device and player, record actual results and save a JSON report. Reloading clears the form. Include the OS, browser or WebView version and tested package checksum separately. Keep identifiers, credentials and personal information out of evidence.
+3. Run all twelve games offline. Check small text, large text, screen reader navigation, reduced motion, physical Back or dismiss, keyboard focus, gestures and both orientations. Leave unavailable tests untested or blocked. Browser automation cannot verify native touch, safe areas or assistive technology.
+4. Preserve separate evidence for signed iPhones, iPads, Android phones and tablets. Mark online checks blocked pending the staging snapshot and release. Validate the [sign-in flows](SOCIAL_SIGN_IN.md) with real provider test accounts only after setup and approval.
+
+## Account removal boundary
+
+The shipped route accepts a password-confirmed request. A reference confirms intake. The web and online app share the receipt component. Returning to a hidden receipt or restoring a cached page causes a fresh owner check. Copy writes only the reference, only on request. Closing a support ticket cannot run the rehearsal.
+
+`scripts/account-erasure-check.ts` runs through the guarded full regression suite on loopback PostgreSQL. It creates an isolated schema, synthetic players with reserved addresses and a request through the real route. `scripts/privacy/playerErasure.ts` has no public API or live operator command. Review and execution are separate. An execution requires an unchanged review, explicit operator, retention and traffic clearances and an eligible account. A serializable transaction rechecks the player, receipt, blockers and identity links. No provider request runs inside the transaction.
+
+| Area | Rehearsal behavior | Decision still needed |
+| --- | --- | --- |
+| Identity and access | Replace display name and credentials, remove email, avatar, verification and recovery data, revoke sessions and disconnect local sockets | Coordinate active sessions and writes across servers, revoke in-flight verification and social tickets, remove external profile assets |
+| Social and support | Remove identity mappings, relationships, player support content, activity events and aggregate game ratings | Review moderation evidence, support attachments, third-party records and personal data in free text |
+| Retained rows | Keep a disabled opaque player key, closed reference and policy version without IP or user agent. Preserve match, ledger and settlement history | Approve the legal basis, scope, access and deletion deadline for every retained field, including logs, exports and backups |
+| Apple | Use a simulated fresh code and signed identity, check nonce and linked subject, simulate [revocation](https://developer.apple.com/documentation/signinwithapplerestapi/revoke-tokens) and hold on uncertainty | Implement a dedicated reauthorization flow with state, expiration and one-use binding. Handle previously unlinked identities, relay recovery, partial failures and retries |
+
+A password change or reset removes current social links. Absence of a link cannot prove a historical grant was revoked. External revocation and a database transaction cannot roll back together. Implement durable retry and reconciliation before exposing any operational process. The test intentionally verifies a late database failure. It never sends a message, erases a real account or certifies complete removal.
+
+## Operations and store review
+
+- Assign a privacy owner and confirm the operator name, a monitored support address, eligibility and territories. The 30-day target and proposed inbox remain subject to approval. Test a locked-out recovery path through a verified channel without requesting passwords, codes or unnecessary ID.
+- For an authorized completion, record a minimal reference, reviewer, time, outcome, approved exceptions and expiry. Confirm delivery privately. A possible completion message is “We completed your Derasarium account deletion request on [date]. [Approved retained records, reason and expiry, if applicable.] For questions, use [verified support channel].” Never send it for intake, a delay, a partial failure or an unverified outcome.
+- Audit the shipping binaries and hosted player together. Android declares internet access and disables cleartext and backup. Its [Android 12+ extraction rules](https://developer.android.com/identity/data/autobackup) exclude all nine supported storage domains from cloud backup and device transfer. Test on actual devices that sign-in and preferences do not migrate. Check the [themed launcher icon](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive) on a compatible launcher. Check merged manifests and the final plugins again. The iOS app manifest contains an empty accessed-API array. Review the built archive, Swift dependencies, required reasons and signatures on a Mac. An empty array cannot establish compliance.
+- Compare offline network captures with sign-in, registration, challenge, analytics, support, multiplayer and recovery traffic. Confirm actual processing by the API, email service, hosting, anti-abuse and optional identity providers. Map linkage, visibility, retention and deletion per category in the [store worksheet](../packages/mobile/store/REVIEW.md). Review player-generated content controls, competition rules, coin disclosures and age ratings before finalizing either listing.
+- Keep production offline pending separate authorization. Permanent identifiers, live policy and support destinations, real provider enrollment, signed distribution, testing tracks, physical-device results, final screenshots and submission approval remain open. See the [full holds](../packages/mobile/store/REVIEW.md#submission-holds).

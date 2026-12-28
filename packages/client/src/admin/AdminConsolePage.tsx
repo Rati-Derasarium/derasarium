@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { hasPermission, type AdminPermission } from '@derasarium/shared'
-import { apiFetch, ApiError } from '../lib/api'
+import { apiFetch, ApiError, invalidateStaffRequests } from '../lib/api'
 import BrandLockup from '../components/BrandLockup'
 import {
   BoltIcon,
@@ -115,13 +115,19 @@ export default function AdminConsolePage(_props: { onNavigateHome?: () => void }
   const [refresh, setRefresh] = useState(0)
   const field = useRef<HTMLInputElement>(null)
   const main = useRef<HTMLElement>(null)
+  const sessionCheck = useRef(0)
+  const cancelCheck = useCallback(() => { sessionCheck.current++ }, [])
   const check = useCallback(async () => {
+    invalidateStaffRequests()
+    const generation = ++sessionCheck.current
     setProblem('')
     try {
       const result = await apiFetch<Session>('/api/admin/me')
+      if (generation !== sessionCheck.current) return
       if (!result.environment) throw Error('Missing environment')
       setSession(result)
     } catch (e) {
+      if (generation !== sessionCheck.current) return
       setSession(null)
       if (!(e instanceof ApiError && [401, 403].includes(e.status)))
         setProblem('Could not verify the administrative session. Check the API connection.')
@@ -141,6 +147,10 @@ export default function AdminConsolePage(_props: { onNavigateHome?: () => void }
       if (e.key === 'Escape') setMenu(false)
     }
     const expired = () => {
+      invalidateStaffRequests()
+      cancelCheck()
+      setProblem('')
+      setMenu(false)
       setSession(null)
       setQuery('')
       setUnread(null)
@@ -149,19 +159,20 @@ export default function AdminConsolePage(_props: { onNavigateHome?: () => void }
     window.addEventListener('keydown', keys)
     window.addEventListener('admin-session-expired', expired)
     return () => {
+      cancelCheck()
       window.removeEventListener('popstate', pop)
       window.removeEventListener('keydown', keys)
       window.removeEventListener('admin-session-expired', expired)
     }
-  }, [check])
+  }, [check, cancelCheck])
   useEffect(() => {
     if (!session || !hasPermission(session.user.role, 'SUPPORT_VIEW')) return
     const ac = new AbortController()
     void apiFetch<{ staffUnreadThreadsCount: number }>('/api/admin/support/threads?status=ACTIVE&limit=1', {
       signal: ac.signal,
     })
-      .then((r) => setUnread(r.staffUnreadThreadsCount))
-      .catch(() => setUnread(null))
+      .then((r) => { if (!ac.signal.aborted) setUnread(r.staffUnreadThreadsCount) })
+      .catch(() => { if (!ac.signal.aborted) setUnread(null) })
     return () => ac.abort()
   }, [session, refresh])
   if (session === undefined)

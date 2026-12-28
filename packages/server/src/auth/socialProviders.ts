@@ -230,13 +230,15 @@ function authoritativeEmail(provider: SocialProvider, claims: jwt.JwtPayload): s
   return email;
 }
 
-export async function exchangeIdentity(args: {
+type ExchangeRequest = {
   provider: SocialProvider;
   redirectUri: string;
   code: string;
   nonce: string;
   verifier: string;
-}): Promise<{ subject: string; email: string | null }> {
+};
+
+async function exchangeCode(args: ExchangeRequest) {
   const { provider, redirectUri, code, nonce, verifier } = args;
   const config = requireConfig(provider);
 
@@ -255,8 +257,44 @@ export async function exchangeIdentity(args: {
     if ("error" in result || typeof result.id_token !== "string" || result.id_token.length > MAX_ID_TOKEN_LENGTH) {
       throw new Error("Missing provider identity token");
     }
-    return await verifyIdentityToken(provider, result.id_token, config.clientId, nonce);
+    const identity = await verifyIdentityToken(provider, result.id_token, config.clientId, nonce);
+    return { identity, result, config };
   } catch {
     throw new Error("Social sign-in could not be verified");
+  }
+}
+
+export async function exchangeIdentity(args: ExchangeRequest) {
+  return (await exchangeCode(args)).identity;
+}
+
+// This is never part of sign-in. Only the offline deletion rehearsal calls it,
+// with a simulated provider. No provider grant leaves this module.
+export async function revokeAppleGrant(
+  grant: Pick<ExchangeRequest, "code" | "nonce" | "redirectUri">,
+  expectedSubjectHash: string,
+): Promise<boolean> {
+  try {
+    const { identity, result, config } = await exchangeCode({ ...grant, provider: "apple", verifier: "" });
+    if (config.provider !== "apple" ||
+        createHash("sha256").update("apple:" + identity.subject).digest("hex") !== expectedSubjectHash) return false;
+    const hint = typeof result.refresh_token === "string" && result.refresh_token.trim()
+      ? "refresh_token" : "access_token";
+    const token = result[hint];
+    if (typeof token !== "string" || !token.trim()) return false;
+    const response = await fetch("https://appleid.apple.com/auth/revoke", {
+      method: "POST",
+      body: new URLSearchParams({
+        client_id: config.clientId,
+        client_secret: appleClientSecret(config),
+        token,
+        token_type_hint: hint,
+      }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      redirect: "error",
+    });
+    return response.status === 200 && (await response.text()).trim() === "";
+  } catch {
+    return false;
   }
 }

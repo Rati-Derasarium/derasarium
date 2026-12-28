@@ -11,7 +11,7 @@ For competition-certified games, gameplay is **not** validated by trusting brows
 - **Client role:** Renders authoritative server snapshots on a letterboxed canonical `1280×720` canvas (`VIRTUAL_VIEWPORT` in `@derasarium/shared`) and emits permitted control intents.
 - **Server role (`packages/server/src/competitions/authorityRuntime.ts`):** Owns the 60 FPS fixed-timestep simulation, deterministic seed, collision detection, scoring, controller reconnect ownership, admission RTT/jitter checks, and terminal settlement handoff.
 - **Failure safety:** If infrastructure or lease uncertainty prevents a safe authoritative outcome, the runtime voids the match and releases/refunds entries rather than inventing a winner.
-- **Casual play** runs separately from TEST GEL and prize competitions. Prism Drop practice runs locally. Casual and friend Prism Drop duels run on the server with a shared seed, readiness deadline, synchronized 120-second clock and server-computed scores. They ignore client score submissions. Only the locked rival board, display name, score, line count and finish status cross seats. Casual v2 and practice reward three-corner T twist clears. Certified v1 templates retain their existing points table. Other legacy arcade modules may submit casual scores.
+- **Casual play** runs separately from TEST GEL and prize competitions. Prism Drop practice runs locally. Casual and friend Prism Drop duels run on the server with a shared seed, readiness deadline, synchronized 120-second clock and server-computed scores. They ignore client score submissions. Only the locked rival board, display name, score, line count and finish status cross seats. Casual v2 and practice reward three-corner T twist clears. Certified v1 templates retain their existing points table. All 12 registered games ignore client-submitted final scores in `packages/server/src/matchmaking/matches.ts` (`submitScore`).
 
 ---
 
@@ -49,10 +49,11 @@ Derasarium maintains **strict schema, accounting, and UI separation** between it
 All certified games share the server-authoritative single-elimination knockout engine (`packages/server/src/competitions/tournamentService.ts` & `packages/server/src/competitions/tournamentRules.ts`):
 
 - **Coins Knockout Tournaments (`currency = 'COINS'`):**
-  - **Brackets:** 2, 4, 8, and 16-player `STANDARD` knockout formats (`100 Coins` entry, `0%` rake, `100%` of pot to champion: `200 / 400 / 800 / 1,600 Coins`), plus **player-created private Coins brackets** (`0–10,000` whole Coins entry, `0%` rake, 128-bit invite-only links `/tournaments/invite/:code`, 30-minute auto-refund expiry, stored in `private_tournaments` bound 1-to-1 to `tmpl_coin_priv_*`).
+  - **Public brackets** have 2, 4, 8 or 16 seats. Each seat costs 1 Coin (`DEFAULT_COIN_ENTRY` in `packages/shared/src/wallet.ts`). The champion receives the full pot of 2, 4, 8 or 16 Coins.
+  - **Private brackets** use the same sizes and official rules. Hosts set an entry fee of 0–10,000 whole Coins. The champion receives the full pot. Each `private_tournaments` record has its own `tmpl_coin_priv_*` template and a 128-bit invite code at `/tournaments/invite/:code`. Waiting rooms expire after 30 minutes and entries are refunded.
   - **No promotionals:** DB-level `CHECK` constraints (`0015_coin_tournaments.sql`) forbid `PROMO`/`GIFT` products and qualification cycles for `COINS`.
   - **Accounting:** Isolated `CoinTournamentAccountingAdapter` (`coin_tournament_reservations`, `coin_tournament_settlements`, `ledger_entries`); single upfront entry capture, Final-only settlement, zero spillover into GEL tables.
-- **TEST GEL Knockout Tournaments (`currency = 'GEL'`):**
+- **TEST GEL knockout tournaments** have no active games. `ensureTournamentCatalog` in `packages/server/src/competitions/tournamentPersistence.ts` requires a certified game in `GEL_KNOCKOUT_CONFIG_GAMES`. The dormant rules are described below.
   - **Brackets:** 2, 4, 8, and 16-player `STANDARD` (90/10 frozen terms) plus scheduled `PROMO` (Wednesday) and `GIFT` (Sunday) qualification tracks on `Asia/Tbilisi` cycles with a 5-minute pre-start cutoff.
   - **Integrity:** One entry capture per tournament, no BYEs, deterministic server seeding, idempotent Final-only settlement, and persisted attempt recovery across server restarts.
 

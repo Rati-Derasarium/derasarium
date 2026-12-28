@@ -23,6 +23,7 @@ import {
 import './duel.css'
 
 type OnlineDuelProps = {
+  blocked: boolean
   userId: string
   onBusy: (busy: boolean) => void
   onOffline: () => void
@@ -97,14 +98,14 @@ export default function OnlineDuel(props: OnlineDuelProps) {
   return <Duel key={props.userId} {...props} />
 }
 
-function Duel({ userId, onBusy, onOffline }: OnlineDuelProps) {
+function Duel({ userId, blocked, onBusy, onOffline }: OnlineDuelProps) {
   const [view, setView] = useState<View>(() => {
     const matchId = readDuel(userId)
     return matchId ? { kind: 'loading', action: { kind: 'restore', matchId } } : { kind: 'library' }
   })
   const [selected, setSelected] = useState<Game>()
   const [input, setInput] = useState('')
-  const busy = view.kind !== 'library'
+  const busy = !blocked && view.kind !== 'library'
   const notifyBusy = useRef(onBusy)
   notifyBusy.current = onBusy
 
@@ -116,7 +117,7 @@ function Duel({ userId, onBusy, onOffline }: OnlineDuelProps) {
   const showLibraryMessage = useCallback((message: string) => setView({ kind: 'library', message }), [])
 
   useEffect(() => {
-    if (view.kind !== 'loading') return
+    if (blocked || view.kind !== 'loading') return
     const controller = new AbortController()
     const { action } = view
     void runAction(action, controller.signal).then(next => {
@@ -133,7 +134,7 @@ function Duel({ userId, onBusy, onOffline }: OnlineDuelProps) {
       setView({ kind: 'error', message, retry: retry ? action : undefined })
     })
     return () => controller.abort()
-  }, [userId, view])
+  }, [blocked, userId, view])
 
   useEffect(() => {
     if (view.kind === 'library' || view.kind === 'ready') return
@@ -146,6 +147,9 @@ function Duel({ userId, onBusy, onOffline }: OnlineDuelProps) {
     return () => window.removeEventListener('derasarium:back', back, true)
   }, [view.kind, returnToGames])
 
+  // Keep this account's selection and unfinished invite in memory. No entry
+  // controls or automatic restore may run until the session is confirmed.
+  if (blocked) return null
   if (view.kind === 'ready') {
     return <LiveMatch attempt={view} userId={userId} begin={begin} returnToGames={returnToGames}
       showLibraryMessage={showLibraryMessage} />

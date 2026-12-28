@@ -20,10 +20,11 @@ function Star({ selected = false }: { selected?: boolean }) {
   </svg>
 }
 
-export function LibraryTools({ state, openSettings }: { state: OfflineState; openSettings: () => void }) {
+export function LibraryTools({ state, openSettings }: { state: OfflineState; openSettings: (trigger: HTMLButtonElement) => void }) {
   return <div className="mobile-library-tools">
     <span className="mobile-offline" data-offline-state={state} role="status"><span aria-hidden="true" />{statusText[state]}</span>
-    <button type="button" className="practice-settings" aria-label="Practice settings" onClick={openSettings}>
+    <button type="button" className="practice-settings" aria-label="Practice settings" aria-haspopup="dialog"
+      onClick={event => openSettings(event.currentTarget)}>
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
         <path d="M3 7h3m5 0h10M3 17h10m5 0h3" />
@@ -66,7 +67,7 @@ export function PracticeGames({ filter, select, settings, play }: LibraryProps) 
       <p>Tap the star on a game to keep it here.</p>
       <button type="button" className="mobile-btn mobile-btn--primary" onClick={() => {
         select('All')
-        favoritesButton.current?.focus({ preventScroll: true })
+        favoritesButton.current?.focus()
       }}>Browse games</button>
     </section>}
     <div className="mobile-library__cards">
@@ -83,7 +84,7 @@ export function PracticeGames({ filter, select, settings, play }: LibraryProps) 
           </button>
           <button className="practice-star" data-favorite={item.id} type="button" aria-pressed={saved}
             aria-label={`Favorite ${item.title}`} onClick={() => {
-              if (favorites) favoritesButton.current?.focus({ preventScroll: true })
+              if (favorites) favoritesButton.current?.focus()
               settings.toggleFavorite(item.id)
             }}>
             <Star selected={saved} />

@@ -69,6 +69,76 @@ async function deletionFlow(page, password) {
   await page.goto(web)
   check('web and app show the same outstanding request', await receipt.innerText() === id &&
     await page.locator('[data-deletion-receipt]').getByText(/still active/).isVisible())
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: async text => { window.copiedReference = text } },
+  }))
+  await page.getByRole('button', { name: 'Copy reference' }).tap()
+  await page.getByText('Reference copied.').waitFor()
+  check('copies only the receipt ID on explicit request', await page.evaluate(() => window.copiedReference) === id)
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }))
+  await page.getByRole('button', { name: 'Copy reference' }).tap()
+  await page.getByText(/Select the reference above/).waitFor()
+  check('manual copy fallback keeps reference visible', await receipt.innerText() === id && await fits(page))
+  // Simulate restoring a frozen tab into a different signed-in session.
+  const mismatch = route => route.fulfill({
+    status: 409, json: { error: 'Account changed' },
+    headers: { 'access-control-allow-origin': site, 'access-control-allow-credentials': 'true' },
+  })
+  await page.route(api + path + '**', mismatch)
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+  await page.getByText(/Your session changed/).waitFor({ timeout: 3500 })
+  check('restoring a stale tab hides the previous receipt', !await receipt.count() && !await form.count())
+  await page.unroute(api + path + '**', mismatch)
+  // Delay an owner-bound response until after backgrounding and switching sessions.
+  const backgroundCycle = () => page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    delete document.hidden
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  for (const method of ['GET', 'POST']) {
+    let resume, started
+    const paused = new Promise(resolve => { resume = resolve })
+    const inflight = new Promise(resolve => { started = resolve })
+    const headers = { 'access-control-allow-origin': site, 'access-control-allow-credentials': 'true' }
+    let switched = false
+    const intercept = async route => {
+      const verb = route.request().method()
+      if (verb === 'OPTIONS') return route.fallback()
+      if (switched) return route.fulfill({ headers, status: 409, json: { error: 'Account changed' } })
+      if (verb !== method) return route.fulfill({ headers, json: { request: null } })
+      started(true)
+      await paused
+      await route.fulfill({ headers, json: { request: { id, createdAt: new Date().toISOString() } } })
+    }
+    const pattern = api + path + '**'
+    await page.route(pattern, intercept)
+    await page.goto(web)
+    if (method === 'POST') {
+      await form.locator('[name="currentPassword"]').fill('synthetic-draft')
+      await form.locator('[name="confirm"]').check()
+      await backgroundCycle()
+      check('unsubmitted password manager draft survives backgrounding',
+        await form.locator('[name="currentPassword"]').inputValue() === 'synthetic-draft' &&
+        await form.locator('[name="confirm"]').isChecked())
+      await form.locator('button[type="submit"]').tap()
+    }
+    assert.ok(await Promise.race([inflight, page.waitForTimeout(4500)]), 'delayed ' + method + ' started')
+    await page.evaluate(() => {
+      window.receiptShown = false
+      new MutationObserver(() => {
+        if (document.querySelector('[data-deletion-receipt]')) window.receiptShown = true
+      }).observe(document.body, { childList: true, subtree: true })
+    })
+    switched = true
+    await backgroundCycle()
+    resume()
+    await page.locator('[role="alert"], [data-deletion-receipt]').first().waitFor({ timeout: 4500 })
+    check('late ' + method + ' receipt is discarded and owner checked again',
+      await page.getByText(/Your session changed/).isVisible() &&
+      !await receipt.count() && !await page.evaluate(() => window.receiptShown))
+    await page.unroute(pattern, intercept)
+  }
   await page.goto(start)
   await page.locator('[data-online-logout]').waitFor()
 }

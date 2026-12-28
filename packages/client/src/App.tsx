@@ -1,3 +1,4 @@
+import { matchStorage } from './lib/matchStorage'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { getGameTitle, type CompetitionTemplate, type FriendMatchRules, type GameModuleFactory, type InviteReceivedPayload, type MatchedPayload } from '@derasarium/shared'
 import { AuthProvider, useAuth } from './auth/AuthContext'
@@ -109,12 +110,12 @@ type View =
   | 'not-found'
 
 function storeActiveMatch(match: StoredActiveMatch | null) {
-  writeActiveMatchMarker(typeof sessionStorage !== 'undefined' ? sessionStorage : null, match)
+  writeActiveMatchMarker(matchStorage, match)
 }
 
 function readStoredActiveMatch(): StoredActiveMatch | null {
   return readActiveMatchMarker(
-    typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+    matchStorage,
     (id) => Boolean(getClientGamePlugin(id)),
   )
 }
@@ -271,7 +272,6 @@ function AppShell() {
     if (initialView.startsWith('game:')) return false
     return readStoredActiveMatch() !== null
   })
-  const [pendingRedirectView, setPendingRedirectView] = useState<View | null>(null)
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup' | null>(null)
   const [friendSetupModal, setFriendSetupModal] = useState<{ id: string; title: string } | null>(null)
   const [competitionFullscreenActive, setCompetitionFullscreenActive] = useState(() =>
@@ -321,21 +321,23 @@ function AppShell() {
     captureReferralFromSearch(window.location.search)
   }, [])
 
-  // If unauthenticated and navigating to protected player views, show login modal and remember destination.
-  // /admin owns its separate operator login and must never be obscured by the player AuthModal.
-  useEffect(() => {
-    const protectedViews: View[] = ['profile', 'friends', 'wallet', 'history', 'partner']
-    if (!user && protectedViews.includes(view)) {
-      setPendingRedirectView(view)
-      setAuthModalMode('login')
-    } else if (user && pendingRedirectView) {
-      navigateTo(pendingRedirectView)
-      setPendingRedirectView(null)
-      setAuthModalMode(null)
-    } else if (user && (view === 'login' || view === 'signup')) {
-      navigateTo('home')
+  const navigateTo = useCallback((targetView: View, search?: string) => {
+    setViewState(targetView)
+    const basePath = getPathForView(targetView)
+    const targetUrl = search ? `${basePath}${search.startsWith('?') ? search : `?${search}`}` : basePath
+    const currentUrl = `${window.location.pathname}${window.location.search}`
+    if (currentUrl !== targetUrl) {
+      window.history.pushState(null, '', targetUrl)
     }
-  }, [user, view])
+    applyRouteSeoMetadata(resolveRouteSeoMetadata(targetView))
+  }, [])
+
+  // Stay on the requested player page through authentication. Only dismissal
+  // should leave it. Command Center handles its own session separately.
+  const needsSignIn = !sessionLoading && !user && ['profile', 'friends', 'wallet', 'history', 'partner'].includes(view)
+  useEffect(() => {
+    if (user && (view === 'login' || view === 'signup')) navigateTo('home')
+  }, [user, view, navigateTo])
 
   useEffect(() => {
     const queryGame = new URLSearchParams(window.location.search).get('game')
@@ -371,17 +373,6 @@ function AppShell() {
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
-
-  function navigateTo(targetView: View, search?: string) {
-    setViewState(targetView)
-    const basePath = getPathForView(targetView)
-    const targetUrl = search ? `${basePath}${search.startsWith('?') ? search : `?${search}`}` : basePath
-    const currentUrl = `${window.location.pathname}${window.location.search}`
-    if (currentUrl !== targetUrl) {
-      window.history.pushState(null, '', targetUrl)
-    }
-    applyRouteSeoMetadata(resolveRouteSeoMetadata(targetView))
-  }
 
   function navigateToGameCompetitions(gameId: string) {
     if (!getClientGamePlugin(gameId)) {
@@ -541,7 +532,7 @@ function AppShell() {
   }
 
   const clearActiveMatch = useCallback(() => {
-    clearActiveMatchMarker(typeof sessionStorage !== 'undefined' ? sessionStorage : null)
+    clearActiveMatchMarker(matchStorage)
   }, [])
 
   const handleMatchStarted = useCallback((matched: MatchedPayload) => {
@@ -568,7 +559,7 @@ function AppShell() {
       setViewState(`game:${event.matchId}`)
       return
     }
-    const resolution = reduceQueueEvent(event, typeof sessionStorage !== 'undefined' ? sessionStorage : null)
+    const resolution = reduceQueueEvent(event, matchStorage)
     setActiveGame(null)
     setQueueNotice(resolution.message)
     setViewState((prev) => {
@@ -740,6 +731,7 @@ function AppShell() {
         />
       ) : view === 'history' ? (
         <HistoryPage
+          key={user?.id}
           onNavigateHome={() => navigateTo('home')}
           onNavigateProfile={() => navigateTo('profile')}
           onNavigateFriends={() => navigateTo('friends')}
@@ -751,6 +743,7 @@ function AppShell() {
         />
       ) : view === 'profile' ? (
         <ProfilePage
+          key={user?.id}
           onNavigateHome={() => navigateTo('home')}
           onNavigateFriends={() => navigateTo('friends')}
           onNavigateWallet={() => navigateTo('wallet')}
@@ -761,6 +754,7 @@ function AppShell() {
         />
       ) : view === 'partner' ? (
         <PartnerPortalPage
+          key={user?.id}
           onNavigateHome={() => navigateTo('home')}
           onNavigateProfile={() => navigateTo('profile')}
           onNavigateFriends={() => navigateTo('friends')}
@@ -769,6 +763,7 @@ function AppShell() {
         />
       ) : view === 'wallet' ? (
         <WalletPage
+          key={user?.id}
           onNavigateHome={() => navigateTo('home')}
           onNavigateProfile={() => navigateTo('profile')}
           onNavigateFriends={() => navigateTo('friends')}
@@ -778,6 +773,7 @@ function AppShell() {
         <AdminConsolePage onNavigateHome={() => navigateTo('home')} />
       ) : view === 'friends' ? (
         <FriendsPage
+          key={user?.id}
           onNavigateHome={() => navigateTo('home')}
           onNavigateProfile={() => navigateTo('profile')}
           onNavigateWallet={() => navigateTo('wallet')}
@@ -885,15 +881,13 @@ function AppShell() {
         </Suspense>
       )}
 
-      {authModalMode && (
+      {(needsSignIn || authModalMode) && (
         <AuthModal
-          initialMode={authModalMode}
+          initialMode={authModalMode ?? 'login'}
+          onAuthenticated={() => setAuthModalMode(null)}
           onClose={() => {
             setAuthModalMode(null)
-            if (!user && pendingRedirectView) {
-              setPendingRedirectView(null)
-              navigateTo('home')
-            }
+            if (needsSignIn) navigateTo('home')
           }}
         />
       )}

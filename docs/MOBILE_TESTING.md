@@ -30,6 +30,17 @@ Run the [platform packaging and screenshot commands](MOBILE_RELEASE.md) on suppo
 
 The loopback integration opens privacy, cancels deletion, rejects a wrong password and confirms the verified receipt survives navigation to the web page. The database regression checks session, account and password changes, duplicates, chat isolation, staff handling and preservation of account and ledger rows. The guest staging test inspects deletion page headers and sign-in access without submitting anything. Perform actual erasure and notification drills only after the [operations process](../packages/mobile/store/REVIEW.md) is approved, using disposable accounts.
 
+## Phase 6 local checks
+
+Run `node --import tsx packages/mobile/test-accessibility.mjs` for keyboard, reduced motion and layout checks against local Vite sources. Run `node packages/mobile/test-mac-readiness.mjs` with Bash available for simulated Mac configurations. The local online integration checks copy fallback and cached-session restoration. The guarded full database suite also runs the [synthetic removal rehearsal](PHASE6_READINESS.md#account-removal-boundary).
+
+After the mobile build, run `npm run mobile:store:assets` and open `packages/mobile/out/field-guide.html`. It verifies image hashes before embedding the previews. Save a separate report for each device.
+
+Run these Chromium checks from the repository root with dependencies installed. Both use local Vite and simulated API responses. The standard regression runner does not discover these standalone browser scripts.
+
+- `node packages/mobile/test-session-resume.mjs` checks session changes, deletion drafts and receipts on focus and page restoration.
+- `node scripts/browser-session-check.mjs` checks browser sign-in, sign-out, stale replies, cross-tab changes, blocked storage, protected links and staff session expiry.
+
 ## Handset matrix
 
 These are manual acceptance cases. Record device, OS, WebView or Safari version, revision, package checksum where applicable and each result separately. Browser emulation and native builds do not count as handset passes.

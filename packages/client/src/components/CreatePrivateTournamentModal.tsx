@@ -1,3 +1,4 @@
+import { matchStorage } from '../lib/matchStorage'
 import { useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -106,7 +107,7 @@ export default function CreatePrivateTournamentModal({
           }),
         },
       )
-      sessionStorage.setItem(`authority:${res.tournament.templateId}`, res.tournament.instanceId)
+      matchStorage.setItem(`authority:${res.tournament.templateId}`, res.tournament.instanceId)
       await refreshUser()
       onCreated(res.tournament.inviteCode)
     } catch (err) {

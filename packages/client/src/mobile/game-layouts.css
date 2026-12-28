@@ -1,3 +1,13 @@
+/* These boards commit swipes on release and discard them when a pinch starts. */
+.mobile-player .mobile-game .mobile-arcade :is(.arcade-snake-stage, .arcade-blitz-board) {
+  touch-action: pinch-zoom;
+}
+
+/* Aiming or diving starts on the first contact once the shootout is in play. */
+.mobile-player .mobile-arcade .arcade-penalty-stage:has(.arcade-penalty-status) {
+  touch-action: none;
+}
+
 /* Tablet practice workspaces share the insets of the mobile player. */
 @media (min-width: 47rem) and (min-height: 36rem) {
   .mobile-player .mobile-game {

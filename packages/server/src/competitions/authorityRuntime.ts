@@ -345,9 +345,9 @@ export class AuthorityRuntime {
       const admission=await measureAdmission(socket);
       recordAdmission(r.instanceId,r.gameId,admission);
       logger.info('[authority] admission metrics',JSON.stringify({instanceId:r.instanceId,...admission}));
-      // The peer's concurrent probe may already have ended this exact run.
-      // Its terminal outcome is authoritative; there is no ready action left.
-      if(r.stopped)return;
+      // A disconnect interrupts the probe. Leave readiness pending so the
+      // player can reconnect and measure again before the existing deadline.
+      if(r.stopped||!socket.connected)return;
       // Reauthenticate after the asynchronous measurement so a replaced controller
       // cannot void or ready its successor's run.
       this.authenticate(socket,p);
@@ -414,9 +414,15 @@ export class AuthorityRuntime {
       const began=performance.now();
       const epoch=await this.store.bind(r.id,p.sessionId,socket.id,nonce);
       r.metrics.bindMaxMs=Math.max(r.metrics.bindMaxMs,performance.now()-began);
+      if(r.stopped)return;
       if(p.socket&&p.socket.id!==socket.id) p.socket.emit('authority:error',{code:'CONTROLLER_REPLACED'});
-      p.socket=socket; p.disconnectedAt=null; r.plugin.resetControls(p.gameState,true); p.snapshots.clear();
+      // A disconnect during the store write could not mark this controller
+      // absent yet because the run still referenced the previous socket.
+      p.socket=socket;
+      p.disconnectedAt=socket.connected?null:performance.now();
+      r.plugin.resetControls(p.gameState,true); p.snapshots.clear();
       p.binding={sessionId:p.sessionId,instanceId:r.instanceId,matchId:r.matchId,gameId:r.gameId,version:r.version,nonce,epoch};
+      if(!socket.connected)return;
       socket.emit('authority:session',p.binding);
       this.snapshot(r,p);
     });

@@ -45,4 +45,5 @@
 .deletion-request [role="alert"], .deletion-page [role="alert"] { color: #fecaca; }
 .deletion-request .ac-btn, .deletion-card > .ac-btn { min-height: 3rem; width: 100%; }
 .deletion-card > .ac-btn { margin-block: 0.5rem 1.25rem; }
-.deletion-receipt code { display: block; margin-top: 0.35rem; color: var(--color-primary-hover); user-select: all; }
+.deletion-receipt code { display: block; margin-top: 0.35rem; color: var(--color-primary-hover); -webkit-user-select: all; user-select: all; }
+.deletion-receipt button { margin-top: 0.75rem; min-height: 44px; }

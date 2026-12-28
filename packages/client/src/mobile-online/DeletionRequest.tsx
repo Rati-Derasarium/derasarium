@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, apiFetch } from '../lib/api'
 import './deletion.css'
 
@@ -24,7 +24,26 @@ function failure(error: unknown, writing: boolean) {
     : 'We couldn’t check your request. Check your connection and try again.'
 }
 
-export default function DeletionRequest({ userId, username }: { userId: string; username: string }) {
+type Player = { userId: string; username: string; blocked: boolean }
+
+function ReceiptReference({ id, blocked }: { id: string; blocked: boolean }) {
+  const [message, setMessage] = useState('')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(id)
+      setMessage('Reference copied.')
+    } catch {
+      setMessage('Select the reference above and choose Copy.')
+    }
+  }
+  return <>
+    <code>{id}</code>
+    <button type="button" className="ac-btn ac-btn--secondary" disabled={blocked} onClick={copy}>Copy reference</button>
+    {message && <p>{message}</p>}
+  </>
+}
+
+export default function DeletionRequest({ userId, username, blocked }: Player) {
   const [attempt, setAttempt] = useState(0)
   const [checking, setChecking] = useState(true)
   const [sending, setSending] = useState(false)
@@ -33,25 +52,62 @@ export default function DeletionRequest({ userId, username }: { userId: string; 
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   const pending = useRef<AbortController | null>(null)
 
+  const statusGeneration = useRef(0)
+  const draft = useRef<HTMLFormElement>(null)
+  const [paused, setPaused] = useState(document.hidden)
+
+  useLayoutEffect(() => {
+    const recheck = () => {
+      // Backgrounding to fill a password must preserve an unsubmitted form.
+      // No receipt lookup or submission can be outstanding in that case.
+      if (draft.current && !pending.current) return
+      // Invalidate synchronously, even for hide and show in one render batch.
+      statusGeneration.current++
+      pending.current?.abort()
+      pending.current = null
+      setSending(false)
+      setReceipt(null)
+      setChecking(true)
+      setPaused(document.hidden)
+      setAttempt(value => value + 1)
+    }
+    const visibility = () => {
+      if (document.hidden) recheck()
+      else setPaused(false)
+    }
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) recheck()
+    }
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('pageshow', restore)
+    return () => {
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('pageshow', restore)
+    }
+  }, [])
+
   useEffect(() => {
+    if (paused) return
+    const generation = statusGeneration.current
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 12000)
     let mounted = true
+    const current = () => mounted && generation === statusGeneration.current
     setChecking(true)
     setError('')
     setRetry(false)
     void apiFetch<Result>(endpoint + '?expectedUserId=' + encodeURIComponent(userId), { cache: 'no-store', signal: controller.signal })
       .then(result => {
-        if (mounted) setReceipt(result.request)
+        if (current()) setReceipt(result.request)
       })
       .catch((e: unknown) => {
-        if (!mounted) return
+        if (!current()) return
         setError(failure(e, false))
         setRetry(true)
       })
       .finally(() => {
         window.clearTimeout(timeout)
-        if (mounted) setChecking(false)
+        if (current()) setChecking(false)
       })
     return () => {
       mounted = false
@@ -59,11 +115,11 @@ export default function DeletionRequest({ userId, username }: { userId: string; 
       pending.current?.abort()
       window.clearTimeout(timeout)
     }
-  }, [attempt, userId])
+  }, [attempt, userId, paused])
 
   async function request(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending.current || checking || receipt || retry) return
+    if (blocked || document.hidden || pending.current || checking || receipt || retry) return
     const form = event.currentTarget
     const data = new FormData(form)
     const currentPassword = data.get('currentPassword')
@@ -79,40 +135,44 @@ export default function DeletionRequest({ userId, username }: { userId: string; 
         method: 'POST', cache: 'no-store', signal: controller.signal,
         body: JSON.stringify({ currentPassword, confirm: true, expectedUserId: userId }),
       })
+      if (pending.current !== controller) return
       if (!result.request?.id) throw new Error('Missing receipt')
       setReceipt(result.request)
     } catch (e) {
+      if (pending.current !== controller) return
       setError(failure(e, true))
       setRetry(!(e instanceof ApiError && (e.status === 400 || e.status === 429)))
     } finally {
       window.clearTimeout(timeout)
-      setSending(false)
-      pending.current = null
+      if (pending.current === controller) {
+        setSending(false)
+        pending.current = null
+      }
     }
   }
 
-  if (checking) return <p role="status">Checking request status…</p>
+  if (checking || paused) return <p role="status">Checking request status…</p>
   if (receipt) return <section className="deletion-receipt" role="status" data-deletion-receipt>
     <h2>Deletion requested</h2>
     <p>We received your request for <strong>{username}</strong>. Your account is still active while we review it.</p>
     <p>We aim to complete requests within 30 days. Keep this reference for your records.</p>
     <time dateTime={receipt.createdAt}>{new Date(receipt.createdAt).toLocaleDateString('en-US', { dateStyle: 'long' })}</time>
-    <code>{receipt.id}</code>
+    <ReceiptReference id={receipt.id} blocked={blocked} />
   </section>
 
   return <div className="deletion-request">
     <DeletionDetails />
     {error && <p role="alert">{error}</p>}
-    {retry ? <button type="button" className="ac-btn ac-btn--secondary" onClick={() => setAttempt(n => n + 1)}>Check status</button>
-      : <form onSubmit={request} data-deletion-form>
+    {retry ? <button type="button" className="ac-btn ac-btn--secondary" disabled={blocked} onClick={() => setAttempt(n => n + 1)}>Check status</button>
+      : <form ref={sending ? null : draft} onSubmit={request} data-deletion-form>
         <label>Current password for <strong>{username}</strong>
-          <input type="password" name="currentPassword" className="ac-input" required autoComplete="current-password" disabled={sending} />
+          <input type="password" name="currentPassword" className="ac-input" required autoComplete="current-password" disabled={sending || blocked} />
         </label>
         <label className="deletion-confirm">
-          <input type="checkbox" name="confirm" value="yes" required disabled={sending} />
+          <input type="checkbox" name="confirm" value="yes" required disabled={sending || blocked} />
           <span>I want to permanently delete this account and its associated personal data.</span>
         </label>
-        <button className="ac-btn ac-btn--danger-confirm" type="submit" disabled={sending}>
+        <button className="ac-btn ac-btn--danger-confirm" type="submit" disabled={sending || blocked}>
           {sending ? 'Sending…' : 'Request account deletion'}
         </button>
       </form>}

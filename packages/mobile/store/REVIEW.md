@@ -1,12 +1,12 @@
 # Derasarium · Store review draft
 
-**Internal preview only. Submission is on hold.** Version 0.6.0, build 6 uses the staging identifier `com.derasarium.app.staging`. Neither the debug APK nor the unsigned Android App Bundle is a store release. No store credentials belong in this folder.
+**Internal preview only. Submission is on hold.** Version 0.7.0, build 7 uses the staging identifier `com.derasarium.app.staging`. Neither the debug APK nor the unsigned Android App Bundle is a store release. No store credentials belong in this folder.
 
 Before enabling Google or Apple, complete the [provider setup and real-device review](../../../docs/SOCIAL_SIGN_IN.md). Verify relay recovery and Apple grant revocation during completed account erasure before public submission.
 
 ## Store listing
 
-Use `listing.en-US.json` as the English copy draft. The public brand is **Derasarium**. The legal provider and seller name still require verification. Proposed inbox `support@derasarium.com` is an internal suggestion only. Do not list it until a responsible person can receive and answer a test message.
+Open `out/field-guide.html` from the mobile workspace after generating the preview to review it offline. Use `listing.en-US.json` as the English copy draft. The public brand is **Derasarium**. The legal provider and seller name still require verification. Proposed inbox `support@derasarium.com` is an internal suggestion only. Do not list it until a responsible person can receive and answer a test message.
 
 | Field | Preview for review |
 | --- | --- |
@@ -34,7 +34,7 @@ The proposed service target is completion **within 30 days of receipt**. It need
 1. An authorized support operator checks Command Center each working day for **Verified deletion request**, assigns an owner, notes the receipt time and tracks the deadline. The server creates an ACCOUNT record with an `account-deletion-` ID. A subject, player message or pasted reference alone is insufficient. Do not request passwords or verification codes.
 2. Confirm the associated account using the system record. Escalate inability to sign in, suspected account takeover, unresolved matches or disputes and applicable holds to the designated privacy owner. Use a verified contact channel to acknowledge, explain delays and confirm the outcome. There is no ordinary chat thread or automated completion message for these requests.
 3. Before executing any request, obtain an approved erasure procedure covering sessions, profile and identifiers, social and support data, game records, providers and backups. Record what must be retained, why, who may access it and when it expires. Never edit ledgers or settlement history in the support console. Escalate any conflict to the privacy owner. Do not perform ad hoc database changes.
-4. Have an authorized operator verify actual removal or approved de-identification and retained exceptions. Keep minimal audit evidence. Notify the player through the verified channel before resolving the receipt. Resolving a ticket only changes ticket status. Reopen an incorrectly resolved request. The staging implementation covers intake and tracking. Operational erasure, exception handling and completion notices must still be implemented and rehearsed.
+4. Have an authorized operator verify actual removal or approved de-identification and retained exceptions. Keep minimal audit evidence. Notify the player through the verified channel before resolving the receipt. Resolving a ticket only changes ticket status. Reopen an incorrectly resolved request. The staging implementation covers intake and tracking. The [Phase 6 synthetic rehearsal](../../../docs/PHASE6_READINESS.md) covers local de-identification and simulated Apple revocation. Live erasure, exception handling and completion notices must still be implemented and rehearsed.
 
 ## Disclosure worksheet
 

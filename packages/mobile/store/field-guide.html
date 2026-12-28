@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Derasarium · Device review {{version}}</title>
+<style>
+* { box-sizing: border-box }
+:root { color-scheme: dark; font: 100%/1.55 system-ui, sans-serif; background: #091112; color: #e9f2f1 }
+body { width: min(100% - 2rem, 65rem); margin: 0 auto 5rem }
+header, label, nav, .tools { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap }
+header { padding: 1.3rem 0; justify-content: start }
+header img { width: 2.75rem; border-radius: 25% }
+header span { margin-left: auto; color: #9df5ca }
+main { display: grid; gap: 1.8rem }
+.hero { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 2rem }
+img { max-width: 100%; height: auto; display: block; border-radius: .75rem }
+h1 { font-size: clamp(2rem, 5vw, 3.4rem); letter-spacing: -.045em; line-height: 1.04; margin: .5rem 0 }
+h2 { font-size: 1.55rem; line-height: 1.2; margin: 1rem 0 .5rem }
+p, label, li, pre { color: #baccce }
+p { margin: .6rem 0 }
+nav { justify-content: start }
+summary, button, select, a { font: inherit; cursor: pointer; padding: .65rem .9rem; border-radius: .55rem; min-height: 44px; font-weight: 600 }
+a, button { color: #061813; background: #86efbd; text-decoration: none; border: 0 }
+select, details, .tools, nav a+a { color: #e9f2f1; background: #122124; border: 1px solid #314749 }
+select { max-width: 100% }
+.tools { padding: .75rem; border-radius: .7rem }
+output { display: block; color: #9df5ca; margin: 1rem 0 }
+label { border-top: 1px solid #253638; padding: .9rem .25rem }
+label span { flex: 1 1 15rem }
+label strong { display: block; color: #f1f9f7 }
+select[data-status=Fail] { border-color: #ff9389 }
+select[data-status=Pass] { border-color: #86efbd }
+details { margin: .6rem 0; border-radius: .75rem }
+.shots { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap: 1rem; padding: 1rem }
+.shots img { width: 100% }
+pre { margin: 1rem; white-space: pre-wrap; font: inherit }
+li { margin: .75rem 0 }
+:focus-visible { outline: 3px solid #ffd58d; outline-offset: 3px }
+@media(max-width: 44rem) { .hero { grid-template-columns: 1fr; gap: 1rem } }
+@media print { :root { color-scheme: light } * { color: black!important; background: white!important } nav,button,#screens,.hero img { display: none } label { break-inside: avoid } }
+</style>
+</head>
+<body>
+<header>{{icon}}<strong>Derasarium</strong><span>Preview {{version}}</span></header>
+<main>
+<section class="hero"><div>
+<h1>Device review</h1>
+<p>Practice offline and record what works on your device. Keep online checks on hold until the staging database has a provider snapshot.</p>
+<nav><a href="#checks">Check a device</a><a href="#screens">Store previews</a><a href="#holds">{{count}} launch holds</a></nav>
+</div>{{hero}}</section>
+<section id="checks">
+<h2>One device per report</h2>
+<p>This file works offline. Results stay in this window until you save them. Reload to start a new report. Record the OS version and build checksum separately.</p>
+<div class="tools">
+<select aria-label="Test device" id="device">
+<option value="">Choose a device</option>
+<option>Android phone</option><option>Android tablet</option><option>iPhone</option><option>iPad</option>
+</select>
+<select aria-label="Player type" id="player"><option value="">Choose a player</option><option>Installed app</option><option>Home screen</option><option>Simulator</option></select>
+<button id="save" disabled>Save report</button>
+</div>
+<output aria-live="polite"></output>
+{{tasks}}
+</section>
+<section id="screens">
+<h2>Store previews</h2>
+<p>Local Chromium captures for internal review. Recapture on the shipping devices before submission.</p>
+{{gallery}}
+<details><summary>English listing draft</summary><pre>{{listing}}</pre></details>
+</section>
+<section id="holds"><h2>Before submission</h2><ol>{{holds}}</ol></section>
+</main>
+<script>
+const fields = [...document.querySelectorAll('[data-test]')]
+const device = document.querySelector('#device')
+const player = document.querySelector('#player')
+const save = document.querySelector('#save')
+function update() {
+  const totals = { Pass: 0, Fail: 0, Blocked: 0, Untested: 0 }
+  for (const field of fields) {
+    totals[field.value]++
+    field.dataset.status = field.value
+  }
+  document.querySelector('output').textContent = totals.Pass + ' passed · ' + totals.Fail + ' failed · ' +
+    totals.Blocked + ' blocked · ' + totals.Untested + ' untested'
+  save.disabled = !device.value || !player.value || totals.Untested === fields.length
+}
+document.addEventListener('change', update)
+update()
+save.addEventListener('click', () => {
+  const report = {
+    preview: '{{version}}', device: device.value, player: player.value, recorded: new Date().toISOString(),
+    results: fields.map(field => ({ test: field.getAttribute('aria-label'), result: field.value }))
+  }
+  const link = document.createElement('a')
+  link.download = 'Derasarium-{{version}}-device.json'
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }))
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+})
+</script>
+</body>
+</html>

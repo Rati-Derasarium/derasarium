@@ -4,6 +4,8 @@
 
 ---
 
+> **Staging release 0024 · 2026-12-29** — For this release only, the owner delegated the recovery decision. While provider snapshots are unavailable, require a fresh encrypted logical backup, a verified restore with data and migration parity on an isolated PostgreSQL instance, and a successful local migration rehearsal before applying 0024. All other gates below still apply. Future releases require the usual provider snapshot. Provider activation, production and commercial operations remain out of scope.
+
 ## 1. Deployment Safety Guards
 
 Follow the [Command Center cutover and recovery procedure](COMMAND_CENTER.md) before changing staff origins, legacy aliases or authentication settings. Staging changes never authorize production changes.
@@ -41,7 +43,7 @@ Follow the [Command Center cutover and recovery procedure](COMMAND_CENTER.md) be
 | `REAL_MONEY_DEPOSITS_ENABLED` | Safety | `false` | Hard-disabled in this release |
 | `REAL_MONEY_WITHDRAWALS_ENABLED` | Safety | `false` | Hard-disabled in this release |
 | `REAL_MONEY_COMPETITIONS_ENABLED` | Safety | `false` | Hard-disabled in this release |
-| `EMAIL_PROVIDER` | Optional | `logger` | `logger` (local/CI offline fallback) or `resend` (auto-active when `RESEND_API_KEY` is set) |
+| `EMAIL_PROVIDER` | Optional | `logger` | Use `logger` for offline development and CI. Resend requires `RESEND_API_KEY` with the provider blank or set to `resend`. |
 | `RESEND_API_KEY` | Optional (Secret) | *(empty in CI)* | Resend API key (`re_...`) used by the `resend` SDK for signup OTP & password reset emails |
 | `EMAIL_FROM` | Optional | `Derasarium Staging <noreply@derasarium.com>` | Sender address for transactional emails |
 | `TURNSTILE_ENABLED` | Optional | `true` | Enforces Cloudflare Turnstile verification (`true`/`false`); fails open locally only when unset |
@@ -80,7 +82,7 @@ Before deploying any schema change (including `0024_social_identities`) to stagi
 - [ ] **SPA Deep Links:** Hard-refresh (`F5`) on `/`, `/competitions`, `/wallet`, `/profile`, `/terms`, `/privacy`, `/help`, `/faq`, `/admin`, and an unknown route (`/404-check`).
 - [ ] **Auth & Coins:** Sign up a test account, confirm `1,000 COINS` grant, verify session persists across `F5`, and confirm logout revokes the session.
 - [ ] **Public UI Gating:** Confirm regular signed-in users and guests see only Coins in the navbar and `/competitions` (no `TEST / SANDBOX GEL` clutter unless signed in as an admin or `VITE_SHOW_SANDBOX_GEL=true`).
-- [ ] **Competitions & Admin:** Launch a Coins tournament room on Space Blaster / Cyber Hopper; verify sign-in at `https://admin-staging.derasarium.com/admin`, Operations health, and single-user/global 1,000-Coin reset controls.
+- [ ] **Competitions and administration** — Open a public Coin tournament room for Competitive Sudoku or Prism Drop and verify the 1 Coin entry. Check [Command Center](https://admin-staging.derasarium.com/admin) sign-in, Operations health and the individual and global 1,000-Coin allowance controls.
 - [ ] **Financial Safety:** Confirm `/api/health` reports all real-money switches `false` and no real-money deposit/withdrawal form exists.
 
 ---
@@ -89,5 +91,5 @@ Before deploying any schema change (including `0024_social_identities`) to stagi
 
 Before opening Production to external users:
 1. Isolate Production frontend, API, and PostgreSQL database completely from staging.
-2. Replace `EMAIL_PROVIDER=logger` with verified `resend` or `smtp` delivery (SPF/DKIM/DMARC).
+2. Configure `EMAIL_PROVIDER=resend`, a valid `RESEND_API_KEY` and a verified sender. Confirm delivery of registration codes and password reset links, including SPF, DKIM and DMARC checks. The server does not implement SMTP.
 3. Enforce Production CSP, monitoring/alerting, automated backup/DR drills, and distributed rate limiting prior to horizontal scaling.

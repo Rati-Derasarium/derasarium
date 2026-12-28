@@ -8,7 +8,7 @@ import type { Enrollment } from './SocialSignIn'
 
 type SignInProof = { ticket: string; verifier: string } | { verificationToken: string; password: string }
 
-const AUTH_STORAGE_KEY = 'derasarium_auth_user'
+const SESSION_SIGNAL = 'derasarium_session_changed'
 
 export type SendRegistrationCodePrecheck = {
   username?: string
@@ -79,62 +79,60 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children, mobileSession = false }: { children: ReactNode; mobileSession?: boolean }) {
   const [sessionUnavailable, setSessionUnavailable] = useState(false)
   const sessionRevision = useRef(0)
-  const [user, setUser] = useState<PublicUser | null>(() => {
-    if (mobileSession) return null
-    try {
-      const stored = localStorage.getItem(AUTH_STORAGE_KEY)
-      return stored ? JSON.parse(stored) : null
-    } catch {
-      return null
-    }
-  })
+  const invalidateSession = useCallback(() => { sessionRevision.current++ }, [])
+  const [user, setUser] = useState<PublicUser | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const updateUser = useCallback((u: PublicUser | null) => {
+  const updateUser = useCallback((u: PublicUser | null, notify = false) => {
     sessionRevision.current++
     setSessionUnavailable(false)
     setUser(u)
-    try {
-      if (u && !mobileSession) {
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(u))
-      } else {
-        localStorage.removeItem(AUTH_STORAGE_KEY)
-      }
-    } catch {
-      // Ignore storage errors
+    setLoading(false)
+    if (notify) {
+      // Only a change signal crosses tabs. Never persist a player profile or balance.
+      try { localStorage.setItem(SESSION_SIGNAL, crypto.randomUUID()) } catch { /* Storage may be disabled. */ }
     }
-  }, [mobileSession])
+  }, [])
 
-  const requestSession = useCallback(() => {
-    return mobileSession
-      ? sessionRequest<{ user: PublicUser }>('/api/auth/me')
-      : apiFetch<{ user: PublicUser }>('/api/auth/me')
-  }, [mobileSession])
+  const refreshUser = useCallback(async () => {
+    const revision = ++sessionRevision.current
+    try {
+      const res = await sessionRequest<{ user: PublicUser }>('/api/auth/me')
+      if (revision === sessionRevision.current) updateUser(res.user)
+    } catch (e) {
+      if (revision !== sessionRevision.current) return
+      // A temporary outage must not tear down a reconnecting mobile game.
+      if (mobileSession && !(e instanceof ApiError && [401, 403].includes(e.status))) {
+        setSessionUnavailable(true)
+        setLoading(false)
+      } else updateUser(null)
+    }
+  }, [mobileSession, updateUser])
 
   useEffect(() => {
-    let mounted = true
-
-    async function initSession() {
-      try {
-        const res = await requestSession()
-        if (mounted) updateUser(res.user)
-      } catch (e) {
-        if (mounted) {
-          updateUser(null)
-          if (mobileSession && !(e instanceof ApiError && e.status === 401)) setSessionUnavailable(true)
-        }
-      } finally {
-        if (mounted) setLoading(false)
-      }
+    try { localStorage.removeItem('derasarium_auth_user') } catch { /* Old cache is never read. */ }
+    void refreshUser()
+    function revalidate() {
+      setUser(null)
+      setLoading(true)
+      void refreshUser()
     }
-
-    void initSession()
-
+    function changed(event: StorageEvent) {
+      // Mobile rechecks on resume only while idle. A notification must not unmount a live duel.
+      if (!mobileSession && event.key === SESSION_SIGNAL) revalidate()
+    }
+    function restored(event: PageTransitionEvent) {
+      if (event.persisted && !mobileSession) revalidate()
+    }
+    window.addEventListener('storage', changed)
+    window.addEventListener('pageshow', restored)
     return () => {
-      mounted = false
+      invalidateSession()
+      window.removeEventListener('storage', changed)
+      window.removeEventListener('pageshow', restored)
     }
-  }, [mobileSession, requestSession, updateUser])
+  }, [mobileSession, refreshUser, invalidateSession])
 
   function clearError() {
     setError(null)
@@ -211,7 +209,7 @@ export function AuthProvider({ children, mobileSession = false }: { children: Re
       })
       clearSignupGameIntent()
       clearCapturedReferralCode()
-      updateUser(res.user)
+      updateUser(res.user, true)
       return res
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Sign up failed')
@@ -225,7 +223,7 @@ export function AuthProvider({ children, mobileSession = false }: { children: Re
     const result = await apiFetch<{ user: PublicUser } | Enrollment>(path, {
       method: 'POST', body: JSON.stringify(proof), cache: 'no-store',
     })
-    if ('user' in result) updateUser(result.user)
+    if ('user' in result) updateUser(result.user, true)
     return result
   }
 
@@ -236,7 +234,7 @@ export function AuthProvider({ children, mobileSession = false }: { children: Re
         method: 'POST',
         body: JSON.stringify({ username, password }),
       })
-      updateUser(res.user)
+      updateUser(res.user, true)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Log in failed')
       throw e
@@ -244,23 +242,9 @@ export function AuthProvider({ children, mobileSession = false }: { children: Re
   }
 
   async function logOut() {
-    if (mobileSession) await sessionRequest('/api/auth/logout', { method: 'POST' })
-    else await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
-    updateUser(null)
+    await sessionRequest('/api/auth/logout', { method: 'POST' })
+    updateUser(null, true)
   }
-
-  const refreshUser = useCallback(async () => {
-    const revision = ++sessionRevision.current
-    try {
-      const res = await requestSession()
-      if (!mobileSession || revision === sessionRevision.current) updateUser(res.user)
-    } catch (e) {
-      if (mobileSession && revision !== sessionRevision.current) return
-      // A temporary outage must not tear down a reconnecting game.
-      if (mobileSession && !(e instanceof ApiError && e.status === 401)) setSessionUnavailable(true)
-      else updateUser(null)
-    }
-  }, [mobileSession, requestSession, updateUser])
 
   async function verifyEmail(token: string): Promise<PublicUser> {
     setError(null)
@@ -269,9 +253,8 @@ export function AuthProvider({ children, mobileSession = false }: { children: Re
         method: 'POST',
         body: JSON.stringify({ token }),
       })
-      if (res.user) {
-        updateUser(res.user)
-      }
+      // An email-verification link does not create a login session.
+      await refreshUser()
       return res.user
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Email verification failed')
@@ -317,6 +300,7 @@ export function AuthProvider({ children, mobileSession = false }: { children: Re
         method: 'POST',
         body: JSON.stringify({ token, newPassword }),
       })
+      updateUser(null, true)
       return res.message
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Password reset failed')

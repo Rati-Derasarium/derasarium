@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { matchStorage } from '../lib/matchStorage'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getGameManifest, getGameTitle, type CompetitionTemplate } from '@derasarium/shared'
 import { apiFetch } from '../lib/api'
@@ -62,7 +63,7 @@ export default function CompetitionCatalog({ gameId, currency = 'GEL', onClose, 
   const activeCatalogRequest = useRef<AbortController | null>(null)
   const dismissedRoomIdsRef = useRef<Set<string>>(new Set())
 
-  function loadTemplates(quiet = false) {
+  const loadTemplates = useCallback((quiet = false) => {
     activeCatalogRequest.current?.abort()
     const controller = new AbortController(); activeCatalogRequest.current = controller
     const timer = window.setTimeout(() => controller.abort(), CATALOG_REQUEST_TIMEOUT_MS)
@@ -86,34 +87,32 @@ export default function CompetitionCatalog({ gameId, currency = 'GEL', onClose, 
         setAvailable((currency === 'COINS' ? res.playerMode === 'coins' : res.playerMode === 'sandbox') && res.joiningAvailable === true && Array.isArray(res.rooms))
         const ownRoom = filteredRooms.find(room => room.viewerJoined && ['PENDING_ENTRANTS', 'LOCKED', 'ACTIVE'].includes(room.status))
         const ownTemplate = filteredTemplates.find(template => template.id === ownRoom?.templateId)
-        let sessionDismissedId: string | null = null
-        try { sessionDismissedId = sessionStorage.getItem(DISMISSED_COMPETITION_KEY) } catch { /* ignore */ }
+        const sessionDismissedId = matchStorage.getItem(DISMISSED_COMPETITION_KEY)
         const isDismissed = Boolean(ownRoom && (dismissedRoomIdsRef.current.has(ownRoom.id) || sessionDismissedId === ownRoom.id))
         if (ownRoom && ownTemplate && !activeTemplateRef.current && !isDismissed) {
-          sessionStorage.setItem(`authority:${ownTemplate.id}`, ownRoom.id)
+          matchStorage.setItem(`authority:${ownTemplate.id}`, ownRoom.id)
           setActiveTemplate(ownTemplate)
         }
       }).catch(() => { if (activeCatalogRequest.current === controller) setError(controller.signal.aborted ? 'catalogTimeout' : 'catalogError') })
       .finally(() => { window.clearTimeout(timer); if (activeCatalogRequest.current === controller) { activeCatalogRequest.current = null; setLoading(false) } })
-  }
+  }, [currency, gameId])
 
   useEffect(() => {
     loadTemplates(); const poll = window.setInterval(() => { if (!activeCatalogRequest.current && !document.hidden) loadTemplates(true) }, 10_000)
     return () => { window.clearInterval(poll); activeCatalogRequest.current?.abort(); activeCatalogRequest.current = null }
-  }, [gameId, currency, user?.id])
+  }, [loadTemplates, user?.id])
 
   useEffect(() => { activeTemplateRef.current = null; setActiveTemplate(null); setJoinError(null); setPendingJoin(null); dismissedRoomIdsRef.current.clear() }, [user?.id, currency, gameId])
 
   function closePlay() {
     const closingTemplate = activeTemplateRef.current
     if (closingTemplate) {
-      let closingRoomId: string | null = null
-      try { closingRoomId = sessionStorage.getItem(`authority:${closingTemplate.id}`) } catch { /* ignore */ }
+      const closingRoomId = matchStorage.getItem(`authority:${closingTemplate.id}`)
       const matchingRoom = rooms.find(r => r.templateId === closingTemplate.id && r.viewerJoined)
       const roomIdToDismiss = closingRoomId ?? matchingRoom?.id ?? null
       if (roomIdToDismiss) {
         dismissedRoomIdsRef.current.add(roomIdToDismiss)
-        try { sessionStorage.setItem(DISMISSED_COMPETITION_KEY, roomIdToDismiss) } catch { /* ignore */ }
+        matchStorage.setItem(DISMISSED_COMPETITION_KEY, roomIdToDismiss)
       }
     }
     activeTemplateRef.current = null
@@ -124,9 +123,9 @@ export default function CompetitionCatalog({ gameId, currency = 'GEL', onClose, 
   function proceedJoin(template: CompetitionTemplate, room?: CatalogRoom) {
     setJoinError(null)
     if (room?.id) dismissedRoomIdsRef.current.delete(room.id)
-    try { sessionStorage.removeItem(DISMISSED_COMPETITION_KEY) } catch { /* ignore */ }
-    if (room?.viewerJoined) sessionStorage.setItem(`authority:${template.id}`, room.id)
-    else sessionStorage.removeItem(`authority:${template.id}`)
+    matchStorage.removeItem(DISMISSED_COMPETITION_KEY)
+    if (room?.viewerJoined) matchStorage.setItem(`authority:${template.id}`, room.id)
+    else matchStorage.removeItem(`authority:${template.id}`)
     activeTemplateRef.current = template
     setActiveTemplate(template)
   }

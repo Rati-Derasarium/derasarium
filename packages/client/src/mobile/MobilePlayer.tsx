@@ -1,5 +1,5 @@
 import createSudoku from '@derasarium/games/competitive-sudoku'
-import { Component, lazy, Suspense, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Component, lazy, Suspense, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import BrandLockup from '../components/BrandLockup'
 import { ChevronRightIcon, TrophyIcon, UserIcon, UsersIcon } from '../components/icons'
 import { SudokuBoard } from '../game-loader/SudokuBoard'
@@ -78,27 +78,38 @@ function OfflineSudoku({ seed, paused, onFinish, onReplay, onLibrary }: RoundAct
   )
 }
 
-function PlayerDialog({ overlay, game, settings, open, close, confirm }: {
+function PlayerDialog({ overlay, game, settings, trigger, askReset, close, confirm }: {
   overlay: Overlay
   game: Game | null
   settings: PracticePreferences
-  open: (overlay: Overlay) => void
+  trigger: RefObject<HTMLElement | null>
+  askReset: () => void
   close: () => void
   confirm: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const resume = useRef<HTMLButtonElement>(null)
+  const safeAction = useRef<HTMLButtonElement>(null)
+  const resetTrigger = useRef<HTMLButtonElement>(null)
+  const previousOverlay = useRef<Overlay>(null)
 
   useLayoutEffect(() => {
     const element = dialog.current
     if (!element) return
     if (overlay) {
-      if (!element.open) element.showModal()
-      resume.current?.focus({ preventScroll: true })
+      if (!element.open) {
+        trigger.current ??= document.activeElement instanceof HTMLElement ? document.activeElement : null
+        element.showModal()
+      }
+      const target = overlay === 'settings' && previousOverlay.current === 'reset'
+        ? resetTrigger.current : safeAction.current
+      target?.focus()
     } else if (element.open) {
       element.close()
+      if (trigger.current?.isConnected) trigger.current.focus()
+      trigger.current = null
     }
-  }, [overlay])
+    previousOverlay.current = overlay
+  }, [overlay, trigger])
 
   const leaving = overlay === 'leave'
   const reset = overlay === 'reset'
@@ -115,19 +126,19 @@ function PlayerDialog({ overlay, game, settings, open, close, confirm }: {
     >
       {overlay === 'settings' ? <>
         <h2 id="mobile-dialog-title">Practice settings</h2>
-        <p id="mobile-dialog-detail">Favorites and sounds apply to everyone using this app on this device. They don’t sync to your account.</p>
+        <p id="mobile-dialog-detail">Favorites and game sounds are shared by everyone using this app on this device.</p>
         <button type="button" role="switch" aria-checked={settings.sound} aria-label="Game sounds"
-          className="practice-sound" onClick={settings.toggleSound}>
+          className="practice-sound" ref={safeAction} onClick={settings.toggleSound}>
           Game sounds <span aria-hidden="true">{settings.sound ? 'On' : 'Off'}</span>
         </button>
         {settings.temporary && <p role="status">Storage unavailable. Changes apply only until you close the app.</p>}
-        <button type="button" className="practice-reset" onClick={() => open('reset')}>Reset practice settings</button>
-        <button className="mobile-btn mobile-btn--primary practice-done" type="button" ref={resume} onClick={close}>Done</button>
+        <button type="button" className="practice-reset" ref={resetTrigger} onClick={askReset}>Reset practice settings</button>
+        <button className="mobile-btn mobile-btn--primary practice-done" type="button" onClick={close}>Done</button>
       </> : reset ? <>
         <h2 id="mobile-dialog-title">Reset practice settings?</h2>
         <p id="mobile-dialog-detail">Remove your favorites here and turn sounds on. Your account, matches and coins stay the same.</p>
         <div className="mobile-dialog__actions">
-          <button type="button" className="mobile-btn" ref={resume} onClick={close}>Cancel</button>
+          <button type="button" className="mobile-btn" ref={safeAction} onClick={close}>Cancel</button>
           <button type="button" className="mobile-btn mobile-btn--primary" onClick={confirm}>Reset settings</button>
         </div>
       </> : game && <>
@@ -138,7 +149,7 @@ function PlayerDialog({ overlay, game, settings, open, close, confirm }: {
             <p id="mobile-dialog-detail">{instructions[game.id]}</p>
           </>}
         <div className="mobile-dialog__actions">
-          <button type="button" ref={resume} className="mobile-btn mobile-btn--primary" onClick={close}>
+          <button type="button" ref={safeAction} className="mobile-btn mobile-btn--primary" onClick={close}>
             {leaving ? 'Keep playing' : 'Resume'}
           </button>
           {leaving && <button type="button" className="mobile-btn" onClick={confirm}>Leave game</button>}
@@ -219,6 +230,12 @@ export default function MobilePlayer({ active, backSignal, exitApp, openOnline, 
   const library = useRef<HTMLElement>(null)
   const libraryScroll = useRef(0)
   const back = useRef<HTMLButtonElement>(null)
+  const dialogTrigger = useRef<HTMLElement>(null)
+
+  const openDialog = useCallback((type: 'pause' | 'leave' | 'settings', trigger?: HTMLButtonElement) => {
+    dialogTrigger.current = trigger ?? null
+    setOverlay(type)
+  }, [])
 
   const closeOverlay = useCallback(() => setOverlay(current => current === 'reset' ? 'settings' : null), [])
   const showLibrary = useCallback(() => {
@@ -240,10 +257,10 @@ export default function MobilePlayer({ active, backSignal, exitApp, openOnline, 
     startRound()
   }
 
-  const leave = useCallback(() => {
+  const leave = useCallback((trigger?: HTMLButtonElement) => {
     if (finished) showLibrary()
-    else setOverlay('leave')
-  }, [finished, showLibrary])
+    else openDialog('leave', trigger)
+  }, [finished, openDialog, showLibrary])
 
   const handleBack = useCallback(() => {
     if (overlay) closeOverlay()
@@ -276,10 +293,10 @@ export default function MobilePlayer({ active, backSignal, exitApp, openOnline, 
     if (player.current) player.current.scrollTop = game ? 0 : libraryScroll.current
   }, [game, round.sequence])
 
-  useEffect(() => {
-    if (game) back.current?.focus({ preventScroll: true })
-    else if (lastGame.current) library.current?.querySelector<HTMLButtonElement>(`[data-game-id="${lastGame.current}"]`)?.focus({ preventScroll: true })
-  }, [game])
+  useLayoutEffect(() => {
+    if (game) back.current?.focus()
+    else if (lastGame.current) library.current?.querySelector<HTMLButtonElement>(`[data-game-id="${lastGame.current}"]`)?.focus()
+  }, [game, round.sequence])
 
   const finishRound = useCallback(() => setFinished(true), [])
   const actions = { onFinish: finishRound, onReplay: startRound, onLibrary: showLibrary }
@@ -290,16 +307,16 @@ export default function MobilePlayer({ active, backSignal, exitApp, openOnline, 
         <div className="mobile-top__inner">
           {game ? (
             <>
-              <button type="button" ref={back} data-mobile-back className="mobile-top__back" onClick={leave} aria-label="Back to games">
+              <button type="button" ref={back} data-mobile-back className="mobile-top__back" onClick={event => leave(event.currentTarget)} aria-label="Back to games">
                 <ChevronRightIcon size={21} />
               </button>
               <strong className="mobile-top__title">{game.title}</strong>
-              {!finished && <button type="button" className="mobile-top__pause" onClick={() => setOverlay('pause')}>Pause</button>}
+              {!finished && <button type="button" className="mobile-top__pause" onClick={event => openDialog('pause', event.currentTarget)}>Pause</button>}
             </>
           ) : (
             <>
               <BrandLockup size="md" />
-              <LibraryTools state={offlineState} openSettings={() => setOverlay('settings')} />
+              <LibraryTools state={offlineState} openSettings={trigger => openDialog('settings', trigger)} />
             </>
           )}
         </div>
@@ -327,7 +344,7 @@ export default function MobilePlayer({ active, backSignal, exitApp, openOnline, 
           <PracticeGames filter={filter} select={setFilter} settings={settings} play={play} />
         </main>
       )}
-      <PlayerDialog overlay={overlay} open={setOverlay} game={game} settings={settings}
+      <PlayerDialog overlay={overlay} trigger={dialogTrigger} askReset={() => setOverlay('reset')} game={game} settings={settings}
         close={closeOverlay} confirm={() => {
           if (overlay === 'reset') {
             settings.clear()

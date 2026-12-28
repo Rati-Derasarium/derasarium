@@ -767,23 +767,31 @@ authRouter.post("/forgot-password", forgotPasswordLimiter, async (req, res) => {
 
   let rawResetToken: string | undefined;
   if (user && user.email && user.status !== "banned" && user.status !== "suspended") {
-    // Invalidate any previous pending reset tokens for this user
-    await db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, user.id));
-
-    rawResetToken = randomUUID();
-    const tokenHash = hashToken(rawResetToken);
-    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1-hour expiration
-
-    await db.insert(passwordResetTokens).values({
-      id: `prt_${randomUUID()}`,
-      userId: user.id,
-      tokenHash,
-      expiresAt,
+    const candidate = randomUUID();
+    // Take the user lock before touching recovery rows, just like credential changes.
+    // A request based on an obsolete account snapshot must not issue a new link.
+    const issued = await db.transaction(async tx => {
+      const [current] = await tx.select({ id: users.id }).from(users).where(and(
+        eq(users.id, user.id), eq(users.passwordHash, user.passwordHash),
+        eq(users.email, user.email!), eq(users.status, "active"),
+      )).for("no key update");
+      if (!current) return false;
+      await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, current.id));
+      await tx.insert(passwordResetTokens).values({
+        id: "prt_" + randomUUID(),
+        userId: current.id,
+        tokenHash: hashToken(candidate),
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      });
+      return true;
     });
 
-    await sendPasswordResetEmail(user.email, user.username, rawResetToken).catch((err) => {
-      logger.error("[auth] Failed to dispatch password reset email:", err);
-    });
+    if (issued) {
+      rawResetToken = candidate;
+      await sendPasswordResetEmail(user.email, user.username, candidate).catch((err) => {
+        logger.error("[auth] Failed to dispatch password reset email:", err);
+      });
+    }
   }
 
   const responsePayload: Record<string, unknown> = {
@@ -837,20 +845,22 @@ authRouter.post("/reset-password", authLimiter, async (req, res) => {
 
   const newPasswordHash = await hashPassword(newPassword);
 
-  // Consume under a row lock before changing the password. Exactly one concurrent request wins.
+  // Serialize issuance, change and recovery on the same account before consuming
+  // the link. Only one request can succeed, even with multiple outstanding links.
   const changed = await db.transaction(async (tx) => {
-    const [consumed] = await tx
-      .delete(passwordResetTokens)
-      .where(and(eq(passwordResetTokens.id, record.id), eq(passwordResetTokens.tokenHash, tokenHash)))
+    const [current] = await tx.select({ id: users.id }).from(users)
+      .where(and(eq(users.id, user.id), eq(users.status, "active"), eq(users.passwordHash, user.passwordHash)))
+      .for("no key update");
+    if (!current) return false;
+    const [consumed] = await tx.delete(passwordResetTokens)
+      .where(and(eq(passwordResetTokens.id, record.id), eq(passwordResetTokens.userId, current.id),
+        eq(passwordResetTokens.tokenHash, tokenHash)))
       .returning();
     if (!consumed || consumed.expiresAt.getTime() <= Date.now()) return false;
-    const [updated] = await tx
-      .update(users)
-      .set({ passwordHash: newPasswordHash })
-      .where(and(eq(users.id, consumed.userId), eq(users.status, "active")))
-      .returning();
-    if (updated) await tx.delete(socialIdentities).where(eq(socialIdentities.userId, updated.id));
-    return Boolean(updated);
+    await tx.update(users).set({ passwordHash: newPasswordHash }).where(eq(users.id, current.id));
+    await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, current.id));
+    await tx.delete(socialIdentities).where(eq(socialIdentities.userId, current.id));
+    return true;
   });
   if (!changed) {
     res.status(400).json({ error: "Invalid or expired password reset link." });

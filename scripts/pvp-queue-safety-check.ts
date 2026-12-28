@@ -328,6 +328,66 @@ async function main() {
     queue.setOnQueueChange(null);
   }
 
+  console.log("\nCancel while search is awaiting work");
+  {
+    clearQueueState();
+    const player = fakeSocket("cancel_rating", "CancelRating");
+    let returnRating!: () => void;
+    const rating = new Promise<null>((resolve) => { returnRating = () => resolve(null); });
+    const seek = runJoinQueue(player, { gameId: "neon-snake" }, { getPlayerQueueRating: () => rating });
+    queue.handleCancelQueue(player);
+    returnRating();
+    await seek;
+    check("cancel during rating lookup prevents the delayed join", queue.getUserSeekKey(player.data.userId) === undefined);
+
+    const otherTab = fakeSocket(player.data.userId, "CancelOtherTab");
+    const nextSeek = runJoinQueue(player, { gameId: "blitz-chess" }, { getPlayerQueueRating: () => rating });
+    queue.handleCancelQueue(otherTab);
+    await nextSeek;
+    check("a new seek succeeds and a different tab cannot cancel it",
+      queue.getUserSeekKey(player.data.userId) === queue.makeQueueKey("blitz-chess"));
+  }
+
+  {
+    clearQueueState();
+    const player = fakeSocket("cancel_pairing_lock", "CancelPairingLock");
+    let releasePairing!: () => void;
+    const pairingGate = new Promise<void>((resolve) => { releasePairing = resolve; });
+    const locking = queue.withPairingLock(() => pairingGate);
+    const seek = runJoinQueue(player, { gameId: "neon-snake" });
+    queue.handleCancelQueue(player);
+    releasePairing();
+    await Promise.all([locking, seek]);
+    check("cancel while waiting for the pairing lock prevents the delayed join",
+      queue.getUserSeekKey(player.data.userId) === undefined);
+  }
+
+  {
+    clearQueueState();
+    const funded = fakeSocket("cancel_reserve_funded", "CancelFunded");
+    const underfunded = fakeSocket("cancel_reserve_underfunded", "CancelUnderfunded");
+    const payload = { gameId: "neon-snake", stake: 10 };
+    let launchStarted!: () => void;
+    const launched = new Promise<void>((resolve) => { launchStarted = resolve; });
+    let releaseLaunch!: () => void;
+    const launchGate = new Promise<void>((resolve) => { releaseLaunch = resolve; });
+    const deps: JoinDeps = {
+      async launchMatch() {
+        launchStarted();
+        await launchGate;
+        return { matchId: null, insufficientUserIds: [underfunded.data.userId] };
+      },
+    };
+    await runJoinQueue(funded, payload, deps);
+    const pairing = runJoinQueue(underfunded, payload, deps);
+    await launched;
+    queue.handleCancelQueue(funded);
+    releaseLaunch();
+    await pairing;
+    check("a failed reservation cannot requeue a player who canceled during pairing",
+      queue.getUserSeekKey(funded.data.userId) === undefined);
+  }
+
   // -------------------------------------------------------------------------
   // T12: Seek expires automatically after configurable TTL
   // -------------------------------------------------------------------------

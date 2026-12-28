@@ -305,6 +305,44 @@ async function main(){
         'Reconnecting player resumes active tournament match with incremented epoch and live snapshots',
         resumedOk && resumedSession?.epoch === prevEpoch + 1 && resumedActiveSnap?.state === 'ACTIVE',
       )
+
+      const admissionInstanceId = 'inst_interrupted_admission'
+      p1Resumed.once('authority:session', binding => p1Resumed.emit('authority:ready', binding))
+      p1Resumed.once('authority:probe', () => p1Resumed.disconnect())
+      const admission = await runtime.create(admissionInstanceId)
+      const admittingPlayer = admission.players.find(player => player.userId === 'tourney_p1')!
+      const interrupted = await waitUntil(() => !admittingPlayer.socket?.connected && admittingPlayer.readyPendingEpoch === undefined)
+      check('Disconnect during admission leaves the player eligible to reconnect before the ready deadline',
+        interrupted && !admission.stopped && admittingPlayer.state === 'CREATED' &&
+        !readySessions.has(admittingPlayer.sessionId))
+
+      const retry = await openClient('tourney_p1', 'competition')
+      retry.on('authority:probe', (ack: () => void) => ack())
+      retry.once('authority:session', binding => retry.emit('authority:ready', binding))
+      retry.emit('authority:resume', { instanceId: admissionInstanceId })
+      check('Reconnected player completes a fresh admission and reaches the same run',
+        await waitUntil(() => readySessions.has(admittingPlayer.sessionId) && admittingPlayer.state === 'ACTIVE', 8_000))
+
+      const dropped = await openClient('tourney_p1', 'competition')
+      const droppedSocket = handoffIo.sockets.sockets.get(dropped.id!)!
+      const bind = inMemoryStore.bind
+      let releaseBind!: () => void
+      const bindGate = new Promise<void>(resolve => { releaseBind = resolve })
+      inMemoryStore.bind = async (id, sessionId) => {
+        await bindGate
+        return bind(id, sessionId)
+      }
+      try {
+        const pending = runtime.bind(admission, admittingPlayer, droppedSocket as any)
+        dropped.disconnect()
+        const closed = await waitUntil(() => !droppedSocket.connected)
+        releaseBind()
+        await pending
+        check('A controller lost while its bind is pending retains disconnect grace',
+          closed && admittingPlayer.socket?.id === droppedSocket.id && admittingPlayer.disconnectedAt !== null)
+      } finally {
+        inMemoryStore.bind = bind
+      }
     } finally {
       runtime.close()
       handoffClients.forEach((c) => c.disconnect())

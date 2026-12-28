@@ -22,7 +22,7 @@ import readline from "node:readline";
 import { Writable } from "node:stream";
 import { eq, or, sql } from "drizzle-orm";
 import { db } from "../packages/server/src/db/client.ts";
-import { passwordResetTokens, users } from "../packages/server/src/db/schema.ts";
+import { passwordResetTokens, socialIdentities, users } from "../packages/server/src/db/schema.ts";
 import { hashPassword, validatePasswordPolicy } from "../packages/server/src/auth/password.ts";
 
 const VALID_ADMIN_ROLES = ["OWNER", "SUPER_ADMIN", "ADMIN"] as const;
@@ -172,7 +172,8 @@ export async function resetOwnerAdminPassword(
       })
       .where(eq(users.id, targetUser.id));
 
-    // Invalidate any existing unconsumed password reset tokens
+    // Match player recovery. Previously linked player identities must be linked again.
+    await tx.delete(socialIdentities).where(eq(socialIdentities.userId, targetUser.id));
     await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, targetUser.id));
   });
 

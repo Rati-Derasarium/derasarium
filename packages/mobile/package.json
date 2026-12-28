@@ -1,6 +1,6 @@
 {
   "name": "@derasarium/mobile",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,8 +14,8 @@
     "check": "node verify-bundle.mjs",
     "smoke": "node --import tsx smoke.mjs",
     "store:android": "npm run sync && node store-native.mjs",
-    "store:check": "node verify-native.mjs && node store/check.mjs",
-    "store:assets": "node store/assets.mjs",
+    "store:check": "node verify-native.mjs && node --import tsx store/check.mjs",
+    "store:assets": "node store/assets.mjs && node --import tsx store/field-guide.mjs",
     "test:home": "node home-screen.mjs && node test-home.mjs"
   },
   "dependencies": {

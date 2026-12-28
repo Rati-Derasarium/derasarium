@@ -35,6 +35,8 @@ export default function Navbar({
   const { t } = useTranslation()
   const { user, logOut } = useAuth()
   const showSandboxGel = canViewSandboxGelUi(user)
+  const [signingOut, setSigningOut] = useState(false)
+  const [failedLogout, setFailedLogout] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup' | null>(null)
   const accountRef = useRef<HTMLDivElement>(null)
@@ -110,6 +112,20 @@ export default function Navbar({
     setAccountOpen(false)
     accountTriggerRef.current?.focus()
     action()
+  }
+
+  async function signOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    setFailedLogout(false)
+    try {
+      await logOut()
+      setAccountOpen(false)
+    } catch {
+      setFailedLogout(true)
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   const recordText =
@@ -245,8 +261,10 @@ export default function Navbar({
                     label={t('navigation.logout')}
                     icon={<LogOutIcon size={15} />}
                     danger
-                    onClick={() => runAndClose(logOut)}
+                    busy={signingOut}
+                    onClick={() => void signOut()}
                   />
+                  {failedLogout && <p className="ac-nav__logout-error" role="alert">{t('navigation.logoutFailed')}</p>}
                 </div>
               </div>
             </div>
@@ -282,17 +300,21 @@ function MenuItem({
   onClick,
   active = false,
   danger = false,
+  busy = false,
 }: {
   label: string
   icon: ReactNode
   onClick: () => void
   active?: boolean
   danger?: boolean
+  busy?: boolean
 }) {
   return (
     <button
       type="button"
       role="menuitem"
+      aria-disabled={busy || undefined}
+      aria-busy={busy || undefined}
       tabIndex={-1}
       aria-current={active ? 'page' : undefined}
       className={`ac-nav__menu-item${active ? ' is-active' : ''}${danger ? ' ac-nav__menu-item--danger' : ''}`}

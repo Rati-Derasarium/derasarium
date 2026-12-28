@@ -916,6 +916,40 @@ async function main() {
       }
     }
 
+    {
+      configureTimers?.({ noShowAbortMs: 5_000, arcadeWatchdogMs: null, reconnectGraceMs: 80 });
+      const a = await createUser("retrySnakeA", 100);
+      const b = await createUser("retrySnakeB", 100);
+      const left = await connectUser(a, { readyAck: true });
+      const right = await connectUser(b, { readyAck: true });
+      const id = await pairViaQueue(left, right, "neon-snake", 20);
+      const attempts: number[] = [];
+      matchesMod.configureTerminalResolutionRetryForTests({
+        retryDelayMs: 1000,
+        failureInjector: (matchId, attempt) => {
+          if (matchId !== id) return;
+          attempts.push(Date.now());
+          if (attempt === 1) throw Object.assign(new Error("transient Snake settlement failure"), { code: "08006" });
+        },
+      });
+      try {
+        await matchesMod.triggerNoShowAbort(id);
+        left.socket.disconnect();
+        const resolved = await waitUntil(() => right.resolved.length > 0);
+        const row = await db.query.matchesHistory.findFirst({ where: eq(matchesHistory.id, id) });
+        const ledger = await db.select().from(matchSettlements).where(eq(matchSettlements.matchId, id));
+        check("Snake settlement retry keeps the no-show decision when a player disconnects",
+          resolved && attempts.length === 2 && attempts[1] - attempts[0] >= 900 &&
+          right.resolved.length === 1 && right.resolved[0].abortCode === "no_show" &&
+          row?.status === "ABORTED" && row.winnerId === null && ledger.length === 1 &&
+          ledger[0].status === "VOIDED" &&
+          (await getBalances(a.userId)).coins === 100 && (await getBalances(b.userId)).coins === 100,
+          `status=${row?.status} abort=${right.resolved[0]?.abortCode} attempts=${attempts.length}`);
+      } finally {
+        matchesMod.configureTerminalResolutionRetryForTests({ failureInjector: null, retryDelayMs: null });
+      }
+    }
+
     // -----------------------------------------------------------------------
     // T8d: FOR UPDATE status guard blocks abort when DB row is already terminal
     // -----------------------------------------------------------------------
