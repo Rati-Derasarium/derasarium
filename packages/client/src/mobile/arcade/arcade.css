@@ -245,57 +245,6 @@
 .mobile-arcade .blitz-effects { pointer-events: none; }
 .mobile-arcade .blitz-points { color: var(--color-secondary-hover); font: 700 var(--font-size-xs) var(--font-mono); text-shadow: 0 1px 3px var(--color-bg); }
 
-.mobile-arcade .arcade-penalty-stage { aspect-ratio: 1.24; touch-action: manipulation; }
-.mobile-arcade .arcade-stadium { position: absolute; inset: 0; }
-.mobile-arcade .arcade-penalty-status {
-  position: absolute;
-  inset: 0.6rem auto auto 50%;
-  transform: translateX(-50%);
-  padding: 0.28rem 0.7rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-full);
-  background: var(--color-surface-glass);
-  color: var(--color-text);
-  font: 700 var(--font-size-sm) / 1.2 var(--font-display);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.mobile-arcade .arcade-penalty-meter {
-  position: relative;
-  height: 0.75rem;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
-  background: var(--color-surface-raised);
-}
-
-.mobile-arcade .arcade-penalty-meter > span { display: block; height: 100%; background: var(--color-primary); }
-.mobile-arcade .arcade-penalty-meter[data-strike]::after {
-  position: absolute;
-  inset: 0 34.4% 0 54.4%;
-  background: var(--color-secondary-hover);
-  opacity: 0.8;
-  content: '';
-}
-
-.mobile-arcade .arcade-penalty-meter[data-strike] > span { position: relative; z-index: 1; border-inline-end: 2px solid var(--color-text); }
-.mobile-arcade [data-penalty-fire] { touch-action: none; user-select: none; -webkit-touch-callout: none; }
-.mobile-arcade [data-penalty-fire][data-contact] { border-color: var(--color-secondary-hover); background: var(--color-secondary-hover); }
-.mobile-arcade .arcade-penalty-stance {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.5rem;
-  align-items: center;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-}
-
-.mobile-arcade .arcade-penalty-stance input { min-height: 2.75rem; margin: 0; accent-color: var(--color-primary); }
-.mobile-arcade .arcade-penalty-zones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; }
-.mobile-arcade .arcade-penalty-zones .mobile-btn { padding-inline: 0.22rem; text-transform: capitalize; }
-.mobile-arcade .arcade-penalty-zones [aria-pressed='true'] { border-color: var(--color-primary); }
-
 @media (orientation: landscape) and (min-width: 42rem) {
   .mobile-arcade .arcade-work {
     width: min(100%, 60rem);
@@ -305,7 +254,6 @@
 
   .mobile-arcade .arcade-stats,
   .mobile-arcade .arcade-heist-heading { grid-column: 1 / -1; }
-  .mobile-arcade .arcade-penalty-stage { aspect-ratio: 1.55; }
   .mobile-arcade .arcade-blitz-board { width: min(100%, clamp(10rem, 63dvh, 25rem)); }
   .mobile-arcade .arcade-prism-stage { --arcade-prism-width: clamp(7.5rem, (100dvh - 9.6rem) / 2, 15rem); }
 }

@@ -2,7 +2,7 @@
 // gameplay property only; this suite does not retain or reconstruct input histories.
 import { createFixedTimestepLoop, FIXED_TIMESTEP_SEC } from "@derasarium/shared";
 import { PrismDropEngine } from "../games/prism-drop/engine.ts";
-import { PenaltyClashEngine } from "../games/penalty-clash/engine.ts";
+import { TideglassEngine } from "../games/tideglass/engine.ts";
 import { StackTowerEngine } from "../games/stack-tower/engine.ts";
 import { Blitz2048Engine } from "../games/2048-blitz/engine.ts";
 import { NeonSnakeEngine } from "../games/neon-snake/engine.ts";
@@ -39,18 +39,11 @@ sameSeedRun("prism-drop", seed => {
   }
   return e;
 });
-sameSeedRun("penalty-clash", seed => {
-  const e = new PenaltyClashEngine(seed);
+sameSeedRun("tideglass", seed => {
+  const e = new TideglassEngine(seed);
   for (let i=0; i<TICKS; i++) {
-    const phase = i % 150;
-    e.update(FIXED_TIMESTEP_SEC, {
-      aimRight: phase < 25,
-      chargeHeld: phase >= 25 && phase < 55,
-      timingTap: phase === 70,
-      diveX: 0.5,
-      diveY: 0.6,
-      diveTrigger: phase === 85,
-    });
+    const route = e.puzzle.pairs[i % e.puzzle.pairs.length];
+    e.update(FIXED_TIMESTEP_SEC, { cell: i % 2 ? route.start : route.via[0] });
   }
   return e;
 });
@@ -156,7 +149,7 @@ bounded.start();now+=5000;frame?.(now);
 check("single 5s frame stall is bounded to five catch-up ticks", bounded.tick<=5);bounded.stop();
 
 console.log("\nLong-run seeded engine determinism\n");
-for (const [name, Engine] of [["prism-drop",PrismDropEngine],["penalty-clash",PenaltyClashEngine],["stack-tower",StackTowerEngine],["2048-blitz",Blitz2048Engine],["neon-snake",NeonSnakeEngine],["memory-heist",MemoryHeistEngine],["blitz-chess",BlitzChessEngine],["connect-4",Connect4Engine],["checkers",CheckersEngine]] as const) {
+for (const [name, Engine] of [["prism-drop",PrismDropEngine],["tideglass",TideglassEngine],["stack-tower",StackTowerEngine],["2048-blitz",Blitz2048Engine],["neon-snake",NeonSnakeEngine],["memory-heist",MemoryHeistEngine],["blitz-chess",BlitzChessEngine],["connect-4",Connect4Engine],["checkers",CheckersEngine]] as const) {
   const run=(seed:number)=>{const e=new Engine(seed);for(let i=0;i<5400;i++)e.update(FIXED_TIMESTEP_SEC,{});return JSON.stringify(e);};
   check(`${name}: 90-second fixed-step state is repeatable`,run(SEED)===run(SEED));
 }

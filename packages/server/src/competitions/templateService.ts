@@ -14,7 +14,7 @@ import type {
 } from "@derasarium/shared";
 import {
   AUTHORITY_VERSION,
-  PENALTY_CLASH_AUTHORITY_VERSION,
+  TIDEGLASS_AUTHORITY_VERSION,
   GAME_COMPETITION_CERTIFICATIONS,
   isTestGelCompetitionCertified,
 } from "@derasarium/shared";
@@ -476,12 +476,12 @@ export class CompetitionTemplateService {
         skillAssessmentVersion: "v1",
       },
       {
-        id: "tmpl_default_penalty_clash_standard",
-        gameId: "penalty-clash",
-        title: "Penalty Clash — Standard Duel",
+        id: "tmpl_default_tideglass_standard",
+        gameId: "tideglass",
+        title: "Tideglass — Standard Duel",
         entryFeeMinor: 400,
         prizes: [{ placement: 1, amountMinor: 720 }],
-        rulesVersion: PENALTY_CLASH_AUTHORITY_VERSION,
+        rulesVersion: TIDEGLASS_AUTHORITY_VERSION,
         skillAssessmentVersion: "v1",
       },
     ];
@@ -508,6 +508,7 @@ export class CompetitionTemplateService {
             await tx.update(competitionTemplates).set({ rulesVersion: current.rulesVersion, updatedAt: new Date() }).where(eq(competitionTemplates.id, current.id));
           }
         }
+        if (missing.length === 0) return;
         const inserted = await tx.insert(competitionTemplates).values(missing.map(({ prizes, ...d }) => ({
           ...d,
           format: "HEAD_TO_HEAD",

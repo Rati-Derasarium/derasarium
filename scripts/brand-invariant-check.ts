@@ -361,9 +361,9 @@ check(
 const gameIds = GAME_MANIFESTS.map(game => game.id);
 const grouped = LIBRARY_CATEGORIES.flatMap(({ id }) => selectLibraryGames(GAME_MANIFESTS, { category: id }));
 check("Every game has one library category", grouped.length === gameIds.length && new Set(grouped.map(g => g.id)).size === gameIds.length);
-check("Football search finds Penalty Clash", selectLibraryGames(GAME_MANIFESTS, { query: "FOOTBALL" })[0]?.id === "penalty-clash");
+check("Lighthouse search finds Tideglass", selectLibraryGames(GAME_MANIFESTS, { query: "LIGHTHOUSE" })[0]?.id === "tideglass");
 check("Spelled-out Connect Four search", selectLibraryGames(GAME_MANIFESTS, { query: "connect-four" })[0]?.id === "connect-4");
-check("Category and search combine", !selectLibraryGames(GAME_MANIFESTS, { category: "board", query: "football" }).length);
+check("Category and search combine", !selectLibraryGames(GAME_MANIFESTS, { category: "board", query: "lighthouse" }).length);
 check("Precise short and mixed durations", formatGameDuration(45) === "45 sec" && formatGameDuration(90) === "1 min 30 sec");
 check("Separate guest and player storage", new Set([shelfKey(), shelfKey("guest"), shelfKey("other")]).size === 3);
 check("Corrupt preferences recover", !parseShelf("{").favorites.length && !parseShelf("null").recent.length);

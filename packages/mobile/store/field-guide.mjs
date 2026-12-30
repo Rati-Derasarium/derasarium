@@ -30,7 +30,7 @@ const actions = {
   'neon-snake': 'Swipe to turn twice and check edge input.',
   'blitz-chess': 'Make a legal opening move and wait for the reply.',
   '2048-blitz': 'Swipe to merge a pair. Check the new score.',
-  'penalty-clash': 'Pick a target, shoot, then try a save.',
+  'tideglass': 'Connect each pair of beacons through matching lenses and light every tile.',
   'spot-the-difference': 'Play five rounds and check the result.',
   'connect-4': 'Drop a piece and check the computer responds.',
   'memory-heist': 'Watch a sequence and enter an answer.',
@@ -61,7 +61,7 @@ const holds = [...review.matchAll(/^- \[ \] (.+)$/gm)].map(([, line]) =>
 assert.ok(holds.length)
 const gallery = ['play-phone', 'iphone', 'ipad'].map((device, index) =>
   '<details><summary>' + ['Android phone', 'iPhone', 'iPad'][index] + '</summary><div class="shots">' +
-  ['01-library', '02-sudoku', '03-shootout', '04-prism', '05-tower'].map(label =>
+  ['01-library', '02-sudoku', '03-tideglass', '04-prism', '05-tower'].map(label =>
     image(device + '-' + label + '.png')).join('') + '</div></details>').join('')
 const sections = {
   icon: image('play-icon.png'), hero: image('play-feature.png'), version: pkg.version,

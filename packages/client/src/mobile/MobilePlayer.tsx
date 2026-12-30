@@ -299,6 +299,7 @@ export default function MobilePlayer({ active, backSignal, exitApp, openOnline, 
   }, [game, round.sequence])
 
   const finishRound = useCallback(() => setFinished(true), [])
+  const resumeArcadeRound = useCallback(() => setFinished(false), [])
   const actions = { onFinish: finishRound, onReplay: startRound, onLibrary: showLibrary }
   const props = { ...actions, seed: round.seed, paused: !active || overlay !== null }
   return (
@@ -332,7 +333,7 @@ export default function MobilePlayer({ active, backSignal, exitApp, openOnline, 
                   : game.id === 'lexiduel' ? <OfflineLexi {...props} />
                   : game.id === 'spot-the-difference' ? <OfflineSpot {...props} />
                   : game.category === 'Board' ? <OfflineBoards {...props} gameId={game.id} />
-                  : <OfflineArcade {...props} gameId={game.id} />}
+                  : <OfflineArcade {...props} gameId={game.id} onStart={resumeArcadeRound} />}
               </Suspense>
             </GameBoundary>
           </PracticeSound.Provider>

@@ -1,0 +1,50 @@
+.tideglass-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ac-game-shell__stage.tideglass-stage,
+.ac-game-shell__stage:has(> .tideglass-host),
+.competition-play__stage:has(> .tideglass-host) {
+  padding-bottom: 0;
+  touch-action: auto;
+}
+
+.tideglass-load-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+
+.tideglass-receipt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.tideglass-connection {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: max(var(--space-2), var(--safe-top));
+  inset-inline: 0;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.tideglass-connection span {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}

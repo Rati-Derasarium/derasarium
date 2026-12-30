@@ -1,4 +1,4 @@
-import { MEMORY_HEIST_FRIEND_ROUND_COUNTS, MEMORY_HEIST_ROUNDS, GAME_MANIFEST_MAP } from "./games";
+import { MEMORY_HEIST_FRIEND_ROUND_COUNTS, MEMORY_HEIST_ROUNDS, GAME_MANIFEST_MAP, TIDEGLASS_DURATION_MS } from "./games";
 
 export const MAX_FRIEND_COIN_STAKE = 10_000;
 
@@ -34,7 +34,7 @@ export type FriendMatchRuleCategory =
   | "competitive-sudoku"
   | "lexiduel"
   | "spot-the-difference"
-  | "penalty-clash"
+  | "tideglass"
   | "memory-heist"
   | "arcade";
 
@@ -77,18 +77,6 @@ const LEXIDUEL_GUESSES_OPTIONS = [
   { value: 8, label: "8 Guesses" },
 ];
 
-const PENALTY_CLASH_ROUNDS_OPTIONS = [
-  { value: 3, label: "3 Kicks" },
-  { value: 5, label: "5 Kicks" },
-  { value: 7, label: "7 Kicks" },
-];
-
-const PENALTY_CLASH_PREP_OPTIONS = [
-  { value: 8, label: "8s / Kick" },
-  { value: 10, label: "10s / Kick" },
-  { value: 15, label: "15s / Kick" },
-];
-
 const MEMORY_HEIST_ROUNDS_OPTIONS = MEMORY_HEIST_FRIEND_ROUND_COUNTS.map(value => ({
   value, label: value + " Rounds",
 }));
@@ -111,7 +99,7 @@ function resolveCategory(gameId: string): FriendMatchRuleCategory {
   if (gameId === "competitive-sudoku") return "competitive-sudoku";
   if (gameId === "lexiduel") return "lexiduel";
   if (gameId === "spot-the-difference") return "spot-the-difference";
-  if (gameId === "penalty-clash") return "penalty-clash";
+  if (gameId === "tideglass") return "tideglass";
   if (gameId === "memory-heist") return "memory-heist";
   return "arcade";
 }
@@ -152,16 +140,8 @@ export function getFriendMatchRuleConfig(gameId: string): FriendMatchRuleConfig 
     case "competitive-sudoku":
     case "spot-the-difference":
       return { gameId, category, fields: [], defaults: { allowRematch: true } };
-    case "penalty-clash":
-      return {
-        gameId,
-        category,
-        fields: [
-          { key: "rounds", label: "Kicks Each", options: PENALTY_CLASH_ROUNDS_OPTIONS },
-          { key: "roundDurationSec", label: "Kick Timer", options: PENALTY_CLASH_PREP_OPTIONS },
-        ],
-        defaults: { rounds: 5, roundDurationSec: 10, allowRematch: true },
-      };
+    case "tideglass":
+      return { gameId, category, fields: [], defaults: { allowRematch: true } };
     case "memory-heist":
       return {
         gameId,
@@ -219,6 +199,9 @@ export function validateFriendMatchRules(
   }
   if (gameId === "spot-the-difference" && Object.keys(input).some(k => k !== "allowRematch")) {
     return { ok:false, error:"Spot the Difference uses fixed rules." };
+  }
+  if (gameId === "tideglass" && Object.keys(input).some(k => k !== "allowRematch")) {
+    return { ok: false, error: "Tideglass uses fixed rules." };
   }
   const normalized: FriendMatchRules = { ...config.defaults };
 
@@ -306,11 +289,8 @@ export function formatFriendMatchRulesSummary(gameId: string, rules: FriendMatch
     badges.push(`${guesses} Guesses`);
   } else if (config.category === "spot-the-difference") {
     badges.push("5 Rounds", "45s / Round");
-  } else if (config.category === "penalty-clash") {
-    const kicks = merged.rounds ?? config.defaults.rounds ?? 5;
-    const prepSec = merged.roundDurationSec ?? config.defaults.roundDurationSec ?? 10;
-    badges.push(`${kicks} Kicks`);
-    badges.push(`${prepSec}s / Kick`);
+  } else if (config.category === "tideglass") {
+    badges.push("Chart Race", (TIDEGLASS_DURATION_MS / 1000) + "s");
   } else if (config.category === "memory-heist") {
     const rounds = merged.rounds ?? config.defaults.rounds ?? MEMORY_HEIST_ROUNDS;
     const answerSec = merged.roundDurationSec ?? config.defaults.roundDurationSec ?? 12;

@@ -48,7 +48,7 @@ import { emitLobbyCountsSnapshot } from "./lobbyCounts";
 import { socketAuthMiddleware, guardSocketSession, type MatchmakingSocket, type MatchmakingSocketData } from "./socketAuth";
 import { lexiduelPvpRuntime, supportsLexi } from "./lexiduelPvp";
 import { spotPvpRuntime } from "./spotPvp";
-import { penaltyClashPvpRuntime } from "./penaltyClashPvp";
+import { tideglassPvpRuntime } from "./tideglassPvp";
 import { memoryHeistPvpRuntime, supportsHeist } from "./memoryHeistPvp";
 import { supportsConnect, supportsCheckers, supportsChess, turnBasedPvpRuntime } from "./turnBasedPvp";
 import { rematchManager } from "./rematch";
@@ -94,7 +94,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     turnBasedPvpRuntime.close();
     lexiduelPvpRuntime.close();
     spotPvpRuntime.close();
-    penaltyClashPvpRuntime.close();
+    tideglassPvpRuntime.close();
     memoryHeistPvpRuntime.close();
     clearAllSeeks();
     clearAllActiveMatchTimers();
@@ -105,7 +105,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     turnBasedPvpRuntime.close();
     lexiduelPvpRuntime.close();
     spotPvpRuntime.close();
-    penaltyClashPvpRuntime.close();
+    tideglassPvpRuntime.close();
     memoryHeistPvpRuntime.close();
     clearAllActiveMatchTimers();
   });
@@ -114,7 +114,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     turnBasedPvpRuntime.close();
     lexiduelPvpRuntime.close();
     spotPvpRuntime.close();
-    penaltyClashPvpRuntime.close();
+    tideglassPvpRuntime.close();
     clearAllActiveMatchTimers();
   });
   io.use((socket, next) => isOriginAllowed(socket.handshake.headers.origin) ? next() : next(new Error("unauthorized")));
@@ -142,11 +142,12 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     // Game runtimes can identify a seat by user ID. Only its current
     // transport may operate that seat, including sync and forfeit actions.
     socket.use(([event, payload], next) => {
-      if (event === "match:ready" || /^(turn_match|lexiduel|spot|penalty|memory_heist):/.test(event)) {
+      if (event === "match:ready" || /^(turn_match|lexiduel|spot|tideglass|memory_heist):/.test(event)) {
         if (typeof payload?.matchId !== "string") return;
         // A completed report outlives its controller. Only the authenticated
         // participant can request it, and no live input is authorized here.
         if ((event === "lexiduel:sync" && lexiduelPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId)) ||
+            (event === "tideglass:sync" && tideglassPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId)) ||
             (event === "spot:sync" && spotPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId))) {
           next();
           return;
@@ -504,43 +505,23 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
       spotPvpRuntime.handleSync(socket, payload);
     });
 
-    socket.on("penalty:stance", (payload) => {
-      if (!checkSocketRateLimit(socket.id, "penalty:stance", 30, 2_000)) return;
-      if (payload && typeof payload.matchId === "string") {
+    socket.on("tideglass:submit", (payload) => {
+      if (!checkSocketRateLimit(socket.id, "tideglass:submit", 10, 5_000)) return;
+      if (tideglassPvpRuntime.handleSubmit(socket, payload)) {
         markMatchPlayerPresent(payload.matchId, socket.data.userId);
       }
-      penaltyClashPvpRuntime.handleStance(socket, payload);
     });
 
-    socket.on("penalty:shoot", (payload) => {
-      if (!checkSocketRateLimit(socket.id, "penalty:shoot", 10, 5_000)) return;
-      if (payload && typeof payload.matchId === "string") {
+    socket.on("tideglass:forfeit", (payload) => {
+      if (!checkSocketRateLimit(socket.id, "tideglass:forfeit", 4, 10_000)) return;
+      tideglassPvpRuntime.handleForfeit(socket, payload);
+    });
+
+    socket.on("tideglass:sync", (payload) => {
+      if (!checkSocketRateLimit(socket.id, "tideglass:sync", 10, 10_000)) return;
+      if (tideglassPvpRuntime.handleSync(socket, payload)) {
         markMatchPlayerPresent(payload.matchId, socket.data.userId);
       }
-      penaltyClashPvpRuntime.handleShoot(socket, payload);
-    });
-
-    socket.on("penalty:dive", (payload) => {
-      if (!checkSocketRateLimit(socket.id, "penalty:dive", 10, 5_000)) return;
-      if (payload && typeof payload.matchId === "string") {
-        markMatchPlayerPresent(payload.matchId, socket.data.userId);
-      }
-      penaltyClashPvpRuntime.handleDive(socket, payload);
-    });
-
-    socket.on("penalty:skip_replay", (payload) => {
-      if (!checkSocketRateLimit(socket.id, "penalty:skip_replay", 10, 5_000)) return;
-      penaltyClashPvpRuntime.handleSkipReplay(socket, payload);
-    });
-
-    socket.on("penalty:forfeit", (payload) => {
-      if (!checkSocketRateLimit(socket.id, "penalty:forfeit", 4, 10_000)) return;
-      penaltyClashPvpRuntime.handleForfeit(socket, payload);
-    });
-
-    socket.on("penalty:sync", (payload) => {
-      if (!checkSocketRateLimit(socket.id, "penalty:sync", 10, 10_000)) return;
-      penaltyClashPvpRuntime.handleSync(socket, payload);
     });
 
     socket.on("memory_heist:answer", (payload) => {

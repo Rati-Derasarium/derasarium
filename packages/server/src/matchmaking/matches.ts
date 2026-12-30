@@ -3,7 +3,7 @@ import { BlitzDuel } from "./blitzDuel";
 import { SnakeDuel } from "./snakeDuel";
 import {TowerDuel} from "./towerDuel";
 import { PrismDuel } from "./prismDuel";
-import type { AuthorityControls, MatchResolvedPayload } from "@derasarium/shared";
+import type { AuthorityControls, MatchResolvedPayload, TideglassEndedPayload } from "@derasarium/shared";
 import { logger } from '../utils/safeLogger';
 import { randomUUID } from "node:crypto";
 import type { FriendMatchRules, MatchAbortCode, MatchLookupResponse, PlayerResult, SubmitScorePayload, TurnMatchEndReason, TurnMatchSeat } from "@derasarium/shared";
@@ -22,7 +22,7 @@ import type { MatchmakingSocket } from "./socketAuth";
 import { generateSeed, isValidGameId, removeFromQueue, type QueueEntry } from "./queue";
 import { supportsLexi, lexiduelPvpRuntime, type LexiDuelMatchCompletion } from "./lexiduelPvp";
 import { spotPvpRuntime, type SpotMatchCompletion } from "./spotPvp";
-import { penaltyClashPvpRuntime, type PenaltyClashMatchCompletion } from "./penaltyClashPvp";
+import { tideglassPvpRuntime } from "./tideglassPvp";
 import { supportsHeist, memoryHeistPvpRuntime, type MemoryHeistMatchCompletion } from "./memoryHeistPvp";
 import { supportsConnect, supportsCheckers, supportsChess, turnBasedPvpRuntime } from "./turnBasedPvp";
 import {
@@ -150,6 +150,9 @@ type MatchPlayer = {
   userId: string;
   username: string;
   result: SubmittedResult | null;
+  // A Tideglass forfeit retains verified charts for display and history.
+  // Only result participates in settlement, including on a database retry.
+  tideglassForfeit?: { score: number; reason: "forfeit" | "disconnect" };
 };
 
 export type LiveMatchMode = "PvP" | "Friend" | "Tournament" | "Competition";
@@ -279,6 +282,9 @@ function otherPlayer(match: MatchState, socket: MatchmakingSocket): MatchPlayer 
 
 function toPlayerResult(gameId: string, player: MatchPlayer, disconnectedPlayer?: MatchPlayer): PlayerResult {
   if (!player.result) {
+    if (player.tideglassForfeit) {
+      return { username: player.username, ...player.tideglassForfeit, status: "forfeited" };
+    }
     if (disconnectedPlayer && player.userId !== disconnectedPlayer.userId) {
       return { username: player.username, score: null, reason: null, status: "opponent_disconnected" };
     }
@@ -330,7 +336,7 @@ function stopMatchGameplay(match: MatchState): void {
   turnBasedPvpRuntime.cleanupSession(match.id);
   lexiduelPvpRuntime.cleanupSession(match.id);
   spotPvpRuntime.cleanupSession(match.id);
-  penaltyClashPvpRuntime.cleanupSession(match.id);
+  tideglassPvpRuntime.cleanupSession(match.id);
   memoryHeistPvpRuntime.cleanupSession(match.id);
 }
 
@@ -419,7 +425,7 @@ export async function triggerWatchdogAbort(matchId: string): Promise<void> {
     turnBasedPvpRuntime.isSupported(match.gameId) ||
     lexiduelPvpRuntime.isSupported(match.gameId) ||
     spotPvpRuntime.isSupported(match.gameId) ||
-    penaltyClashPvpRuntime.isSupported(match.gameId) ||
+    tideglassPvpRuntime.isSupported(match.gameId) ||
     memoryHeistPvpRuntime.isSupported(match.gameId)
   ) return;
   if (match.players[0].result || match.players[1].result) return;
@@ -562,8 +568,8 @@ async function emitResolved(
         .update(matchesHistory)
         .set({
           winnerId,
-          scoreP1: p1.result?.score ?? 0,
-          scoreP2: p2.result?.score ?? 0,
+          scoreP1: p1.result?.score ?? p1.tideglassForfeit?.score ?? 0,
+          scoreP2: p2.result?.score ?? p2.tideglassForfeit?.score ?? 0,
           status: finalStatus,
           statusReason,
           endedAt: new Date(),
@@ -642,6 +648,7 @@ async function emitResolved(
     const deliverResult = (player: MatchPlayer, payload: MatchResolvedPayload) => {
       if (match.gameId === "lexiduel") lexiduelPvpRuntime.rememberResolution(player.userId, payload);
       if (match.gameId === "spot-the-difference") spotPvpRuntime.rememberResolution(player.userId, payload);
+      if (tideglassPvpRuntime.isSupported(match.gameId)) tideglassPvpRuntime.rememberResolution(player.userId, payload);
       if (player.socket.connected) player.socket.emit("matchResolved", payload);
     };
     deliverResult(p1, {
@@ -908,7 +915,7 @@ async function createMatchInternal(
     const isTurnBased = turnBasedPvpRuntime.isSupported(gameId);
     const isLexiDuel = lexiduelPvpRuntime.isSupported(gameId);
     const isSpot = spotPvpRuntime.isSupported(gameId);
-    const isPenaltyClash = penaltyClashPvpRuntime.isSupported(gameId);
+    const isTideglass = tideglassPvpRuntime.isSupported(gameId);
     const isMemoryHeist = memoryHeistPvpRuntime.isSupported(gameId);
     if (gameId === "competitive-sudoku" || gameId === "prism-drop" || gameId === "stack-tower" || gameId === "2048-blitz" || gameId === "neon-snake") {
       const names: [string, string] = [a.username, b.username];
@@ -998,19 +1005,17 @@ async function createMatchInternal(
         p2: { userId: b.userId, username: b.username, socket: b.socket },
         onComplete: (completion) => resolveSpotMatch(matchId, completion),
       });
-    } else if (isPenaltyClash) {
-      penaltyClashPvpRuntime.startSession({
+    } else if (isTideglass) {
+      tideglassPvpRuntime.startSession({
         matchId,
-        seed,
-        ...(typeof match.customRules?.rounds === "number"
-          ? { regulationKicks: match.customRules.rounds }
-          : {}),
-        ...(typeof match.customRules?.roundDurationSec === "number"
-          ? { prepDurationMs: match.customRules.roundDurationSec * 1000 }
-          : {}),
-        p1: { userId: a.userId, username: a.username, socket: a.socket },
-        p2: { userId: b.userId, username: b.username, socket: b.socket },
-        onComplete: (completion) => resolvePenaltyClashMatch(matchId, completion),
+        p1: { userId: a.userId, socket: a.socket },
+        p2: { userId: b.userId, socket: b.socket },
+        onComplete: (completion) => resolveTideglassMatch(matchId, completion),
+        onUnavailable: () => emitResolved(match, undefined, {
+          abortCode: "watchdog",
+          reason: "The chart could not be prepared. Match cancelled.",
+          statusReason: "Aborted: Tideglass chart unavailable",
+        }),
       });
     } else if (isMemoryHeist) {
       memoryHeistPvpRuntime.startSession({
@@ -1041,7 +1046,7 @@ async function createMatchInternal(
       unrefTimer(match.noShowTimer);
     }
 
-    if (!match.prism && !isTurnBased && !isLexiDuel && !isSpot && !isPenaltyClash && !isMemoryHeist) {
+    if (!match.prism && !isTurnBased && !isLexiDuel && !isSpot && !isTideglass && !isMemoryHeist) {
       const watchdogMs = effectiveArcadeWatchdogMs();
       match.watchdogTimer = setTimeout(() => {
         match.watchdogTimer = null;
@@ -1185,16 +1190,26 @@ export async function resolveSpotMatch(
   await emitResolved(match, completion.reason === "disconnect" ? lost : undefined);
 }
 
-export async function resolvePenaltyClashMatch(
+export async function resolveTideglassMatch(
   matchId: string,
-  completion: PenaltyClashMatchCompletion,
+  completion: TideglassEndedPayload,
 ): Promise<void> {
+  const match = matches.get(matchId);
+  if (!match || !tideglassPvpRuntime.isSupported(match.gameId)) return;
+  if (completion.reason === "disconnect" && completion.winnerSeat === null) {
+    await emitResolved(match, undefined, {
+      abortCode: "unready_disconnect",
+      reason: "Match cancelled because both players disconnected.",
+      statusReason: "Aborted: both Tideglass players disconnected",
+    });
+    return;
+  }
   await resolveDirectScoreMatch(matchId, completion);
 }
 
 async function resolveDirectScoreMatch(
   matchId: string,
-  completion: LexiDuelMatchCompletion | PenaltyClashMatchCompletion,
+  completion: LexiDuelMatchCompletion | TideglassEndedPayload,
 ): Promise<void> {
   const match = matches.get(matchId);
   if (!match || match.resolutionAttempts > 0) return;
@@ -1203,10 +1218,11 @@ async function resolveDirectScoreMatch(
   const { reason, winnerSeat, scoreP1, scoreP2 } = completion;
   const isForfeit = reason === "forfeit" || reason === "disconnect";
   const loser = isForfeit && winnerSeat ? (winnerSeat === "p1" ? p2 : p1) : undefined;
-  // Penalty Clash can end in a draw when both shooters time out.
-  const settlementRank = isForfeit && winnerSeat === null ? 0 : undefined;
-  p1.result = p1 === loser ? null : { score: scoreP1, reason, settlementRank };
-  p2.result = p2 === loser ? null : { score: scoreP2, reason, settlementRank };
+  if (loser && isForfeit && tideglassPvpRuntime.isSupported(match.gameId)) {
+    loser.tideglassForfeit = { score: loser === p1 ? scoreP1 : scoreP2, reason };
+  }
+  p1.result = p1 === loser ? null : { score: scoreP1, reason };
+  p2.result = p2 === loser ? null : { score: scoreP2, reason };
   await emitResolved(match, reason === "disconnect" ? loser : undefined);
 }
 
@@ -1252,11 +1268,11 @@ export async function submitScore(socket: MatchmakingSocket, payload: SubmitScor
   if (!match || match.resolutionAttempts > 0) return;
 
   if (match.prism || turnBasedPvpRuntime.isSupported(match.gameId)) return;
-  // LexiDuel, Spot, Penalty Clash, and Memory Heist are 100% server-authoritative — never accept client-reported scores.
+  // LexiDuel, Spot, Tideglass, and Memory Heist are 100% server-authoritative — never accept client-reported scores.
   if (
     lexiduelPvpRuntime.isSupported(match.gameId) ||
     spotPvpRuntime.isSupported(match.gameId) ||
-    penaltyClashPvpRuntime.isSupported(match.gameId) ||
+    tideglassPvpRuntime.isSupported(match.gameId) ||
     memoryHeistPvpRuntime.isSupported(match.gameId)
   ) return;
 
@@ -1323,7 +1339,10 @@ async function executeDisconnectForfeit(match: MatchState, disconnected: MatchPl
     turnBasedPvpRuntime.forfeitByDisconnect(match.id, disconnected.userId);
     return;
   }
-  if (penaltyClashPvpRuntime.forfeitByDisconnect(match.id, disconnected.userId)) return;
+  if (tideglassPvpRuntime.isSupported(match.gameId)) {
+    tideglassPvpRuntime.forfeitByDisconnect(match.id, disconnected.userId);
+    return;
+  }
   await emitResolved(match, disconnected);
 }
 
@@ -1386,7 +1405,7 @@ export function handleReconnect(userId: string, newSocket: MatchmakingSocket): b
   rematchManager.rebindSocket(userId, newSocket);
   for (const [matchId, match] of matches) {
     const player = playerForUserId(match, userId);
-    if (player && (!player.result || (match.prism && !match.resolutionInFlight))) {
+    if (player && (!player.result || (match.prism && !match.resolutionInFlight) || tideglassPvpRuntime.isSupported(match.gameId))) {
       // Bind before Socket.IO flushes buffered inputs for a legitimate retry.
       if (match.gameId === "lexiduel" && !supportsLexi(newSocket)) return false;
       if (match.gameId === "connect-4" && !supportsConnect(newSocket)) return false;
@@ -1412,7 +1431,7 @@ export function handleReconnect(userId: string, newSocket: MatchmakingSocket): b
       turnBasedPvpRuntime.rebindSocket(matchId, userId, newSocket);
       lexiduelPvpRuntime.rebindSocket(matchId, userId, newSocket);
       spotPvpRuntime.rebindSocket(matchId, userId, newSocket);
-      penaltyClashPvpRuntime.rebindSocket(matchId, userId, newSocket);
+      tideglassPvpRuntime.rebindSocket(matchId, userId, newSocket);
       memoryHeistPvpRuntime.rebindSocket(matchId, userId, newSocket);
       return true;
     }
@@ -1463,6 +1482,7 @@ export function handleMatchJoin(socket: MatchmakingSocket, payload: { matchId?: 
   const player = match ? playerForUserId(match, socket.data.userId) : null;
   if (!match && supportsLexi(socket) && lexiduelPvpRuntime.restoreResolvedMatch(socket, matchId)) return true;
   if (!match && spotPvpRuntime.restoreResolvedMatch(socket, matchId)) return true;
+  if (!match && tideglassPvpRuntime.restoreResolvedMatch(socket, matchId)) return true;
   if (!match || !player) {
     socket.emit("match:error", {
       matchId,
@@ -1521,7 +1541,7 @@ export function handleMatchJoin(socket: MatchmakingSocket, payload: { matchId?: 
   turnBasedPvpRuntime.rebindSocket(matchId, player.userId, socket);
   lexiduelPvpRuntime.rebindSocket(matchId, player.userId, socket);
   spotPvpRuntime.rebindSocket(matchId, player.userId, socket);
-  penaltyClashPvpRuntime.rebindSocket(matchId, player.userId, socket);
+  tideglassPvpRuntime.rebindSocket(matchId, player.userId, socket);
   memoryHeistPvpRuntime.rebindSocket(matchId, player.userId, socket);
   return true;
 }

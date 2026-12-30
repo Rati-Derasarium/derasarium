@@ -11,12 +11,14 @@ import {
   BLITZ_CHESS_AUTHORITY_VERSION,
   CHECKERS_AUTHORITY_VERSION,
   CONNECT_4_AUTHORITY_VERSION,
+  FIXED_TIMESTEP_SEC,
   GAME_MANIFESTS,
   LEXIDUEL_AUTHORITY_VERSION,
   MEMORY_HEIST_AUTHORITY_VERSION,
   NEON_SNAKE_AUTHORITY_VERSION,
   SPOT_AUTHORITY_VERSION,
-  PENALTY_CLASH_AUTHORITY_VERSION,
+  TIDEGLASS_AUTHORITY_VERSION,
+  TIDEGLASS_DURATION_MS,
   PRISM_DROP_AUTHORITY_VERSION,
   STACK_TOWER_AUTHORITY_VERSION,
   VIRTUAL_VIEWPORT,
@@ -855,7 +857,11 @@ function createDirectPvpServerPlugin(
 
 const lexiduelServerPlugin = createDirectPvpServerPlugin("lexiduel", LEXIDUEL_AUTHORITY_VERSION, 180 * 60);
 const spotServerPlugin = createDirectPvpServerPlugin("spot-the-difference", SPOT_AUTHORITY_VERSION, 300 * 60);
-const penaltyClashServerPlugin = createDirectPvpServerPlugin("penalty-clash", PENALTY_CLASH_AUTHORITY_VERSION, 180 * 60);
+const tideglassServerPlugin = createDirectPvpServerPlugin(
+  "tideglass",
+  TIDEGLASS_AUTHORITY_VERSION,
+  Math.round(TIDEGLASS_DURATION_MS / (FIXED_TIMESTEP_SEC * 1000)),
+);
 const memoryHeistServerPlugin = createDirectPvpServerPlugin("memory-heist", MEMORY_HEIST_AUTHORITY_VERSION, 300 * 60);
 
 /**
@@ -864,7 +870,7 @@ const memoryHeistServerPlugin = createDirectPvpServerPlugin("memory-heist", MEMO
  */
 export const SERVER_GAME_PLUGINS: Readonly<Record<string, ServerGamePlugin<any>>> = {
   "prism-drop": prismDropServerPlugin,
-  "penalty-clash": penaltyClashServerPlugin,
+  "tideglass": tideglassServerPlugin,
   "stack-tower": stackTowerServerPlugin,
   "2048-blitz": blitz2048ServerPlugin,
   "competitive-sudoku": sudokuServerPlugin,

@@ -1,4 +1,4 @@
-import { displayGameScore, penaltyTournamentScore } from "../packages/server/src/games/playerScores";
+import { displayGameScore } from "../packages/server/src/games/playerScores";
 import { encodeMemoryHeistMatchScore } from "../games/memory-heist/constants";
 import { encodeLexiDuelMatchScore } from "../packages/server/src/lexiduel/engine";
 import { spotRank } from "../packages/server/src/spot/scoring";
@@ -39,9 +39,12 @@ check("LexiDuel zero letter points remain visible", displayGameScore(lexi, 0), "
 check("Penalty Clash historical rank does not masquerade as goals", displayGameScore("penalty-clash", 312), null);
 check("Penalty Clash adjusted forfeit rank remains unavailable", displayGameScore("penalty-clash", 1, "receipt"), null);
 check("Legacy tournament saves are not decoded as goals", displayGameScore("penalty-clash", 312, "tournament-history"), null);
-check("New tournament receipts preserve a shutout", displayGameScore("penalty-clash", penaltyTournamentScore(0), "receipt"), 0);
-check("New tournament history preserves sudden death goals", displayGameScore("penalty-clash", penaltyTournamentScore(12), "tournament-history"), 12);
-check("Casual scores are not tournament goal receipts", displayGameScore("penalty-clash", penaltyTournamentScore(4)), null);
+check("Archived tournament receipts preserve a shutout", displayGameScore("penalty-clash", 1_000_000_000, "receipt"), 0);
+check("Archived tournament history preserves sudden death goals", displayGameScore("penalty-clash", 1_000_000_012, "tournament-history"), 12);
+check("Casual scores are not tournament goal receipts", displayGameScore("penalty-clash", 1_000_000_004), null);
+
+check("Tideglass score is the count of solved charts", displayGameScore("tideglass", 4, "receipt"), 4);
+check("Tideglass displays zero solved charts", displayGameScore("tideglass", 0, "tournament-history"), 0);
 
 const spot = "spot-the-difference";
 const spotReceipt = spotRank({ username: "Test player", totalScore: -25, totalResponseMs: 1_000, found: 0, misses: 1 });

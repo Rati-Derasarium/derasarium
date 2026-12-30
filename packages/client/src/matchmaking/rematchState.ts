@@ -2,7 +2,7 @@ import {
   LEXIDUEL_GAME_ID,
   MEMORY_HEIST_GAME_ID,
   SPOT_GAME_ID,
-  PENALTY_CLASH_GAME_ID,
+  TIDEGLASS_GAME_ID,
   REMATCH_OFFER_TTL_MS,
   REMATCH_POST_MATCH_WINDOW_MS,
   TURN_BASED_PVP_GAME_IDS,
@@ -114,9 +114,6 @@ export function getNextSeatLabelKey(gameId: string, seat?: TurnMatchSeat): strin
   if (gameId === 'checkers') {
     return seat === 'p1' ? 'rematch.sideRed' : 'rematch.sideBlack'
   }
-  if (gameId === PENALTY_CLASH_GAME_ID) {
-    return seat === 'p1' ? 'rematch.sideKickFirst' : 'rematch.sideKeepFirst'
-  }
   return null
 }
 
@@ -125,7 +122,7 @@ export function isPvpRevealGame(gameId: string): boolean {
     TURN_BASED_PVP_SET.has(gameId) ||
     gameId === LEXIDUEL_GAME_ID ||
     gameId === SPOT_GAME_ID ||
-    gameId === PENALTY_CLASH_GAME_ID ||
+    gameId === TIDEGLASS_GAME_ID ||
     gameId === MEMORY_HEIST_GAME_ID
   )
 }

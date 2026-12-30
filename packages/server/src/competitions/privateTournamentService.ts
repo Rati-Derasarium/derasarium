@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   GAME_COMPETITION_CERTIFICATIONS,
+  isCertifiedGame,
   PRIVATE_TOURNAMENT_INVITE_CODE_PATTERN,
   PRIVATE_TOURNAMENT_MAX_ACTIVE_PER_HOST,
   PRIVATE_TOURNAMENT_WAITING_MS,
@@ -13,7 +14,6 @@ import { pool } from "../db/client";
 import { getBalances } from "../wallet/ledger";
 import {
   coinTournamentsEnabled,
-  retiredTournamentGames,
   PRIVATE_COIN_TEMPLATE_PREFIX,
   tournamentLock,
   tournamentTx,
@@ -46,7 +46,7 @@ type PrivateTournamentJoinRow = {
 };
 
 function visiblePrivateTournament(row: PrivateTournamentJoinRow) {
-  return !retiredTournamentGames.has(row.game_id) || ["SETTLED", "VOIDED", "CANCELLED"].includes(row.tournament_state);
+  return isCertifiedGame(row.game_id, row.rules_version) || ["SETTLED", "VOIDED", "CANCELLED"].includes(row.tournament_state);
 }
 
 async function buildPrivateTournamentView(

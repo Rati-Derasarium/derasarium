@@ -7,7 +7,7 @@ export const games = [
   { id: 'neon-snake', title: 'Neon Snake', category: 'Arcade' },
   { id: 'blitz-chess', title: 'Blitz Chess', category: 'Board' },
   { id: '2048-blitz', title: '2048 Blitz', category: 'Arcade' },
-  { id: 'penalty-clash', title: 'Penalty Clash', category: 'Arcade' },
+  { id: 'tideglass', title: 'Tideglass', category: 'Puzzle' },
   { id: 'spot-the-difference', title: 'Spot the Difference', category: 'Puzzle' },
   { id: 'connect-4', title: 'Connect 4', category: 'Board' },
   { id: 'memory-heist', title: 'Memory Heist', category: 'Arcade' },

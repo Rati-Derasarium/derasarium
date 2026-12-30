@@ -1,4 +1,4 @@
-import { displayGameScore, penaltyTournamentScore } from '../games/playerScores';
+import { displayGameScore, isLegacyScorelessReceipt } from '../games/playerScores';
 import { logger } from '../utils/safeLogger';
 import { randomInt, randomUUID, createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
@@ -52,7 +52,7 @@ function recoverResult(gameId: string, sessions: SessionResult[]): { reason: str
   if (sessions.some(s => s.reason === 'BOTH_INACTIVE')) {
     // Recover only a matching pair of legacy or exact scoreless receipts.
     const zero = sessions[0].score;
-    return gameId === 'penalty-clash' && (zero === 0 || zero === penaltyTournamentScore(0)) &&
+    return isLegacyScorelessReceipt(gameId, zero) &&
       sessions.every(s => s.reason === 'BOTH_INACTIVE' && s.score === zero)
       ? { reason: 'PVP_FORFEIT', systemVoid: false }
       : voidResult;
@@ -88,11 +88,11 @@ export class AuthorityStore {
         if(!root||root.state!=='PLAYING'||!bracket||bracket.state!=='READY'||!bracket.player1_id||!bracket.player2_id||root.starts_at&&Date.now()<new Date(root.starts_at).getTime())throw Error('BRACKET_NOT_READY');
         readyMs=root.terms.config.readyMs;
       }else if((await c.query('SELECT 1 FROM competition_authority_runs WHERE instance_id=$1',[instanceId])).rowCount)throw Error('AUTHORITY_ALREADY_EXISTS');
-      if (bracket && inst && retiredTournamentGames.has(inst.game_id)) throw Error('TEMPLATE_RETIRED');
+      if (inst && retiredTournamentGames.has(inst.game_id)) throw Error('TEMPLATE_RETIRED');
       const plugin = inst ? getServerGamePlugin(inst.game_id) : undefined;
       if (!inst || !['LOCKED',...(bracket?['ACTIVE']:[])].includes(inst.status) || !plugin || (!bracket&&inst.participant_capacity !== 2)) throw Error('AUTHORITY_UNSUPPORTED');
       // Recovered and later slots must use the authority version frozen at entry.
-      if (bracket && inst.rules_version !== plugin.authorityVersion) {
+      if (inst.rules_version !== plugin.authorityVersion) {
         throw Error('TEMPLATE_RETIRED');
       }
       const runCapTicks = capTicks ?? defaultAuthorityCapTicks(inst.game_id);

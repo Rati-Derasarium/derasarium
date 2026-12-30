@@ -17,7 +17,6 @@ import {blitzChannel} from './blitzChannel'
 import type {BlitzArena} from '@derasarium/games/2048-blitz/arena'
 import './blitz-arena.css'
 import './blitz.css'
-import {LiveReport} from './PenaltyReport'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { PrismDropEngine } from '@derasarium/games/prism-drop/engine'
@@ -56,9 +55,10 @@ import type {
   SpotEndedPayload,
   SpotErrorPayload,
   SpotStatePayload,
-  PenaltyClashEndedPayload,
-  PenaltyClashErrorPayload,
-  PenaltyClashStatePayload,
+  TideglassEndedPayload,
+  TideglassErrorPayload,
+  TideglassStatePayload,
+  TideglassSubmitPayload,
   ServerToClientEvents,
   TurnMatchEndedPayload,
   TurnMatchErrorPayload,
@@ -85,7 +85,7 @@ import { LexiDuelMatch } from './LexiDuelMatch'
 import { MemoryHeistMatch, MemoryHeistMatchReport } from './MemoryHeistMatch'
 import { SpotReport } from './SpotReport'
 import { SpotMatch } from './SpotMatch'
-import { PenaltyClashMatch } from './PenaltyClashMatch'
+import { TideglassMatch } from './TideglassMatch'
 import { SudokuMatch, SudokuReport } from './SudokuMatch'
 import { TurnBasedPvpMatch } from './TurnBasedPvpMatch'
 
@@ -145,9 +145,9 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
   const [spotState, setSpotState] = useState<SpotStatePayload | null>(null)
   const [spotEnded, setSpotEnded] = useState<SpotEndedPayload | null>(null)
   const [spotError, setSpotError] = useState<SpotErrorPayload | null>(null)
-  const [penaltyState, setPenaltyState] = useState<PenaltyClashStatePayload | null>(null)
-  const [penaltyEnded, setPenaltyEnded] = useState<PenaltyClashEndedPayload | null>(null)
-  const [penaltyError, setPenaltyError] = useState<PenaltyClashErrorPayload | null>(null)
+  const [tideglassState, setTideglassState] = useState<TideglassStatePayload | null>(null)
+  const [tideglassEnded, setTideglassEnded] = useState<TideglassEndedPayload | null>(null)
+  const [tideglassError, setTideglassError] = useState<TideglassErrorPayload | null>(null)
   const [memoryHeistState, setMemoryHeistState] = useState<MemoryHeistStatePayload | null>(null)
   const [memoryHeistEnded, setMemoryHeistEnded] = useState<MemoryHeistEndedPayload | null>(null)
   const [memoryHeistError, setMemoryHeistError] = useState<MemoryHeistErrorPayload | null>(null)
@@ -339,7 +339,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
       clearRevealHold()
       if(kind==='round-complete'){
         if (isSudoku) setSudokuFrame(undefined)
-        binding.current=null;pvpActiveRef.current=false;pvpMatchIdRef.current=null;setPvpMatch(null);setPvpState(null);setPvpEnded(null);setPvpError(null);setLexiState(null);setLexiEnded(null);setLexiError(null);setSpotState(null);setSpotEnded(null);setSpotError(null);setPenaltyState(null);setPenaltyEnded(null);setPenaltyError(null);setMemoryHeistError(null);snapshot=null;presentation=new AuthorityPresentation();setHasSession(false);setActive(false);neutral();pendingRecovery=true;say('knockout.nextRound');void readInstance();return
+        binding.current=null;pvpActiveRef.current=false;pvpMatchIdRef.current=null;setPvpMatch(null);setPvpState(null);setPvpEnded(null);setPvpError(null);setLexiState(null);setLexiEnded(null);setLexiError(null);setSpotState(null);setSpotEnded(null);setSpotError(null);setTideglassState(null);setTideglassEnded(null);setTideglassError(null);setMemoryHeistError(null);snapshot=null;presentation=new AuthorityPresentation();setHasSession(false);setActive(false);neutral();pendingRecovery=true;say('knockout.nextRound');void readInstance();return
       }
       complete=true;pvpActiveRef.current=false;pvpMatchIdRef.current=null;setPvpMatch(null);matchStorage.removeItem(storageKey);setTerminal(true);setActive(false);setCanCancel(false);neutral()
       reportComplete()
@@ -348,6 +348,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
     flushRevealRef.current=()=>{const kind=pendingRevealRef.current;if(kind)commitReveal(kind)}
     socket.on('competition:matched',p=>{
       if(complete||exitedRef.current)return
+      if(p.gameId==='tideglass'&&p.matchId===pvpMatchIdRef.current)return
       clearRevealHold()
       pvpActiveRef.current=true
       pvpMatchIdRef.current=p.matchId
@@ -373,13 +374,13 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
       setSpotState(null)
       setSpotEnded(null)
       setSpotError(null)
-      setPenaltyState(null)
-      setPenaltyEnded(null)
-      setPenaltyError(null)
+      setTideglassState(null)
+      setTideglassEnded(null)
+      setTideglassError(null)
       setMemoryHeistState(null)
       setMemoryHeistEnded(null)
       setMemoryHeistError(null)
-      say(p.gameId==='connect-4'?'connect4Controls':p.gameId==='checkers'?'checkersControls':p.gameId==='lexiduel'?'lexiduelControls':p.gameId==='spot-the-difference'?'spotControls':p.gameId==='penalty-clash'?'penaltyClashControls':p.gameId==='memory-heist'?'memoryHeistControls':'blitzChessControls')
+      say(p.gameId==='connect-4'?'connect4Controls':p.gameId==='checkers'?'checkersControls':p.gameId==='lexiduel'?'lexiduelControls':p.gameId==='spot-the-difference'?'spotControls':p.gameId==='tideglass'?'tideglassControls':p.gameId==='memory-heist'?'memoryHeistControls':'blitzChessControls')
       void readInstance()
     })
     socket.on('turn_match:state',p=>{
@@ -440,20 +441,20 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
       setSpotErrorNonce(n => n + 1)
       setSpotError(p)
     })
-    socket.on('penalty:state',p=>{
+    socket.on('tideglass:state',p=>{
       if(complete)return
-      if(pvpMatchIdRef.current&&p.matchId!==pvpMatchIdRef.current)return
-      setPenaltyError(null)
-      setPenaltyState(p)
+      if(p.matchId!==pvpMatchIdRef.current)return
+      setTideglassError(null)
+      setTideglassState(p)
     })
-    socket.on('penalty:ended',p=>{
-      if(pvpMatchIdRef.current&&p.matchId!==pvpMatchIdRef.current)return
-      setPenaltyEnded(p)
+    socket.on('tideglass:ended',p=>{
+      if(p.matchId!==pvpMatchIdRef.current)return
+      setTideglassEnded(p)
       setActive(false)
     })
-    socket.on('penalty:error',p=>{
-      if(pvpMatchIdRef.current&&p.matchId!==pvpMatchIdRef.current)return
-      setPenaltyError(p)
+    socket.on('tideglass:error',p=>{
+      if(p.matchId!==pvpMatchIdRef.current)return
+      setTideglassError(p)
     })
     socket.on('memory_heist:state',p=>{
       if(complete)return
@@ -840,23 +841,17 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
   const syncSpot = useCallback((matchId: string) => {
     connection.current?.emit('spot:sync', { matchId })
   }, [])
-  const sendPenaltyStance = useCallback((matchId: string, kickIndex: number, keeperX: number) => {
-    connection.current?.emit('penalty:stance', { matchId, kickIndex, keeperX })
+  const submitTideglass = useCallback((payload: TideglassSubmitPayload) => {
+    const socket = connection.current
+    if (socket?.connected && pvpMatchIdRef.current === payload.matchId) socket.emit('tideglass:submit', payload)
   }, [])
-  const sendPenaltyShoot = useCallback((matchId: string, kickIndex: number, aimX: number, aimY: number, action: 'charge'|'release'|'strike') => {
-    connection.current?.emit('penalty:shoot', { matchId, kickIndex, aimX, aimY, action, power: 0, timingOffset: 0 })
+  const forfeitTideglass = useCallback((matchId: string) => {
+    const socket = connection.current
+    if (socket?.connected && pvpMatchIdRef.current === matchId) socket.emit('tideglass:forfeit', { matchId })
   }, [])
-  const sendPenaltyDive = useCallback((matchId: string, kickIndex: number, diveX: number, diveY: number) => {
-    connection.current?.emit('penalty:dive', { matchId, kickIndex, diveX, diveY })
-  }, [])
-  const skipPenaltyReplay = useCallback((matchId: string, kickIndex: number) => {
-    connection.current?.emit('penalty:skip_replay', { matchId, kickIndex })
-  }, [])
-  const forfeitPenaltyClash = useCallback((matchId: string) => {
-    connection.current?.emit('penalty:forfeit', { matchId })
-  }, [])
-  const syncPenaltyClash = useCallback((matchId: string) => {
-    connection.current?.emit('penalty:sync', { matchId })
+  const syncTideglass = useCallback((matchId: string) => {
+    const socket = connection.current
+    if (socket?.connected && pvpMatchIdRef.current === matchId) socket.emit('tideglass:sync', { matchId })
   }, [])
   const submitMemoryHeistAnswer = useCallback((matchId: string, roundIndex: number, answer: MemoryHeistAnswerChoice) => {
     connection.current?.emit('memory_heist:answer', { matchId, roundIndex, answer })
@@ -980,7 +975,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
   },[isFullscreenActive])
 
   return <>{inLobby&&renderLobby?.({instance,status,canCancel,cancel,retry:()=>refreshInstance.current?.()})}<section hidden={inLobby} className={`competition-play competition-ux${isFullscreenActive?' competition-play--fullscreen':''}`} lang={i18n.resolvedLanguage}>
-    {isFullscreenActive ? (
+    {isFullscreenActive ? (pvpMatch?.gameId !== 'tideglass' && (
       <header className="competition-play__header">
         <div className="competition-play__header-left">
           <span className="competition-play__title">{gameTitle}</span>
@@ -1023,13 +1018,13 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
           </div>
         )}
       </header>
-    ) : (
+    )) : (
       <>
         <header className="competition-play-header"><h2>{gameTitle}</h2>{!terminal&&<span className="competition-test-label">{t(terms?.currency==='COINS'?'competition.coinsLabel':'competition.testLabel')}</span>}</header>
         {roundLabel&&!terminal&&<p>{roundLabel}</p>}
       </>
     )}
-    {!isFullscreenActive&&(terminal?<>{penaltyEnded&&penaltyState&&penaltyEnded.matchId===penaltyState.matchId&&<LiveReport ended={penaltyEnded} seat={penaltyState.yourSeat}/>}<CompetitionResult instance={instance} userId={user?.id} onRetry={()=>refreshInstance.current?.()}/></>:!hasSession?<div className="competition-waiting">
+    {!isFullscreenActive&&(terminal?<CompetitionResult instance={instance} userId={user?.id} onRetry={()=>refreshInstance.current?.()}/>:!hasSession?<div className="competition-waiting">
       <h2>{t(instance?'competition.youreIn':'competition.connecting')}</h2>
       {instance?.tournament?.cycle&&<p>{t('competition.knockout.starts',{date:new Intl.DateTimeFormat(i18n.resolvedLanguage,{timeZone:instance.tournament.cycle.timezone,weekday:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(instance.tournament.cycle.startsAt)),zone:instance.tournament.cycle.timezone})}</p>}
       {terms&&<CompetitionTerms entryMinor={terms.entryFeeMinor} prizeMinor={terms.prizes?.find(p=>p.placement===1)?.amountMinor??0} currency={terms.currency}/>}
@@ -1067,19 +1062,18 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
             onForfeit={forfeitSpot}
             onSync={syncSpot}
           />
-        ) : pvpMatch.gameId === 'penalty-clash' ? (
-          <PenaltyClashMatch
+        ) : pvpMatch.gameId === 'tideglass' ? (
+          <TideglassMatch
+            key={pvpMatch.matchId}
             match={pvpMatch}
-            state={penaltyState}
-            ended={penaltyEnded}
-            error={penaltyError}
+            connected={socketConnected}
+            state={tideglassState}
+            ended={tideglassEnded}
+            error={tideglassError}
             locked={Boolean(pendingReveal)}
-            onStance={sendPenaltyStance}
-            onShoot={sendPenaltyShoot}
-            onDive={sendPenaltyDive}
-            onSkipReplay={skipPenaltyReplay}
-            onForfeit={forfeitPenaltyClash}
-            onSync={syncPenaltyClash}
+            onSubmit={submitTideglass}
+            onForfeit={forfeitTideglass}
+            onSync={syncTideglass}
           />
         ) : pvpMatch.gameId === 'memory-heist' ? (
           <MemoryHeistMatch
@@ -1175,7 +1169,6 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
         <div className="competition-play__stage-scroll">
           <div className="competition-play__result-view">
             <div className="competition-play__result-card">
-              {penaltyEnded&&penaltyState&&penaltyEnded.matchId===penaltyState.matchId&&<LiveReport ended={penaltyEnded} seat={penaltyState.yourSeat}/>}
               <CompetitionResult instance={instance} userId={user?.id} latencyVoid={latencyVoid} onRetry={() => refreshInstance.current?.()} />
             </div>
             {sudokuHistory.map(round => <SudokuReport key={round.matchId} state={round.state} replay={round.replay} />)}

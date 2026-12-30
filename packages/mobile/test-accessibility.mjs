@@ -201,34 +201,57 @@ try {
     assert.equal(policy, 'none', 'The immediate drop surface must reserve touch input')
   })
 
-  await check('Penalty Clash preserves immediate power input and reserves its hold control', async page => {
-    await button(page, 'Play Penalty Clash').tap()
-    await button(page, 'Start shootout').tap()
-    const fire = page.locator('[data-penalty-fire]')
-    await fire.waitFor()
-    assert.equal(await page.locator('.arcade-penalty-stage').evaluate(node => getComputedStyle(node).touchAction), 'none')
-    await pinchOut(page, fire, async () => {
-      assert.equal(await fire.innerText(), 'Release', 'The first contact should start charging immediately')
-    })
-    assert.equal(await viewportScale(page), 1, 'A two-contact gesture starting on the hold control must not zoom')
-    assert.equal(await fire.innerText(), 'Strike', 'Lifting the contact should leave the next strike ready')
+  await check('Tideglass offers touch and keyboard input with a reversible first move', async page => {
+    await button(page, 'Play Tideglass').tap()
+    await page.locator('[data-tide="voyage"]').tap()
+    const field = page.locator('[data-tide-board]')
+    const beacon = page.locator('[data-beacon]').first()
+    await beacon.waitFor()
+    assert.equal(await field.evaluate(node => getComputedStyle(node).touchAction), 'none')
+    assert.match(await beacon.getAttribute('aria-label'), /beacon/i)
+    const undo = page.locator('[data-tide="undo"]')
+    assert.ok(await undo.isDisabled())
+    await beacon.tap()
+    assert.ok(await undo.isEnabled())
+    await undo.tap()
+    assert.ok(await undo.isDisabled())
+    await beacon.focus()
+    await page.keyboard.press('Enter')
+    assert.ok(await undo.isEnabled())
   }, { viewport: { width: 390, height: 844 } })
 
-  await check('Penalty Clash discards an interrupted touch charge', async page => {
-    await button(page, 'Play Penalty Clash').tap()
-    await button(page, 'Start shootout').tap()
-    const fire = page.locator('[data-penalty-fire]')
-    const box = await fire.boundingBox()
+  await check('Escape dismisses only the chart menu and returns focus to the selected tile', async page => {
+    await button(page, 'Play Tideglass').tap()
+    await page.locator('[data-tide="voyage"]').tap()
+    const beacon = page.locator('[data-beacon][tabindex="0"]')
+    await beacon.focus()
+    await page.keyboard.press('Enter')
+    // Open without moving focus from the board, as with a keyboard shortcut.
+    await button(page, 'Chart menu').evaluate(control => control.click())
+    await page.getByRole('dialog', { name: 'Chart paused' }).waitFor()
+    await page.keyboard.press('Escape')
+    await nextFrame(page)
+    assert.equal(await page.getByRole('dialog').count(), 0, 'Dismissing a chart dialog should not open Leave game')
+    await expectFocus(beacon, 'The selected beacon must regain keyboard focus')
+    assert.ok(await page.locator('[data-tide="undo"]').isEnabled())
+  }, { viewport: { width: 390, height: 844 } })
+
+  await check('Tideglass discards an interrupted touch without recording a move', async page => {
+    await button(page, 'Play Tideglass').tap()
+    await page.locator('[data-tide="voyage"]').tap()
+    const beacon = page.locator('[data-beacon]').first()
+    const box = await beacon.boundingBox()
     assert.ok(box)
     const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     const cdp = await page.context().newCDPSession(page)
     try {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
-      assert.equal(await fire.innerText(), 'Release')
+      await page.locator('[data-tide-board][data-drawing]').waitFor()
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
-      assert.equal(await fire.innerText(), 'Hold for power')
-      await fire.tap()
-      assert.equal(await fire.innerText(), 'Strike')
+      assert.equal(await page.locator('[data-tide-board][data-drawing]').count(), 0)
+      assert.ok(await page.locator('[data-tide="undo"]').isDisabled())
+      await beacon.tap()
+      assert.ok(await page.locator('[data-tide="undo"]').isEnabled())
     } finally {
       await cdp.detach()
     }

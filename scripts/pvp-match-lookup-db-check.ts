@@ -8,7 +8,9 @@ import { TEST_ARCADE } from "./legacy-arcade-fixture.ts";
 // T18 (finished match removed from memory still fetchable by participants from DB, 404 for others).
 // Runs ONLY through guarded scripts/run-regression.mjs against loopback *_test PostgreSQL.
 import "./require-disposable-test-database.ts";
-import { BLITZ_CHESS_AUTHORITY_VERSION as chessVersion } from "@derasarium/shared";
+import { BLITZ_CHESS_AUTHORITY_VERSION as chessVersion, TIDEGLASS_GAME_ID, type MatchResolvedPayload, type TideglassEndedPayload, type TideglassStatePayload } from "@derasarium/shared";
+import { neighbors } from "../games/tideglass/rules.ts";
+import { getUserSeekKey, makeQueueKey } from "../packages/server/src/matchmaking/queue.ts";
 
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -51,10 +53,54 @@ type TrackedClient = {
   userId: string;
   socket: ClientSocket;
   matched: Array<{ matchId: string; gameId: string; seed: number; submittedScore?: number; opponentUsername: string }>;
-  matchResolved: Array<{ matchId: string; outcome: string }>;
+  matchResolved: MatchResolvedPayload[];
   matchErrors: Array<{ matchId: string; code: string; message: string }>;
   turnStates: Array<{ matchId: string; yourSeat: string; activeTurn: string }>;
 };
+
+// Exercise the opening chart through the same public cells a player sees.
+// No server seed, stored answer or test-only scoring path is available.
+function solveOpeningChart(puzzle: TideglassStatePayload["puzzle"]): number[][] {
+  const { cols, rows, pairs, blocked } = puzzle;
+  if (cols !== 5 || rows !== 5 || pairs.length !== 3) throw new Error("Expected the small Tideglass opener");
+  const reserved = new Map<number, number>();
+  pairs.forEach(({ start, end, via }, index) => {
+    for (const id of [start, end, ...via]) reserved.set(id, index);
+  });
+  const used = new Set(blocked);
+  const paths: number[][] = pairs.map(() => []);
+  function join(index: number): boolean {
+    if (index === pairs.length) return used.size === cols * rows;
+    const { start, end, via } = pairs[index];
+    const path = paths[index];
+    function extend(id: number): boolean {
+      if (used.has(id) || (reserved.has(id) && reserved.get(id) !== index)) return false;
+      used.add(id);
+      path.push(id);
+      const done = id === end
+        ? via.every(lens => path.includes(lens)) && join(index + 1)
+        : neighbors(id, cols, rows).some(extend);
+      if (done) return true;
+      used.delete(id);
+      path.pop();
+      return false;
+    }
+    return extend(start);
+  }
+  if (!join(0)) throw new Error("Unable to solve the Tideglass opener");
+  return paths;
+}
+
+// Ratings load before the FIFO lock. Observe the actual seek so even slower
+// local database reads cannot invert the two seats in these lookup tests.
+async function queueInOrder(gameId: string, first: TrackedClient, second: TrackedClient): Promise<void> {
+  const payload = { gameId, currency: "COINS", stake: 0 } as const;
+  first.socket.emit("joinQueue", payload);
+  if (!await waitUntil(() => getUserSeekKey(first.userId) === makeQueueKey(gameId))) {
+    throw new Error("First player never entered the " + gameId + " queue");
+  }
+  second.socket.emit("joinQueue", payload);
+}
 
 async function main() {
   const runPrefix = `pvp2_${randomUUID().slice(0, 8)}`;
@@ -147,9 +193,7 @@ async function main() {
     const cCarol = await connectSocket({ token: carol.token }, carol.userId);
 
     // Pair Alice and Bob into a real active arcade match (TEST_ARCADE)
-    cAlice.socket.emit("joinQueue", { gameId: TEST_ARCADE, currency: "COINS", stake: 0 });
-    await sleep(60);
-    cBob.socket.emit("joinQueue", { gameId: TEST_ARCADE, currency: "COINS", stake: 0 });
+    await queueInOrder(TEST_ARCADE, cAlice, cBob);
     const matched = await waitUntil(() => cAlice.matched.length === 1 && cBob.matched.length === 1);
     const matchId = cAlice.matched[0]?.matchId ?? "";
     const matchSeed = cAlice.matched[0]?.seed;
@@ -297,9 +341,7 @@ async function main() {
       const c1 = await connectSocket({ token: p1.token }, p1.userId);
       const c2 = await connectSocket({ token: p2.token }, p2.userId);
 
-      c1.socket.emit("joinQueue", { gameId: "blitz-chess", currency: "COINS", stake: 0 });
-      await sleep(60);
-      c2.socket.emit("joinQueue", { gameId: "blitz-chess", currency: "COINS", stake: 0 });
+      await queueInOrder("blitz-chess", c1, c2);
       const chessMatched = await waitUntil(() => c1.matched.length === 1 && c2.matched.length === 1);
       const chessMatchId = c1.matched[0]?.matchId ?? "";
 
@@ -374,6 +416,85 @@ async function main() {
         second.matchResolved.length === 1 && second.matchResolved[0].outcome === "win");
     }
 
+    // Tideglass restores the viewer's own chart over the controller socket.
+    // HTTP carries the match envelope and settled result, never chart data.
+    {
+      const a = await createUser("tide1");
+      const b = await createUser("tide2");
+      const first = await connectSocket({ token: a.token }, a.userId);
+      const second = await connectSocket({ token: b.token }, b.userId);
+      const states: TideglassStatePayload[] = [];
+      const rival: TideglassStatePayload[] = [];
+      const leaked: TideglassStatePayload[] = [];
+      first.socket.on("tideglass:state", state => states.push(state));
+      second.socket.on("tideglass:state", state => rival.push(state));
+      cCarol.socket.on("tideglass:state", state => leaked.push(state));
+
+      await queueInOrder(TIDEGLASS_GAME_ID, first, second);
+      const ready = await waitUntil(() => states.length > 0 && rival.length > 0);
+      const id = first.matched[0]?.matchId ?? "";
+      check("Tideglass countdown has two personal seats and no playable board",
+        ready && !!id && second.matched[0]?.matchId === id && states[0].yourSeat === "p1" && rival[0].yourSeat === "p2" &&
+        [states[0], rival[0]].every(s => s.matchId === id && s.phase === "countdown" && !s.puzzle.pairs.length));
+
+      const live = await fetchMatch(id, { Cookie: a.cookie });
+      const outsider = await fetchMatch(id, { Cookie: carol.cookie });
+      const unknown = await fetchMatch(runPrefix + "_no_race", { Cookie: carol.cookie });
+      cCarol.socket.emit("match:join", { matchId: id });
+      check("Tideglass lookup keeps the chart private and hides the match from other players",
+        live.status === 200 && live.json?.match?.gameId === TIDEGLASS_GAME_ID && live.json.match.status === "ACTIVE" &&
+        live.json.match.result === null && !live.rawText.includes('"puzzle"') && outsider.status === 404 &&
+        unknown.status === 404 && outsider.rawText === unknown.rawText &&
+        await waitUntil(() => cCarol.matchErrors.some(m => m.matchId === id && m.code === "NOT_FOUND")));
+
+      const started = await waitUntil(() => states.some(s => s.phase === "playing") && rival.some(s => s.phase === "playing"), 7_000);
+      const chart = states.find(s => s.phase === "playing");
+      const beforeJoin = states.length;
+      first.socket.emit("match:join", { matchId: id });
+      const restored = await waitUntil(() => states.length > beforeJoin);
+      check("Rejoining Tideglass preserves the live chart, seat and deadline without leaking a spectator board",
+        started && restored && !!chart?.puzzle.pairs.length && states[beforeJoin].yourSeat === "p1" &&
+        states[beforeJoin].endsAtMs === chart.endsAtMs && !leaked.length &&
+        JSON.stringify(states[beforeJoin].puzzle) === JSON.stringify(chart.puzzle));
+
+      if (!chart) throw new Error("Missing live Tideglass chart");
+      const ended: TideglassEndedPayload[] = [];
+      second.socket.on("tideglass:ended", result => ended.push(result));
+      second.socket.emit("tideglass:submit", { matchId: id, round: 0, paths: solveOpeningChart(chart.puzzle) });
+      check("The departing player has a verified lead before forfeiting",
+        await waitUntil(() => rival.some(s => s.score === 1) && states.some(s => s.opponentScore === 1)));
+      second.socket.emit("tideglass:forfeit", { matchId: id });
+      const settled = await waitUntil(() => first.matchResolved.length > 0 && second.matchResolved.length > 0);
+      const won = await fetchMatch(id, { Cookie: a.cookie });
+      const lost = await fetchMatch(id, { Cookie: b.cookie });
+      check("A Tideglass forfeit gives both participants the same result over HTTP and socket",
+        settled && first.matchResolved.length === 1 && second.matchResolved.length === 1 &&
+        first.matchResolved[0].outcome === "win" && second.matchResolved[0].outcome === "loss" &&
+        won.json?.match?.result?.outcome === "win" && lost.json?.match?.result?.outcome === "loss" &&
+        !getActiveMatchesSummary().some(match => match.matchId === id) && !leaked.length);
+      const forfeiter = second.matchResolved[0]?.you;
+      const reported = first.matchResolved[0]?.opponent;
+      check("Tideglass keeps the forfeiting player's accepted chart on both receipts and in history",
+        ended[0]?.winnerSeat === "p1" && ended[0].scoreP1 === 0 && ended[0].scoreP2 === 1 &&
+        forfeiter?.status === "forfeited" && forfeiter.score === 1 &&
+        reported?.status === "forfeited" && reported.score === 1 &&
+        won.json?.match?.status === "FORFEITED" && won.json.match.result?.opponentScore === 1 &&
+        lost.json?.match?.result?.yourScore === 1 && lost.json.match.result.opponentScore === 0);
+      second.socket.emit("match:join", { matchId: id });
+      check("Restoring the forfeiter receipt preserves the loss and score without a rematch window",
+        await waitUntil(() => second.matchResolved.length === 2) &&
+        second.matchResolved[1].outcome === "loss" && second.matchResolved[1].you.score === 1 &&
+        !second.matchResolved[1].canRematch);
+      const observerReceipts = cCarol.matchResolved.length;
+      cCarol.socket.emit("tideglass:sync", { matchId: id });
+      cCarol.socket.emit("match:join", { matchId: id + "_missing" });
+      first.socket.emit("tideglass:sync", { matchId: id });
+      check("Only participants can sync a settled Tideglass receipt after the live match is removed",
+        await waitUntil(() => first.matchResolved.length === 2 && cCarol.matchErrors.some(m => m.matchId === id + "_missing")) &&
+        first.matchResolved[1].opponent.score === 1 && first.matchResolved[1].outcome === "win" &&
+        !first.matchResolved[1].canRematch && cCarol.matchResolved.length === observerReceipts && !leaked.length);
+    }
+
     // -----------------------------------------------------------------------
     // T13: Guest participant allowed (HTTP + socket); guest non-participant rejected
     // -----------------------------------------------------------------------
@@ -390,9 +511,7 @@ async function main() {
       const cGuest2 = await connectSocket({ guestTicket: guestTicket2 }, guestId2);
 
       // Pair host & guest1 into a free-play legacy arcade match (guest stake=0)
-      cHost.socket.emit("joinQueue", { gameId: TEST_ARCADE, currency: "COINS", stake: 0 });
-      await sleep(60);
-      cGuest1.socket.emit("joinQueue", { gameId: TEST_ARCADE, currency: "COINS", stake: 0 });
+      await queueInOrder(TEST_ARCADE, cHost, cGuest1);
       const guestMatched = await waitUntil(() => cHost.matched.length === 1 && cGuest1.matched.length === 1);
       const guestMatchId = cGuest1.matched[0]?.matchId ?? "";
 

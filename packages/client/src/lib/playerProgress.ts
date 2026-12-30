@@ -1,7 +1,7 @@
 import {snakeBook,snakeBadges} from './snakeProgress'
 import {blitzBook,blitzBadges} from './blitzProgress'
 import {towerBook,towerBadges} from './towerProgress'
-import {penaltyProgress} from './penaltyProgress'
+import { tideglassProgress } from '@derasarium/games/tideglass/records'
 import type { GameOverPayload } from '@derasarium/shared'
 import { GAME_MANIFESTS, type GameManifest, type MatchResolvedPayload } from '@derasarium/shared'
 
@@ -130,7 +130,7 @@ export function readProgress(identity: string, today = localDay()): PlayerProgre
       ...snakeBadges(snakeBook(progressPrefix(identity))),
       ...blitzBadges(blitzBook(progressPrefix(identity))),
       ...towerBadges(towerBook(progressPrefix(identity))).map(([title,value,target],i)=>({id:'stack-'+i,title,description:'Stack Tower · Endless, Blitz or duel',value,target})),
-      ...penaltyProgress(progressPrefix(identity)),
+      ...tideglassProgress(progressPrefix(identity)),
       { id:'light',title:'First light',description:'Clear a line in Prism Drop practice.',value:prismValue(identity,'lines'),target:1 },
       { id:'refraction',title:'Perfect refraction',description:'Empty the Prism Drop board in practice.',value:prismValue(identity,'perfect'),target:1 },
       { id:'quad',title:'Quad master',description:'Clear ten Quads in practice.',value:prismValue(identity,'quads'),target:10 },

@@ -13,5 +13,5 @@ export const instructions: Record<Game['id'], string> = {
   'prism-drop': 'Move and rotate the falling pieces to fill rows. Use Hold to save a piece for later or Drop piece to place it immediately.',
   '2048-blitz': 'Swipe or use the arrows to slide all tiles. Equal tiles merge into a bigger one. Build your largest tile in a corner.',
   'memory-heist': 'Study the scene before it disappears. Answer questions about the objects or tap the blueprint to mark the diamond’s location.',
-  'penalty-clash': 'Tap to aim, hold and release to set power, then strike when the meter reaches gold. As keeper, tap a zone to dive.',
+  'tideglass': 'Drag or tap neighboring hexes to link matching beacons through their lenses. Light every usable hex without crossing routes or touching reefs.',
 }

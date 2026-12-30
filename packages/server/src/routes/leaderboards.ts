@@ -10,7 +10,7 @@ import {
   type LeaderboardSort,
 } from "@derasarium/shared";
 import { pool } from "../db/client";
-import { displayGameScore, PENALTY_GOALS_BASE } from "../games/playerScores";
+import { displayGameScore } from "../games/playerScores";
 import { createRateLimiterMiddleware } from "../utils/rateLimiter";
 import { logger } from "../utils/safeLogger";
 
@@ -40,12 +40,8 @@ const VERIFIED_SCORES_CTE = `
       AND r.score > 0
   ),
   verified_scores AS (
-    -- Only exact, positive goals qualify. Never rank a storage marker as points.
-    SELECT *, CASE WHEN game_id = 'penalty-clash'
-      THEN score - ${PENALTY_GOALS_BASE} ELSE score END AS sort_score
+    SELECT *, score AS sort_score
     FROM raw_scores
-    WHERE game_id <> 'penalty-clash' OR
-      (official AND score > ${PENALTY_GOALS_BASE} AND score < ${2 * PENALTY_GOALS_BASE})
   )
 `;
 

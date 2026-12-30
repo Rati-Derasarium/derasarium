@@ -4,8 +4,8 @@ import { VIRTUAL_VIEWPORT, type GameOverPayload } from '@derasarium/shared';
 import { describePracticeResult, isPracticeAbandoned } from '../packages/client/src/game-loader/practiceResult';
 import { PrismDropModule } from '../games/prism-drop';
 import { PrismDropEngine } from '../games/prism-drop/engine';
-import { PenaltyClashModule } from '../games/penalty-clash';
-import { PenaltyClashEngine } from '../games/penalty-clash/engine';
+import { TideglassModule } from '../games/tideglass';
+import { TideglassEngine } from '../games/tideglass/engine';
 import { StackTowerModule } from '../games/stack-tower';
 import { StackTowerEngine } from '../games/stack-tower/engine';
 import { Blitz2048Module, BlitzRun } from '../games/2048-blitz';
@@ -103,7 +103,7 @@ replaceGlobal('clearTimeout', (id: number) => { timers.delete(id); });
 try {
   for (const [name, Module, Engine] of [
     ['prism-drop', PrismDropModule, PrismDropEngine],
-    ['penalty-clash', PenaltyClashModule, PenaltyClashEngine],
+    ['tideglass', TideglassModule, TideglassEngine],
     ['stack-tower', StackTowerModule, StackTowerEngine],
     ['2048-blitz', Blitz2048Module, Blitz2048Engine],
     ['neon-snake', NeonSnakeModule, NeonSnakeEngine],
@@ -237,10 +237,10 @@ try {
     describePracticeResult({ ...result, practiceOutcome: {
       game: 'checkers', outcome: 'opponent_win', allPiecesCaptured: false,
     } }).headline === 'Black wins · Red has no legal move');
-  check('Penalty Clash: a shootout result shows goals separately from points',
+  check('Tideglass: sprint result reports completed charts',
     describePracticeResult({ ...result, practiceOutcome: {
-      game: 'penalty-clash', won: true, cause: 'early_clinch', goals: 4, opponentGoals: 2, saves: 1,
-    } }).headline === 'You won 4–2');
+      game: 'tideglass', charts: 2, links: 6, moves: 8, hints: 0, mode: 'Sprint',
+    } }).headline === '2 charts lit');
   check('Memory Heist: the completed result includes correct answers out of the full run',
     describePracticeResult({ ...result, reason: 'completed', practiceSummary: { correct: 2, total: 4, points: 1230 } }).summary ===
     '2 of 4 correct');

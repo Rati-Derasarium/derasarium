@@ -11,11 +11,9 @@
     "./prism-drop/input": "./prism-drop/input.ts",
     "./prism-drop/controls-ui": "./prism-drop/controls-ui.ts",
     "./prism-drop/audio": "./prism-drop/audio.ts",
-    "./penalty-clash/engine": "./penalty-clash/engine.ts",
-    "./penalty-clash/constants": "./penalty-clash/constants.ts",
-    "./penalty-clash/scene": "./penalty-clash/scene.ts",
-    "./penalty-clash/audio": "./penalty-clash/audio.ts",
-    "./penalty-clash/rules": "./penalty-clash/rules.ts",
+    "./tideglass/engine": "./tideglass/engine.ts",
+    "./tideglass/records": "./tideglass/records.ts",
+    "./tideglass/rules": "./tideglass/rules.ts",
     "./stack-tower/rules": "./stack-tower/rules.ts",
     "./stack-tower/scene": "./stack-tower/scene.ts",
     "./stack-tower/audio": "./stack-tower/audio.ts",
@@ -41,9 +39,9 @@
       "import": "./prism-drop/index.ts",
       "default": "./prism-drop/index.ts"
     },
-    "./penalty-clash": {
-      "import": "./penalty-clash/index.ts",
-      "default": "./penalty-clash/index.ts"
+    "./tideglass": {
+      "import": "./tideglass/index.ts",
+      "default": "./tideglass/index.ts"
     },
     "./stack-tower": {
       "import": "./stack-tower/index.ts",

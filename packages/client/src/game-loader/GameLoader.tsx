@@ -1,9 +1,6 @@
 import {lazy,Suspense} from 'react'
 import {TowerMenu,TowerReport} from './TowerReport'
 import {saveTower,towerBook} from '../lib/towerProgress'
-import {PenaltyMenu,PenaltyReport} from './PenaltyReport'
-import type {Training} from '@derasarium/games/penalty-clash/engine'
-import {savePenalty} from '../lib/penaltyProgress'
 import {progressPrefix} from '../lib/playerProgress'
 import { PrismAcademy, PrismReport, type PrismMode } from './PrismAcademy'
 import { prismValue, savePrismRun } from '../lib/playerProgress'
@@ -12,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   LEXIDUEL_GAME_ID,
   SPOT_GAME_ID,
+  TIDEGLASS_GAME_ID,
   type GameModule,
   type GameModuleFactory,
   type GameOverPayload,
@@ -42,6 +40,7 @@ const ChessPractice=lazy(()=>import('./ChessPractice'))
 const SnakePractice=lazy(()=>import('./SnakePractice'))
 const MemoryHeistPractice = lazy(() => import('./MemoryHeistPractice'))
 const SudokuPractice = lazy(() => import('./SudokuPractice'))
+const TideglassPractice = lazy(() => import('./TideglassPractice'))
 const BlitzPractice=lazy(()=>import('./BlitzPractice'))
 export default function GameLoader(props:GameLoaderProps){
  if(props.gameId==='connect-4')return <Suspense fallback={<p>Loading Connect 4…</p>}>{props.identity?<ConnectPractice key={props.identity} identity={props.identity} exit={props.onExit} invite={props.onPlayWithFriend}/>:<button onClick={props.onExit}>Exit</button>}</Suspense>
@@ -59,13 +58,16 @@ export default function GameLoader(props:GameLoaderProps){
      {props.identity ? <MemoryHeistPractice key={props.identity} identity={props.identity} exit={props.onExit} invite={props.onPlayWithFriend} /> : <button onClick={props.onExit}>Exit</button>}
    </Suspense>
  )
+ if (props.gameId === TIDEGLASS_GAME_ID) return (
+   <Suspense fallback={<p>Loading Tideglass…</p>}>
+     <TideglassPractice key={props.identity} identity={props.identity} onExit={props.onExit} onPlayWithFriend={props.onPlayWithFriend} />
+   </Suspense>
+ )
  return <OtherPractice {...props}/>
 }
 function OtherPractice({ identity=null, createModule, gameTitle, gameId, onExit, onPlayWithFriend }: GameLoaderProps) {
   const tower=gameId==='stack-tower'
   const [towerMode,selectTower]=useState('')
-  const penalty=gameId==='penalty-clash'
-  const [training,train]=useState<{mode:Training,d:number}>()
   const prism = gameId === 'prism-drop'
   const [mode,setMode] = useState<PrismMode|null>(null)
   const [best,setBest] = useState(0)
@@ -82,7 +84,7 @@ function OtherPractice({ identity=null, createModule, gameTitle, gameId, onExit,
   const resultCopy = result ? describePracticeResult(result) : null
 
   const mount = useCallback((sameSeed?:number) => {
-    if ((tower&&!towerMode)||(penalty&&!training) || isCustomPractice || (prism && !mode)) return
+    if ((tower&&!towerMode) || isCustomPractice || (prism && !mode)) return
     const container = containerRef.current
     if (!container) return
     try {
@@ -99,7 +101,6 @@ function OtherPractice({ identity=null, createModule, gameTitle, gameId, onExit,
         container.dataset.towerMode=towerMode
         container.dataset.towerBest=String(height)
       }
-      if(training){container.dataset.training=training.mode;container.dataset.difficulty=String(training.d)}
       const mod = createModule()
       moduleRef.current = mod
       mod.addEventListener('gameOver', (event) => {
@@ -111,8 +112,6 @@ function OtherPractice({ identity=null, createModule, gameTitle, gameId, onExit,
         }
         const k=outcome.practiceOutcome
         if(player&&owner.current===player&&towerMode&&k?.game==='stack-tower'&&k.stats)saveTower(progressPrefix(player),{id:crypto.randomUUID(),stats:k.stats,mode:towerMode})
-        if(player&&owner.current===player&&training&&k?.game==='penalty-clash'&&k.history&&training.mode!=='Tutorial')
-          savePenalty(progressPrefix(player),{seat:'p1',history:k.history,full:training.mode==='Shootout',won:k.won,id:crypto.randomUUID()})
         setResult(outcome)
       })
       // Each practice mount picks a fresh starting seed for the engine.
@@ -124,7 +123,7 @@ function OtherPractice({ identity=null, createModule, gameTitle, gameId, onExit,
       if (gameId) trackActivity('load_failure', gameId)
       throw error
     }
-  }, [createModule, end, gameId, isCustomPractice, start, mode, prism,penalty,training,tower,towerMode])
+  }, [createModule, end, gameId, isCustomPractice, start, mode, prism,tower,towerMode])
 
   const destroyModule = useCallback(() => {
     const mod = moduleRef.current
@@ -157,7 +156,7 @@ function OtherPractice({ identity=null, createModule, gameTitle, gameId, onExit,
     if (!result) return
 
     function handleKeyDown(e: KeyboardEvent) {
-      if ((prism||penalty||tower) && (e.repeat || ((e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) && e.code!=='Escape'))) return
+      if ((prism||tower) && (e.repeat || ((e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) && e.code!=='Escape'))) return
       if (e.code === 'Space' || e.code === 'KeyR' || e.code === 'Enter') {
         e.preventDefault()
         handlePlayAgain()
@@ -169,7 +168,7 @@ function OtherPractice({ identity=null, createModule, gameTitle, gameId, onExit,
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [handlePlayAgain, onExit, result, prism,penalty,tower])
+  }, [handlePlayAgain, onExit, result, prism,tower])
 
   return (
     <div className="ac-game-shell" data-practice={gameId}>
@@ -189,7 +188,6 @@ function OtherPractice({ identity=null, createModule, gameTitle, gameId, onExit,
 
       <div ref={containerRef} className="ac-game-shell__stage">
         {tower&&!towerMode&&<TowerMenu prefix={identity?progressPrefix(identity):''} play={selectTower}/>}
-        {penalty&&!training&&<PenaltyMenu identity={identity} play={(m,d)=>train({mode:m,d})}/>}
         {prism && !mode && identity && <PrismAcademy play={setMode} best={prismValue(identity,'blitz')}/>}
         {isLexiDuel && <LexiDuelPractice onExit={onExit} onPlayWithFriend={onPlayWithFriend} />}
         {isSpot && <SpotPractice onExit={onExit} onPlayWithFriend={onPlayWithFriend} />}
@@ -207,13 +205,6 @@ function OtherPractice({ identity=null, createModule, gameTitle, gameId, onExit,
         </div>
         {['Endless','Blitz'].includes(towerMode)&&<ProgressReceipt gameId="stack-tower"/>}
         </div></div>
-      ):training&&result?.practiceOutcome?.game==='penalty-clash' ? (
-        <div className="pc-report-wrap"><div style={{maxWidth:'100%'}}>
-        <PenaltyReport seat="p1" history={result.practiceOutcome.history??[]} won={result.practiceOutcome.won} title={training.mode==='Shootout'||training.mode==='Pressure'?undefined:training.mode==='Tutorial'?'Tutorial complete':result.practiceOutcome.won?'Drill passed':'Keep training'} reason={training.mode==='Shootout'||training.mode==='Pressure'?result.practiceOutcome.cause:training.mode==='Tutorial'?'Both roles':training.mode}/>
-        <div className="pc-report pc-actions"><button className="pc-primary" onClick={handlePlayAgain}>Play again</button>
-        <button onClick={()=>{destroyModule();setResult(null);train(undefined)}}>Training ground</button>
-        {onPlayWithFriend&&<button onClick={onPlayWithFriend}>Challenge a friend</button>}<button onClick={onExit}>Back to hub</button>
-        {training.mode!=='Tutorial'&&<ProgressReceipt gameId="penalty-clash"/>}</div></div></div>
       ) : prism && mode && result?.practiceOutcome?.game==='prism-drop' ? (
         <PrismReport mode={mode} best={best} result={result} again={handlePlayAgain} exit={onExit} invite={onPlayWithFriend}
           menu={()=>{destroyModule();setResult(null);setMode(null)}}

@@ -3,11 +3,6 @@
   touch-action: pinch-zoom;
 }
 
-/* Aiming or diving starts on the first contact once the shootout is in play. */
-.mobile-player .mobile-arcade .arcade-penalty-stage:has(.arcade-penalty-status) {
-  touch-action: none;
-}
-
 /* Tablet practice workspaces share the insets of the mobile player. */
 @media (min-width: 47rem) and (min-height: 36rem) {
   .mobile-player .mobile-game {
@@ -89,12 +84,6 @@
     gap: 0.5rem;
   }
 
-  .mobile-player .mobile-arcade .arcade-penalty-zones { gap: 0.5rem; }
-  .mobile-player .mobile-arcade .arcade-penalty-status {
-    inset-block-start: 0.9rem;
-    font-size: var(--font-size-md);
-  }
-
   .mobile-player .offline-board:not(:has(> .mobile-result)) {
     --board-width: clamp(20rem, 100dvh - 10rem - var(--safe-top) - var(--safe-bottom), 38rem);
     --practice-board-panel: clamp(12rem, 24vw, 19rem);
@@ -131,15 +120,6 @@
     justify-self: center;
   }
 
-  .mobile-player .mobile-arcade .arcade-penalty-stage {
-    grid-area: 2 / 1;
-    width: min(100%, max(9rem, (100dvh - var(--mobile-top-height) - var(--safe-top) - var(--safe-bottom) - 5.9rem) * var(--practice-pitch-ratio, 1.24)));
-  }
-
-  .mobile-player .mobile-arcade .arcade-work--penalty .arcade-stats { grid-area: 1 / 1; }
-  .mobile-player .mobile-arcade .arcade-penalty-controls { grid-area: 1 / 2 / span 2; }
-  .mobile-player .mobile-arcade .arcade-penalty-zones .mobile-btn { padding-block: 0.2rem; }
-
   .mobile-player .mobile-arcade :is(.arcade-snake-stage, .arcade-heist-stage) {
     width: min(100%, (100dvh - var(--mobile-top-height) - var(--safe-top) - var(--safe-bottom) - 1.6rem) * 16 / 9);
   }
@@ -170,10 +150,6 @@
   }
 }
 
-@media (orientation: landscape) and (min-width: 42rem) and (max-height: 35.99rem) {
-  .mobile-player .mobile-arcade .arcade-penalty-stage { --practice-pitch-ratio: 1.55; }
-}
-
 .local-lexi .ld-key,
 .local-lexi .ld-settings summary {
   min-height: 2.75rem;
@@ -198,4 +174,9 @@
   }
 
   .local-lexi .ld-rules .ld-settings__panel { inset-inline: 0 auto; }
+}
+
+.mobile-player .mobile-arcade[data-arcade-game='tideglass'] {
+  height: calc(100dvh - var(--mobile-top-height) - var(--safe-top) - 1px);
+  padding: 0;
 }

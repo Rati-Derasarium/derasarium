@@ -10,7 +10,6 @@ import './blitz-arena.css'
 import './blitz.css'
 import type {StackTowerModule} from '@derasarium/games/stack-tower'
 import {TowerDuelReport} from './TowerReport'
-import {LiveReport} from './PenaltyReport'
 import { playPrismResult } from '@derasarium/games/prism-drop/audio'
 import type { PrismDropModule } from '@derasarium/games/prism-drop'
 import { completedMatch } from '../lib/playerProgress'
@@ -24,7 +23,7 @@ import {
   LEXIDUEL_GAME_ID,
   MEMORY_HEIST_GAME_ID,
   SPOT_GAME_ID,
-  PENALTY_CLASH_GAME_ID,
+  TIDEGLASS_GAME_ID,
   TURN_BASED_PVP_GAME_IDS,
   type GameModule,
   type GameModuleFactory,
@@ -68,7 +67,7 @@ import { LexiDuelMatch } from './LexiDuelMatch'
 import { SpotReport } from './SpotReport'
 import { MemoryHeistMatch, MemoryHeistMatchReport } from './MemoryHeistMatch'
 import { SpotMatch } from './SpotMatch'
-import { PenaltyClashMatch } from './PenaltyClashMatch'
+import { TideglassMatch } from './TideglassMatch'
 import { TurnBasedPvpMatch } from './TurnBasedPvpMatch'
 import { RatingBadge, RatingDeltaBadge } from '../components/RatingBadge'
 
@@ -172,9 +171,9 @@ function LegacyMatchLoader({
     spotState,
     spotEnded,
     spotError,
-    penaltyState,
-    penaltyEnded,
-    penaltyError,
+    tideglassState,
+    tideglassEnded,
+    tideglassError,
     memoryHeistState,
     memoryHeistEnded,
     memoryHeistError,
@@ -192,12 +191,9 @@ function LegacyMatchLoader({
     sendSpot,
     forfeitSpot,
     syncSpot,
-    sendPenaltyStance,
-    sendPenaltyShoot,
-    sendPenaltyDive,
-    skipPenaltyReplay,
-    forfeitPenaltyClash,
-    syncPenaltyClash,
+    submitTideglass,
+    forfeitTideglass,
+    syncTideglass,
     sendMemoryHeistAnswer,
     forfeitMemoryHeist,
     syncMemoryHeist,
@@ -297,7 +293,7 @@ function LegacyMatchLoader({
         destroyModule()
         return { kind: 'awaiting-opponent', match, yourScore: submittedScore }
       }
-      if (canStart && (match.gameId === LEXIDUEL_GAME_ID || match.gameId === SPOT_GAME_ID)) return { kind: 'playing', match }
+      if (canStart && (match.gameId === LEXIDUEL_GAME_ID || match.gameId === SPOT_GAME_ID || match.gameId === TIDEGLASS_GAME_ID)) return { kind: 'playing', match }
       return canStart ? { kind: 'countdown', match, count: COUNTDOWN_START } : prev
     })
   }, [match, onMatched])
@@ -350,7 +346,7 @@ function LegacyMatchLoader({
         TURN_BASED_PVP_GAMES.has(gameId) ||
         gameId === LEXIDUEL_GAME_ID ||
         gameId === SPOT_GAME_ID ||
-        gameId === PENALTY_CLASH_GAME_ID ||
+        gameId === TIDEGLASS_GAME_ID ||
         gameId === MEMORY_HEIST_GAME_ID
       ) {
         setPhase({ kind: 'playing', match: matchInfo })
@@ -424,7 +420,9 @@ function LegacyMatchLoader({
   const finalBlitz=gameId==='2048-blitz'&&resolution&&resolution.outcome!=='void'&&resolution.you.status==='completed'&&resolution.opponent.status==='completed'&&prismFrame?.sessionId===resolution.matchId&&prismFrame.blitz?.over&&prismFrame.blitzRival?.finished?prismFrame:null
   const progressReceipt = useProgressReceipt(gameId,
     matchMode.kind !== 'competition' && resolution && completedMatch(resolution) ? resolution.matchId : undefined, gameId === 'prism-drop' && resolution?.outcome === 'win',
-    penaltyEnded&&penaltyState&&penaltyEnded.matchId===resolution?.matchId&&penaltyState.matchId===resolution.matchId?{history:penaltyEnded.history,seat:penaltyState.yourSeat,won:resolution.outcome==='win',full:penaltyState.regulationKicks===5&&!['forfeit','disconnect'].includes(penaltyEnded.reason),id:resolution.matchId}:undefined,
+    gameId === TIDEGLASS_GAME_ID && typeof resolution?.you.score === 'number'
+      ? { id: resolution.matchId, won: resolution.outcome === 'win', charts: resolution.you.score }
+      : undefined,
     resolution&&gameId==='stack-tower'&&prismFrame?.sessionId===resolution.matchId&&prismFrame.stack?{id:resolution.matchId,mode:'Duel',stats:prismFrame.stack,won:resolution.outcome==='win'}:undefined,
     finalBlitz?.blitz&&resolution&&finalBlitz.blitzHistory&&finalBlitz.blitzSeed!==undefined?{id:resolution.matchId,state:finalBlitz.blitz,mode:'Duel',won:resolution.outcome==='win',tape:{seed:finalBlitz.blitzSeed,events:finalBlitz.blitzHistory,elapsed:finalBlitz.blitz.elapsed,duration:finalBlitz.blitzDurationMs??120000}}:undefined,finalSnake)
 
@@ -621,9 +619,10 @@ function LegacyMatchLoader({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [phase, rematchState, offerRematch, acceptRematch, declineRematch, cancelRematch, onFindNewOpponent, handleLeave])
 
+  const tideglassActive = gameId === TIDEGLASS_GAME_ID && (phase.kind === 'playing' || phase.kind === 'revealing')
   return (
     <div className="ac-game-shell">
-      <div className="ac-game-shell__header">
+      {!tideglassActive && <div className="ac-game-shell__header">
         <span className="ac-text-muted" style={{ fontSize: 'var(--font-size-sm)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {gameTitle} · {modeLabel}
         </span>
@@ -637,10 +636,10 @@ function LegacyMatchLoader({
             ? t('game.confirmExit', { defaultValue: 'Confirm Exit?' })
             : t('game.exit', { defaultValue: 'Exit' })}
         </button>
-      </div>
+      </div>}
 
       <div role="status" aria-atomic="true">
-        {connectionNotice && (
+        {connectionNotice && !(tideglassActive && recoveringConnection) && (
           <p style={{
             margin: 0,
             padding: 'var(--space-2) max(var(--space-5), var(--safe-right)) var(--space-2) max(var(--space-5), var(--safe-left))',
@@ -709,19 +708,18 @@ function LegacyMatchLoader({
           />
         )}
 
-        {(phase.kind === 'playing' || phase.kind === 'revealing') && gameId === PENALTY_CLASH_GAME_ID && (
-          <PenaltyClashMatch
+        {(phase.kind === 'playing' || phase.kind === 'revealing') && gameId === TIDEGLASS_GAME_ID && (
+          <TideglassMatch
+            key={phase.match.matchId}
             match={phase.match}
-            state={penaltyState}
-            ended={penaltyEnded}
-            error={penaltyError}
+            connected={connectionState === 'matched'}
+            state={tideglassState}
+            ended={tideglassEnded}
+            error={tideglassError}
             locked={phase.kind === 'revealing'}
-            onStance={sendPenaltyStance}
-            onShoot={sendPenaltyShoot}
-            onDive={sendPenaltyDive}
-            onSkipReplay={skipPenaltyReplay}
-            onForfeit={forfeitPenaltyClash}
-            onSync={syncPenaltyClash}
+            onSubmit={submitTideglass}
+            onForfeit={forfeitTideglass}
+            onSync={syncTideglass}
           />
         )}
 
@@ -1166,7 +1164,7 @@ function LegacyMatchLoader({
               ? <SudokuReport state={prismFrame.sudoku} />
               : turnMatchEnded?.gameId==='connect-4'&&turnMatchEnded.matchId===phase.resolution.matchId?<ConnectReport ended={turnMatchEnded}/>:turnMatchEnded?.gameId==='checkers'&&turnMatchEnded.matchId===phase.resolution.matchId?<CheckersReport ended={turnMatchEnded}/>:turnMatchEnded?.gameId==='blitz-chess'&&turnMatchEnded.matchId===phase.resolution.matchId?<ChessReport ended={turnMatchEnded}/>:finalSnake&&finalSnake.id===phase.resolution.matchId?<SnakeReport r={finalSnake}/>:finalBlitz?.sessionId===phase.resolution.matchId?<Suspense fallback={<span>Loading results…</span>}><BlitzDuelReport frame={finalBlitz}/></Suspense>:gameId==='stack-tower'&&phase.resolution.outcome!=='void'&&
               phase.resolution.you.status==='completed'&&phase.resolution.opponent.status==='completed'&&
-              prismFrame?.sessionId===phase.resolution.matchId&&prismFrame.gameOver&&prismFrame.stackRival?.finished?<TowerDuelReport frame={prismFrame}/>:penaltyEnded&&penaltyState&&penaltyEnded.matchId===phase.resolution.matchId?<LiveReport ended={penaltyEnded} seat={penaltyState.yourSeat}/>:null}
+              prismFrame?.sessionId===phase.resolution.matchId&&prismFrame.gameOver&&prismFrame.stackRival?.finished?<TowerDuelReport frame={prismFrame}/>:null}
             rematchState={rematchState}
             matchMode={matchMode}
             gameId={gameId}
@@ -1368,10 +1366,11 @@ function ResolvedPanel({
   const prizeMinor = template?.prizes?.[0]?.amountMinor ?? 900
   const isFree = entryFeeMinor === 0
 
+  const isTideglass = gameId === TIDEGLASS_GAME_ID
   let message = ''
   let outcomeBadge = { label: 'RESULT', color: '#94a3b8', bg: 'rgba(148, 163, 184, 0.15)', border: '#94a3b8' }
 
-  if (isCompetition) {
+  if (isCompetition && !(isTideglass && outcome === 'void')) {
     if (outcome === 'win') {
       outcomeBadge = { label: 'VICTORY', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)', border: '#10b981' }
       message = 'Casual match result; scores do not determine TEST GEL prizes.'
@@ -1397,6 +1396,21 @@ function ResolvedPanel({
     const banner = selectResolvedBanner(resolution, t)
     message = banner.message
     outcomeBadge = banner.badge
+  }
+
+  if (isTideglass && outcome !== 'void') {
+    if (you.status === 'forfeited') {
+      message = opponent.status === 'completed' && opponent.reason === 'disconnect'
+        ? 'You disconnected from the Tideglass duel.'
+        : 'You forfeited the Tideglass duel.'
+    } else if (opponent.status === 'forfeited' || you.status === 'opponent_disconnected') {
+      message = you.status === 'opponent_disconnected' || (you.status === 'completed' && you.reason === 'disconnect')
+        ? `${opponent.username} disconnected from the Tideglass duel.`
+        : `${opponent.username} forfeited the Tideglass duel.`
+    } else if (typeof you.score === 'number' && typeof opponent.score === 'number') {
+      const charts = (count: number) => `${count} ${count === 1 ? 'chart' : 'charts'}`
+      message = `You lit ${charts(you.score)}. ${opponent.username} lit ${charts(opponent.score)}.`
+    }
   }
 
   const handleRematchClick = () => {
@@ -2154,7 +2168,7 @@ function ScoreColumn({ label, result, isWinner }: { label: string; result: Playe
           color: isWinner ? 'var(--color-secondary)' : 'var(--color-text)',
         }}
       >
-        {result.status === 'completed' ? result.score ?? '—' : '—'}
+        {result.score ?? '—'}
       </div>
       {result.status === 'forfeited' && (
         <div className="ac-text-muted" style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-danger)' }}>

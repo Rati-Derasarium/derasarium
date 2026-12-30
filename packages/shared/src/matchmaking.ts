@@ -20,16 +20,13 @@ import type {
   SpotSyncPayload,
 } from './games/spot';
 import type {
-  PenaltyClashDivePayload,
-  PenaltyClashEndedPayload,
-  PenaltyClashErrorPayload,
-  PenaltyClashForfeitPayload,
-  PenaltyClashShootPayload,
-  PenaltyClashSkipReplayPayload,
-  PenaltyClashStancePayload,
-  PenaltyClashStatePayload,
-  PenaltyClashSyncPayload,
-} from './games/penaltyClash';
+  TideglassEndedPayload,
+  TideglassErrorPayload,
+  TideglassForfeitPayload,
+  TideglassStatePayload,
+  TideglassSubmitPayload,
+  TideglassSyncPayload,
+} from './games/tideglass';
 import type {
   MemoryHeistAnswerPayload,
   MemoryHeistEndedPayload,
@@ -74,10 +71,8 @@ export type SubmitScorePayload = {
 // encoded into a free-form `reason` string alongside a fake `score: 0`. Three
 // states:
 //  - "completed": a result exists, simulated by the server for Prism Drop.
-//  - "forfeited": never submitted anything, by choice or timeout (idle,
-//    tabbed away, deliberately withholding, or the FORFEIT_GRACE_MS window
-//    expired). See PROGRESS.md's forfeit-timeout section for why this is a
-//    loss for them (the submitter wins) rather than voiding the match.
+//  - "forfeited": no eligible finish. A Tideglass player can still have
+//    server-verified charts. The tally never changes the forfeit outcome.
 //  - "opponent_disconnected": this player's own run was still in progress —
 //    never submitted, never had the chance to — when their opponent left.
 //    Not their fault, not a forfeit; the match resolved because of the OTHER
@@ -86,6 +81,7 @@ export type SubmitScorePayload = {
 export type PlayerResult =
   | { username: string; score: number | string | null; reason: string; status: "completed" }
   | { username: string; score: null; reason: null; status: "forfeited" }
+  | { username: string; score: number; reason: "forfeit" | "disconnect"; status: "forfeited" }
   | { username: string; score: null; reason: null; status: "opponent_disconnected" };
 
 // Outcome is already relative to the recipient (mirrors you/opponent, which
@@ -481,12 +477,9 @@ export interface ClientToServerEvents {
   "spot:tap": (payload: SpotTapPayload) => void;
   "spot:sync": (payload: SpotSyncPayload) => void;
   "spot:forfeit": (payload: SpotForfeitPayload) => void;
-  "penalty:stance": (payload: PenaltyClashStancePayload) => void;
-  "penalty:shoot": (payload: PenaltyClashShootPayload) => void;
-  "penalty:dive": (payload: PenaltyClashDivePayload) => void;
-  "penalty:skip_replay": (payload: PenaltyClashSkipReplayPayload) => void;
-  "penalty:forfeit": (payload: PenaltyClashForfeitPayload) => void;
-  "penalty:sync": (payload: PenaltyClashSyncPayload) => void;
+  "tideglass:submit": (payload: TideglassSubmitPayload) => void;
+  "tideglass:forfeit": (payload: TideglassForfeitPayload) => void;
+  "tideglass:sync": (payload: TideglassSyncPayload) => void;
   "memory_heist:answer": (payload: MemoryHeistAnswerPayload) => void;
   "memory_heist:forfeit": (payload: MemoryHeistForfeitPayload) => void;
   "memory_heist:sync": (payload: MemoryHeistSyncPayload) => void;
@@ -540,9 +533,9 @@ export interface ServerToClientEvents {
   "spot:state": (payload: SpotStatePayload) => void;
   "spot:ended": (payload: SpotEndedPayload) => void;
   "spot:error": (payload: SpotErrorPayload) => void;
-  "penalty:state": (payload: PenaltyClashStatePayload) => void;
-  "penalty:ended": (payload: PenaltyClashEndedPayload) => void;
-  "penalty:error": (payload: PenaltyClashErrorPayload) => void;
+  "tideglass:state": (payload: TideglassStatePayload) => void;
+  "tideglass:ended": (payload: TideglassEndedPayload) => void;
+  "tideglass:error": (payload: TideglassErrorPayload) => void;
   "memory_heist:state": (payload: MemoryHeistStatePayload) => void;
   "memory_heist:round_result": (payload: MemoryHeistRoundResultPayload) => void;
   "memory_heist:ended": (payload: MemoryHeistEndedPayload) => void;

@@ -18,7 +18,7 @@ import { COMMERCIAL_SWITCHES } from '../config/commercialSafety';
 
 // Keep only the retired ids needed to reject old invites and recover v1
 // reservations. Unknown versions may belong to a newer deployment.
-export const retiredTournamentGames: ReadonlySet<string> = new Set(['peakguess', 'brick-breaker']);
+export const retiredTournamentGames: ReadonlySet<string> = new Set(['peakguess', 'brick-breaker', 'penalty-clash']);
 
 // Filter before scheduler limits. An older process must leave newer rooms
 // for the release that owns them, even during a rolling deployment.

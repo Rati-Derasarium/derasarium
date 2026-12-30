@@ -27,9 +27,10 @@ import type {
   SpotEndedPayload,
   SpotErrorPayload,
   SpotStatePayload,
-  PenaltyClashEndedPayload,
-  PenaltyClashErrorPayload,
-  PenaltyClashStatePayload,
+  TideglassEndedPayload,
+  TideglassErrorPayload,
+  TideglassStatePayload,
+  TideglassSubmitPayload,
   QueueStateEntry,
   QueueStateUpdatePayload,
   RematchMeta,
@@ -115,9 +116,9 @@ export type UseMatchSocketResult = {
   spotState: SpotStatePayload | null
   spotEnded: SpotEndedPayload | null
   spotError: SpotErrorPayload | null
-  penaltyState: PenaltyClashStatePayload | null
-  penaltyEnded: PenaltyClashEndedPayload | null
-  penaltyError: PenaltyClashErrorPayload | null
+  tideglassState: TideglassStatePayload | null
+  tideglassEnded: TideglassEndedPayload | null
+  tideglassError: TideglassErrorPayload | null
   memoryHeistState: MemoryHeistStatePayload | null
   memoryHeistEnded: MemoryHeistEndedPayload | null
   memoryHeistError: MemoryHeistErrorPayload | null
@@ -134,12 +135,9 @@ export type UseMatchSocketResult = {
   sendSpot: (payload: SpotTapPayload) => void
   forfeitSpot: (payload: SpotForfeitPayload) => void
   syncSpot: (matchId: string) => void
-  sendPenaltyStance: (matchId: string, kickIndex: number, keeperX: number) => void
-  sendPenaltyShoot: (matchId: string, kickIndex: number, aimX: number, aimY: number, action: 'charge'|'release'|'strike') => void
-  sendPenaltyDive: (matchId: string, kickIndex: number, diveX: number, diveY: number) => void
-  skipPenaltyReplay: (matchId: string, kickIndex: number) => void
-  forfeitPenaltyClash: (matchId: string) => void
-  syncPenaltyClash: (matchId: string) => void
+  submitTideglass: (payload: TideglassSubmitPayload) => void
+  forfeitTideglass: (matchId: string) => void
+  syncTideglass: (matchId: string) => void
   sendMemoryHeistAnswer: (matchId: string, roundIndex: number, answer: MemoryHeistAnswerChoice) => void
   forfeitMemoryHeist: (matchId: string) => void
   syncMemoryHeist: (matchId: string, received?: string) => void
@@ -206,9 +204,9 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
   const [spotState, setSpotState] = useState<SpotStatePayload | null>(null)
   const [spotEnded, setSpotEnded] = useState<SpotEndedPayload | null>(null)
   const [spotError, setSpotError] = useState<SpotErrorPayload | null>(null)
-  const [penaltyState, setPenaltyState] = useState<PenaltyClashStatePayload | null>(null)
-  const [penaltyEnded, setPenaltyEnded] = useState<PenaltyClashEndedPayload | null>(null)
-  const [penaltyError, setPenaltyError] = useState<PenaltyClashErrorPayload | null>(null)
+  const [tideglassState, setTideglassState] = useState<TideglassStatePayload | null>(null)
+  const [tideglassEnded, setTideglassEnded] = useState<TideglassEndedPayload | null>(null)
+  const [tideglassError, setTideglassError] = useState<TideglassErrorPayload | null>(null)
   const [memoryHeistState, setMemoryHeistState] = useState<MemoryHeistStatePayload | null>(null)
   const [memoryHeistEnded, setMemoryHeistEnded] = useState<MemoryHeistEndedPayload | null>(null)
   const [memoryHeistError, setMemoryHeistError] = useState<MemoryHeistErrorPayload | null>(null)
@@ -343,9 +341,9 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
       setSpotState(null)
       setSpotEnded(null)
       setSpotError(null)
-      setPenaltyState(null)
-      setPenaltyEnded(null)
-      setPenaltyError(null)
+      setTideglassState(null)
+      setTideglassEnded(null)
+      setTideglassError(null)
       setMemoryHeistState(null)
       setMemoryHeistEnded(null)
       setMemoryHeistError(null)
@@ -591,20 +589,23 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
       setSpotError(payload)
     })
 
-    socket.on('penalty:state', (payload) => {
-      if (currentMatchIdRef.current && payload.matchId !== currentMatchIdRef.current) return
-      setPenaltyError(null)
-      setPenaltyState(payload)
+    socket.on('tideglass:state', (payload) => {
+      const matchId = currentMatchIdRef.current ?? (mode.kind === 'match' ? mode.matchId : undefined)
+      if (payload.matchId !== matchId) return
+      setTideglassError(null)
+      setTideglassState(payload)
     })
 
-    socket.on('penalty:ended', (payload) => {
-      if (currentMatchIdRef.current && payload.matchId !== currentMatchIdRef.current) return
-      setPenaltyEnded(payload)
+    socket.on('tideglass:ended', (payload) => {
+      const matchId = currentMatchIdRef.current ?? (mode.kind === 'match' ? mode.matchId : undefined)
+      if (payload.matchId !== matchId) return
+      setTideglassEnded(payload)
     })
 
-    socket.on('penalty:error', (payload) => {
-      if (currentMatchIdRef.current && payload.matchId !== currentMatchIdRef.current) return
-      setPenaltyError(payload)
+    socket.on('tideglass:error', (payload) => {
+      const matchId = currentMatchIdRef.current ?? (mode.kind === 'match' ? mode.matchId : undefined)
+      if (payload.matchId !== matchId) return
+      setTideglassError(payload)
     })
 
     socket.on('memory_heist:state', (payload) => {
@@ -901,28 +902,17 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
     socketRef.current?.emit('spot:sync', { matchId })
   }, [])
 
-  const sendPenaltyStance = useCallback((matchId: string, kickIndex: number, keeperX: number) => {
-    socketRef.current?.emit('penalty:stance', { matchId, kickIndex, keeperX })
+  const submitTideglass = useCallback((payload: TideglassSubmitPayload) => {
+    const socket = socketRef.current
+    if (socket?.connected && currentMatchIdRef.current === payload.matchId) socket.emit('tideglass:submit', payload)
   }, [])
-
-  const sendPenaltyShoot = useCallback((matchId: string, kickIndex: number, aimX: number, aimY: number, action: 'charge'|'release'|'strike') => {
-    socketRef.current?.emit('penalty:shoot', { matchId, kickIndex, aimX, aimY, action, power: 0, timingOffset: 0 })
+  const forfeitTideglass = useCallback((matchId: string) => {
+    const socket = socketRef.current
+    if (socket?.connected && currentMatchIdRef.current === matchId) socket.emit('tideglass:forfeit', { matchId })
   }, [])
-
-  const sendPenaltyDive = useCallback((matchId: string, kickIndex: number, diveX: number, diveY: number) => {
-    socketRef.current?.emit('penalty:dive', { matchId, kickIndex, diveX, diveY })
-  }, [])
-
-  const skipPenaltyReplay = useCallback((matchId: string, kickIndex: number) => {
-    socketRef.current?.emit('penalty:skip_replay', { matchId, kickIndex })
-  }, [])
-
-  const forfeitPenaltyClash = useCallback((matchId: string) => {
-    socketRef.current?.emit('penalty:forfeit', { matchId })
-  }, [])
-
-  const syncPenaltyClash = useCallback((matchId: string) => {
-    socketRef.current?.emit('penalty:sync', { matchId })
+  const syncTideglass = useCallback((matchId: string) => {
+    const socket = socketRef.current
+    if (socket?.connected && currentMatchIdRef.current === matchId) socket.emit('tideglass:sync', { matchId })
   }, [])
 
   const sendMemoryHeistAnswer = useCallback(
@@ -1050,9 +1040,9 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
     spotState,
     spotEnded,
     spotError,
-    penaltyState,
-    penaltyEnded,
-    penaltyError,
+    tideglassState,
+    tideglassEnded,
+    tideglassError,
     memoryHeistState,
     memoryHeistEnded,
     memoryHeistError,
@@ -1070,12 +1060,9 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
     sendSpot,
     forfeitSpot,
     syncSpot,
-    sendPenaltyStance,
-    sendPenaltyShoot,
-    sendPenaltyDive,
-    skipPenaltyReplay,
-    forfeitPenaltyClash,
-    syncPenaltyClash,
+    submitTideglass,
+    forfeitTideglass,
+    syncTideglass,
     sendMemoryHeistAnswer,
     forfeitMemoryHeist,
     syncMemoryHeist,

@@ -19,7 +19,7 @@ function domainError(code:string){return Object.assign(new Error(code),{code});}
 const retiredVersions = Object.fromEntries(
   ['connect-4','checkers','blitz-chess','memory-heist',...retiredTournamentGames].map(game => [game,game+'-rv001-v1']),
 );
-function retiredCoinRules(game:string,version:string){
+function retiredRulesVersion(game:string,version:string){
   return retiredVersions[game]===version;
 }
 const recoveryWarnings=new Set<string>();
@@ -29,7 +29,7 @@ export class TournamentService {
     readonly coinAccounting:CoinTournamentAccountingAdapter=new CoinTournamentAccountingAdapter(),
   ){}
   private async eligible(userId:string,product:ProductRow){
-    if(retiredTournamentGames.has(product.game_id))throw domainError('TEMPLATE_RETIRED');
+    if(retiredTournamentGames.has(product.game_id)||!isCertifiedGame(product.game_id))throw domainError('TEMPLATE_RETIRED');
     if(product.provenance==='COINS'){
       if(product.product!=='STANDARD'||product.cycle_id!==null)throw domainError('COIN_PROMO_DISABLED');
       const template=(await pool.query('SELECT enabled,rules_version FROM competition_templates WHERE id=$1',[product.template_id])).rows[0];
@@ -44,8 +44,9 @@ export class TournamentService {
     // Production financial qualification is deliberately unavailable until a separately approved provider/policy rollout.
     if(product.provenance==='LIVE')throw domainError('REAL_MONEY_DISABLED');
     if(product.provenance==='STAGING_MOCK'&&(!stagingMockAction('competitions')||!allowedMockUser(userId)||!isMockTemplate(product.template_id)))throw domainError('MOCK_AUTHORIZATION_REQUIRED');
-    const template=(await pool.query('SELECT enabled FROM competition_templates WHERE id=$1',[product.template_id])).rows[0];
+    const template=(await pool.query('SELECT enabled,rules_version FROM competition_templates WHERE id=$1',[product.template_id])).rows[0];
     if(!template?.enabled)throw domainError('TEMPLATE_DISABLED');
+    if(!isCertifiedGame(product.game_id,template.rules_version))throw domainError('TEMPLATE_RETIRED');
     const user=(await pool.query('SELECT status FROM users WHERE id=$1',[userId])).rows[0];
     const risk=await pool.query(`SELECT 1 FROM commercial_risk_cases WHERE user_id=$1 AND status='RESTRICTED' AND enforcement_action IN ('BLOCK_ALL','BLOCK_COMPETITIONS') LIMIT 1`,[userId]);
     const decision=evaluateEligibility({enabled:{DEPOSIT:false,WITHDRAWAL:false,COMPETITION:true},maxSingleMinor:{COMPETITION:1000000},
@@ -127,9 +128,9 @@ export class TournamentService {
     const entry=product.terms.entryMinor,isCoins=product.provenance==='COINS';
     if(intent.state==='COMPENSATING'){await this.compensate(id,userId,entry,isCoins);return;}
     try{
-      if(isCoins){
+      if(isCoins||retiredTournamentGames.has(product.game_id)){
         const frozen=(await pool.query('SELECT rules_version FROM competition_instances WHERE id=$1',[id])).rows[0];
-        if(retiredCoinRules(product.game_id,frozen.rules_version))throw domainError('TEMPLATE_RETIRED');
+        if(retiredRulesVersion(product.game_id,frozen.rules_version))throw domainError('TEMPLATE_RETIRED');
         if(!isCertifiedGame(product.game_id,frozen.rules_version))throw domainError('UNSUPPORTED_RULES');
       }
       if(entry>0){
@@ -196,14 +197,15 @@ export class TournamentService {
     const terms=root.terms as TournamentTerms,isCoins=root.provenance==='COINS';
     // Retire only the known legacy version. Never refund a newer release's
     // rooms during a rolling deploy, or override a final decision.
-    const retiredRules=retiredCoinRules(root.game_id,root.rules_version);
-    if(isCoins && retiredRules &&
+    const retiredRules=retiredRulesVersion(root.game_id,root.rules_version);
+    const retiredGame=retiredTournamentGames.has(root.game_id);
+    if((isCoins||retiredGame) && retiredRules &&
        ['WAITING','CAPTURING','PLAYING'].includes(root.state)){
       if(!await this.requestVoid(id,'TEMPLATE_RETIRED',root.state)) return;
       root.state='REFUNDING';
       root.void_reason='TEMPLATE_RETIRED';
     }
-    if(isCoins && ['WAITING','CAPTURING','PLAYING'].includes(root.state) && !isCertifiedGame(root.game_id,root.rules_version))return;
+    if((isCoins||retiredGame) && ['WAITING','CAPTURING','PLAYING'].includes(root.state) && !isCertifiedGame(root.game_id,root.rules_version))return;
     if(root.state==='WAITING'&&(root.cycle_id?now>=new Date(root.cutoff_at).getTime():now-new Date(root.created_at).getTime()>=terms.config.waitingMs)){
       const reason=root.cycle_id?'REGISTRATION_UNFILLED':'WAITING_TIMEOUT';
       if(await this.requestVoid(id,reason,'WAITING')){root.state='REFUNDING';root.void_reason=reason;}

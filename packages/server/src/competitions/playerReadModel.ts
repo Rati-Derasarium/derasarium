@@ -23,7 +23,7 @@ export async function readTournamentCatalog(templates:CompetitionTemplate[],view
   const rows=(await pool.query(`SELECT p.*,row_to_json(cy) AS cycle FROM competition_products p LEFT JOIN competition_special_cycles cy ON cy.id=p.cycle_id WHERE p.template_id=ANY($1::text[]) AND p.provenance='SANDBOX'`,[templates.map(t=>t.id)])).rows;
   const tracks=new Map(await Promise.all([...new Set(rows.map(r=>r.game_id as string))].map(async game=>[game,await qualificationView(viewerId,game,now)] as const)));
   const productOrder={STANDARD:0,PROMO:1,GIFT:2};
-  return templates.filter(t=>!retiredTournamentGames.has(t.gameId)&&rows.some(r=>r.template_id===t.id)).map(template=>{
+  return templates.filter(t=>isCertifiedGame(t.gameId,t.rulesVersion)&&rows.some(r=>r.template_id===t.id)).map(template=>{
     const row=rows.find(r=>r.template_id===template.id)!,progress=tracks.get(row.game_id)!,cycle=row.cycle?cycleFromRow(row.cycle):null;
     const ticket=row.product==='GIFT'?progress.gift:progress.promo;
     const eligibility:TournamentCardInfo['eligibility']=!viewerId?'SIGN_IN':row.product==='STANDARD'?'AVAILABLE':
@@ -32,7 +32,7 @@ export async function readTournamentCatalog(templates:CompetitionTemplate[],view
     return {...template,participantCapacity:row.terms.capacity,entryFeeMinor:row.terms.entryMinor,currency:'GEL',
       prizes:[{id:`public_${template.id}`,templateId:template.id,placement:1,amountMinor:row.terms.prizeMinor,currency:'GEL'}],
       tournament:{product:row.product,cycle,eligibility,...progress,nextPromoCycle:next('PROMO'),nextGiftCycle:next('GIFT')}} as CompetitionTemplate;
-  }).sort((a,b)=>['prism-drop','penalty-clash','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(a.gameId)-['prism-drop','penalty-clash','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(b.gameId)||productOrder[a.tournament!.product]-productOrder[b.tournament!.product]||a.participantCapacity-b.participantCapacity);
+  }).sort((a,b)=>['prism-drop','tideglass','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(a.gameId)-['prism-drop','tideglass','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(b.gameId)||productOrder[a.tournament!.product]-productOrder[b.tournament!.product]||a.participantCapacity-b.participantCapacity);
 }
 
 export async function readCoinTournamentCatalog(templates:CompetitionTemplate[],viewerId?:string) {
@@ -44,13 +44,16 @@ export async function readCoinTournamentCatalog(templates:CompetitionTemplate[],
     return {...template,participantCapacity:row.terms.capacity,entryFeeMinor:row.terms.entryMinor,currency:'COINS',
       prizes:[{id:`public_${template.id}`,templateId:template.id,placement:1,amountMinor:row.terms.prizeMinor,currency:'COINS'}],
       tournament:{product:'STANDARD',cycle:null,eligibility,promosEnabled:false,promo:emptyTrack,gift:emptyTrack,nextPromoCycle:null,nextGiftCycle:null}} as CompetitionTemplate;
-  }).sort((a,b)=>['prism-drop','penalty-clash','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(a.gameId)-['prism-drop','penalty-clash','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(b.gameId)||a.participantCapacity-b.participantCapacity);
+  }).sort((a,b)=>['prism-drop','tideglass','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(a.gameId)-['prism-drop','tideglass','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(b.gameId)||a.participantCapacity-b.participantCapacity);
 }
 
 export async function readCatalogRooms(templateIds: string[], viewerId?: string) {
   if (!templateIds.length) return []
   const rows = await pool.query<{id:string}>(`SELECT DISTINCT ON (ci.template_id) ci.id
-    FROM competition_instances ci LEFT JOIN competition_tournaments t ON t.instance_id=ci.id WHERE ci.template_id = ANY($1::text[])
+    FROM competition_instances ci
+    JOIN competition_templates ct ON ct.id=ci.template_id AND ct.enabled
+      AND ct.game_id=ci.game_id AND ct.rules_version=ci.rules_version
+    LEFT JOIN competition_tournaments t ON t.instance_id=ci.id WHERE ci.template_id = ANY($1::text[])
     AND (
       (ci.status='PENDING_ENTRANTS' AND ci.current_participants<ci.participant_capacity)
       OR (t.cycle_id IS NOT NULL AND ci.status IN ('LOCKED','ACTIVE'))
@@ -79,7 +82,7 @@ function refundNotice(root: { state: string; void_reason: string | null }, hasMa
 
 export async function readPlayerInstance(id: string,viewerId?:string) {
   const instance = await instanceService.getPublicInstanceSummary(id)
-  if (!instance || (retiredTournamentGames.has(instance.gameId) &&
+  if (!instance || (!isCertifiedGame(instance.gameId, instance.rulesVersion) &&
       !['SETTLED','VOIDED','CANCELLED'].includes(instance.status))) return null
   const [decision, returned, privRes] = await Promise.all([
     pool.query(`SELECT d.kind FROM competition_authority_decisions d JOIN competition_authority_runs r ON r.id=d.run_id

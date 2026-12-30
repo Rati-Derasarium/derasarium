@@ -4,7 +4,7 @@ import './arcade.css'
 
 const games = {
   'prism-drop': lazy(() => import('./PrismDrop')),
-  'penalty-clash': lazy(() => import('./PenaltyClash')),
+  'tideglass': lazy(() => import('./Tideglass')),
   '2048-blitz': lazy(() => import('./Blitz2048')),
   'neon-snake': lazy(() => import('./NeonSnake')),
   'memory-heist': lazy(() => import('./MemoryHeist')),
@@ -12,7 +12,7 @@ const games = {
 
 export type ArcadeGameId = keyof typeof games
 
-export default function OfflineArcade({ gameId, ...run }: ArcadeRunProps & { gameId: ArcadeGameId }) {
+export default function OfflineArcade({ gameId, ...run }: ArcadeRunProps & { gameId: ArcadeGameId; onStart?: () => void }) {
   const Game = games[gameId]
   return (
     <section className="mobile-arcade" data-arcade-game={gameId}>

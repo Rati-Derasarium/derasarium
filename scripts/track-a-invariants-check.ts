@@ -156,14 +156,14 @@ async function main() {
   const turnMatchCall = authoritySrc.match(/<TurnBasedPvpMatch[\s\S]*?\/>/);
   const lexiMatchCall = authoritySrc.match(/<LexiDuelMatch[\s\S]*?\/>/);
   const peakMatchCall = authoritySrc.match(/<SpotMatch[\s\S]*?\/>/);
-  const penaltyMatchCall = authoritySrc.match(/<PenaltyClashMatch[\s\S]*?\/>/);
+  const tideglassMatchCall = authoritySrc.match(/<TideglassMatch[\s\S]*?\/>/);
   const heistMatchCall = authoritySrc.match(/<MemoryHeistMatch[\s\S]*?\/>/);
   check(
-    "Static [F2]: AuthorityCompetition passes locked={Boolean(pendingReveal)} to TurnBasedPvpMatch, LexiDuelMatch, SpotMatch, PenaltyClashMatch, and MemoryHeistMatch",
+    "Static [F2]: AuthorityCompetition passes locked={Boolean(pendingReveal)} to TurnBasedPvpMatch, LexiDuelMatch, SpotMatch, TideglassMatch, and MemoryHeistMatch",
     Boolean(turnMatchCall && turnMatchCall[0].includes("locked={Boolean(pendingReveal)}")) &&
       Boolean(lexiMatchCall && lexiMatchCall[0].includes("locked={Boolean(pendingReveal)}")) &&
       Boolean(peakMatchCall && peakMatchCall[0].includes("locked={Boolean(pendingReveal)}")) &&
-      Boolean(penaltyMatchCall && penaltyMatchCall[0].includes("locked={Boolean(pendingReveal)}")) &&
+      Boolean(tideglassMatchCall && tideglassMatchCall[0].includes("locked={Boolean(pendingReveal)}")) &&
       Boolean(heistMatchCall && heistMatchCall[0].includes("locked={Boolean(pendingReveal)}")) &&
       authoritySrc.includes("FINAL_REVEAL_HOLD_MS") &&
       /FINAL_REVEAL_HOLD_MS\s*=\s*3_?000/.test(revealBannerSrc) &&

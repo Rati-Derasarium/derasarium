@@ -10,11 +10,12 @@ import {
   MEMORY_HEIST_AUTHORITY_VERSION,
   NEON_SNAKE_AUTHORITY_VERSION,
   SPOT_AUTHORITY_VERSION,
-  PENALTY_CLASH_AUTHORITY_VERSION,
+  TIDEGLASS_AUTHORITY_VERSION,
   PRISM_DROP_AUTHORITY_VERSION,
   STACK_TOWER_AUTHORITY_VERSION,
 } from "../authority";
 import { FIXED_TIMESTEP_SEC } from "../fixedTimestepLoop";
+import { TIDEGLASS_DURATION_MS } from "./tideglass";
 import type { GameGenre, GameManifest } from "./contract";
 
 const DEFAULT_AUTHORITY_DURATION_SEC = Math.round(AUTHORITY_CAP_TICKS * FIXED_TIMESTEP_SEC);
@@ -45,19 +46,19 @@ export const GAME_MANIFESTS: readonly GameManifest[] = [
     },
   },
   {
-    id: "penalty-clash",
-    title: "Penalty Clash",
-    tagline: "Alternating 1v1 penalty shootout with aim, power, timing & diving saves",
-    genre: "reflex-timing",
+    id: "tideglass",
+    title: "Tideglass",
+    tagline: "Link matching beacons through lenses and light every tile",
+    genre: "puzzle",
     certified: true,
     modes: ["practice", "casual", "tournament"],
-    i18nKeyPrefix: "games.penaltyClash",
-    thumbnail: "penalty-clash",
-    modulePath: "./penalty-clash/index.ts",
-    authorityVersion: PENALTY_CLASH_AUTHORITY_VERSION,
+    i18nKeyPrefix: "games.tideglass",
+    thumbnail: "tideglass",
+    modulePath: "./tideglass/index.ts",
+    authorityVersion: TIDEGLASS_AUTHORITY_VERSION,
     certificationScope: "LEVEL_3_CERTIFIED",
     matchConfig: {
-      defaultDurationSec: 180,
+      defaultDurationSec: TIDEGLASS_DURATION_MS / 1000,
       tieBreaker: "draw",
       minPlayers: 2,
       maxPlayers: 2,

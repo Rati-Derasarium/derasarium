@@ -5,7 +5,7 @@ export async function playLibrary(page, check, screenshot) {
   const button = name => page.getByRole('button', { name, exact: true })
   const library = find('[data-mobile-library]')
   await library.waitFor()
-  for (const [name, size] of [['Board', 3], ['Puzzle', 3], ['Arcade', 6], ['All', 12]]) {
+  for (const [name, size] of [['Board', 3], ['Puzzle', 4], ['Arcade', 5], ['All', 12]]) {
     await button(name).tap()
     check(name + ' filter', await find('[data-game-id]').count() === size)
   }
@@ -19,7 +19,7 @@ export async function playLibrary(page, check, screenshot) {
     '2048-blitz': '[aria-label="2048 board"]',
     'neon-snake': '.arcade-snake-stage button',
     'memory-heist': '.arcade-heist-stage button',
-    'penalty-clash': '.arcade-penalty-stage button',
+    'tideglass': '[data-tide="voyage"]',
   }
   for (const [id, selector] of Object.entries(screens)) {
     await find('[data-game-id="' + id + '"]').tap()
@@ -93,12 +93,12 @@ export async function playLibrary(page, check, screenshot) {
       await button('Start run').tap()
       await find('[data-direction="up"]:enabled').tap()
       check('Snake turn', await find('canvas[aria-label="Temple arena"]').isVisible())
-    } else if (id === 'penalty-clash') {
-      await button('Start shootout').tap()
-      await find('.arcade-penalty-zones button:enabled').first().tap()
-      const fire = find('[data-penalty-fire]')
-      if (await fire.isVisible()) await fire.tap()
-      check('shootout controls', await find('.arcade-penalty-stage canvas').count() > 0)
+    } else if (id === 'tideglass') {
+      await find(selector).tap()
+      await find('[data-beacon]').first().tap()
+      await find('[data-tide="undo"]:enabled').waitFor()
+      await find('[data-tide="undo"]').tap()
+      check('Tideglass restores the chart', await find('[data-tide="undo"]').isDisabled() && await find('[data-beacon]').count() === 6)
     } else {
       await button('Start case file').tap()
       check('Heist observation starts', !await button('Start case file').isVisible())

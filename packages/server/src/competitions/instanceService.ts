@@ -259,11 +259,13 @@ export class CompetitionInstanceService {
         `SELECT id, current_participants, participant_capacity, entry_fee_minor, currency, status, game_id
          FROM competition_instances
          WHERE template_id = $1
+           AND game_id = $2
+           AND rules_version = $3
            AND status = 'PENDING_ENTRANTS'
            AND current_participants < participant_capacity
          ORDER BY created_at ASC
          LIMIT 1`,
-        [templateId],
+        [templateId, tmpl.gameId, tmpl.rulesVersion],
       );
 
       let targetInstance: any;

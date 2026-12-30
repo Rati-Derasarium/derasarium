@@ -25,9 +25,9 @@ The library in `packages/client/src/mobile/catalog.ts` matches the shared regist
 
 | Filter | Games | Local behavior |
 | --- | --- | --- |
-| Arcade | 2048 Blitz, Memory Heist, Neon Snake, Penalty Clash, Prism Drop, Stack Tower | The existing game rules run locally with touch controls. Memory Heist and Neon Snake load the same packaged artwork as the website. |
+| Arcade | 2048 Blitz, Memory Heist, Neon Snake, Prism Drop, Stack Tower | The existing game rules run locally with touch controls. Memory Heist and Neon Snake load the same packaged artwork as the website. |
 | Board | Blitz Chess, Checkers, Connect 4 | Opponents use local move selection. Clocks pause with the app. No online matchmaking or downloaded engine is required. |
-| Puzzle | Competitive Sudoku, LexiDuel, Spot the Difference | Sudoku uses the shared engine. LexiDuel uses a separate 148-word practice bank and 8,671 accepted guesses. Spot the Difference uses six locally drawn settings with randomized details, five rounds per run. |
+| Puzzle | Competitive Sudoku, LexiDuel, Spot the Difference, Tideglass | Sudoku uses the shared engine. LexiDuel uses a separate 148-word practice bank and 8,671 accepted guesses. Spot the Difference uses six locally drawn settings with randomized details, five rounds per run. Tideglass uses the same hex charts, lenses, 36-chart voyage, daily puzzle and timed sprint as the website. |
 
 The offline guess list is a standalone snapshot of the public-domain ENABLE1 list by Alan Beale and M. Cooper with Derasarium additions. No online daily or tournament answer selection, definitions, server puzzle art or competitive hit maps ship with the app.
 

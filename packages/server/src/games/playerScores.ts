@@ -4,7 +4,6 @@ import {
   LEXIDUEL_GAME_ID,
   LEXIDUEL_MAX_GUESSES,
   MEMORY_HEIST_GAME_ID,
-  PENALTY_CLASH_GAME_ID,
 } from "@derasarium/shared";
 import { memoryHeistCorrectAnswers } from "../../../../games/memory-heist/constants";
 import { LEXIDUEL_SOLVE_SCORE_UNIT } from "../lexiduel/engine";
@@ -12,16 +11,14 @@ import { playerPoints } from "../spot/scoring";
 
 type ScoreSource = "history" | "tournament-history" | "receipt";
 
-// Old ranks mixed goals, saves and shot quality. Keep new tournament scores
-// in a separate integer range so even a scoreless player has an exact receipt.
-// Within this range only goals order the two sides, including sudden death.
-export const PENALTY_GOALS_BASE = 1_000_000_000;
+// Read-only compatibility for archived matches and recovery of existing receipts.
+// Legacy ranks mixed goals, saves and shot quality. Only marked tournament
+// receipts contain an exact goal count.
+const LEGACY_PENALTY_GAME_ID = "penalty-clash";
+const LEGACY_PENALTY_GOALS_BASE = 1_000_000_000;
 
-export function penaltyTournamentScore(goals: number): number {
-  if (!Number.isSafeInteger(goals) || goals < 0 || goals >= PENALTY_GOALS_BASE) {
-    throw new RangeError("Invalid Penalty Clash goal count");
-  }
-  return PENALTY_GOALS_BASE + goals;
+export function isLegacyScorelessReceipt(gameId: string, score: number | null): boolean {
+  return gameId === LEGACY_PENALTY_GAME_ID && (score === 0 || score === LEGACY_PENALTY_GOALS_BASE);
 }
 
 /** Project a stored score for display after settlement, ranking, and best selection. */
@@ -53,9 +50,9 @@ export function displayGameScore(
       const seconds = Number((duration / 1_000).toFixed(2));
       return `Solved in ${guesses} ${guesses === 1 ? "guess" : "guesses"} · ${seconds}s`;
     }
-    case PENALTY_CLASH_GAME_ID:
-      return source !== "history" && score >= PENALTY_GOALS_BASE && score < 2 * PENALTY_GOALS_BASE
-        ? score - PENALTY_GOALS_BASE
+    case LEGACY_PENALTY_GAME_ID:
+      return source !== "history" && score >= LEGACY_PENALTY_GOALS_BASE && score < 2 * LEGACY_PENALTY_GOALS_BASE
+        ? score - LEGACY_PENALTY_GOALS_BASE
         : null;
     default:
       return source === "receipt" ? playerPoints(gameId, score) : score;

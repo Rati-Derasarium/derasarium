@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" fill="none">
+  <title>Tideglass</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#112637"/><stop offset=".6" stop-color="#e29653"/><stop offset=".61" stop-color="#2a7584"/><stop offset="1" stop-color="#061725"/>
+    </linearGradient>
+    <linearGradient id="metal" x2=".5" y2="1">
+      <stop stop-color="#ffeac0"/><stop offset=".48" stop-color="#945227"/><stop offset=".71" stop-color="#fbce7e"/><stop offset="1" stop-color="#af632e"/>
+    </linearGradient>
+    <path id="hex" d="M-12 -7 0 -14 12 -7 12 7 0 14 -12 7Z" fill="#103b4e" stroke="#508494"/>
+    <g id="row"><use href="#hex" x="-26"/><use href="#hex"/><use href="#hex" x="26"/></g>
+  </defs>
+  <rect width="320" height="200" fill="url(#sky)"/>
+  <circle cx="94" cy="92" r="12" fill="#fffbd6"/>
+  <path d="M0 101 50 111 99 142 130 200H0" fill="#0a1e28"/>
+  <path d="M37 119 42 61H55L61 121Z" fill="#e2d5a6"/>
+  <path d="M37 62H60M42 50H55V61H42Z" stroke="#152736" stroke-width="3" fill="#ffdf76"/>
+  <path d="M38 49 48 40 59 49Z" fill="#13202f"/>
+  <circle cx="207" cy="100" r="88" stroke="url(#metal)" stroke-width="9" fill="#07212e"/>
+  <circle cx="207" cy="100" r="79" stroke="#dfa85e" stroke-width="4" stroke-dasharray="1 4"/>
+  <g transform="translate(207 100)">
+    <use href="#row" y="-45"/><use href="#row" x="-13" y="-22.5"/><use href="#hex" x="39" y="-22.5"/>
+    <use href="#row"/><use href="#hex" x="-52"/><use href="#hex" x="52"/>
+    <use href="#row" x="-13" y="22.5"/><use href="#hex" x="39" y="22.5"/><use href="#row" y="45"/>
+    <g stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M26 -45H0L-13 -22.5 -26 0 -13 22.5H13L26 0" stroke="#ffc556"/>
+      <path d="M0 0 13 -22.5H39L52 0 39 22.5" stroke="#25e5ea"/>
+      <path d="M-26 -45 -39 -22.5 -52 0 -39 22.5 -26 45H26" stroke="#fe6484"/>
+    </g>
+    <g stroke="url(#metal)" stroke-width="2">
+      <circle cx="26" cy="-45" r="8" fill="#ffc556"/><circle cx="26" r="8" fill="#ffc556"/>
+      <circle r="8" fill="#25e5ea"/><circle cx="39" cy="22.5" r="8" fill="#25e5ea"/>
+      <circle cx="-26" cy="-45" r="8" fill="#fe6484"/><circle cx="26" cy="45" r="8" fill="#fe6484"/>
+    </g>
+  </g>
+</svg>

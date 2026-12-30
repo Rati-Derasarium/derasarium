@@ -2,15 +2,16 @@ import assert from 'node:assert/strict';
 import type { PoolClient } from 'pg';
 import { LEXIDUEL_PROTOCOL, type AuthorityOutcome, type LexiDuelStatePayload, type MatchResolvedPayload } from '@derasarium/shared';
 import type { MatchmakingSocket } from '../packages/server/src/matchmaking/socketAuth';
-import { displayGameScore, penaltyTournamentScore } from '../packages/server/src/games/playerScores';
+import { displayGameScore } from '../packages/server/src/games/playerScores';
 
 process.env.DATABASE_URL = 'postgresql://test:test@127.0.0.1:1/tournament_forfeit_fixture';
 
 async function main() {
   const { AuthorityRuntime } = await import('../packages/server/src/competitions/authorityRuntime');
   const { AuthorityStore, defaultAuthorityCapTicks } = await import('../packages/server/src/competitions/authorityStore');
+  const { TournamentService } = await import('../packages/server/src/competitions/tournamentService');
   const { db, pool } = await import('../packages/server/src/db/client');
-  const { createMatch, resolvePenaltyClashMatch, clearAllActiveMatchTimers } =
+  const { createMatch, resolveTideglassMatch, clearAllActiveMatchTimers } =
     await import('../packages/server/src/matchmaking/matches');
   const { lexiduelPvpRuntime } = await import('../packages/server/src/matchmaking/lexiduelPvp');
   let passed = 0, failed = 0;
@@ -30,8 +31,9 @@ async function main() {
   let decision: Decision | undefined;
   const resultKindAndWinner = () => decision?.slice(1, 3);
   let receipts: Receipt[] = [];
-  let gameId = 'penalty-clash';
+  let gameId = 'tideglass';
   let forfeiter: string | undefined;
+  let retiredRoom: { provenance: string; rules_version: string; state: string; game_id: string; completion_processed_at: boolean } | undefined;
   const player1 = 'first-user', player2 = 'second-user';
   const store = new AuthorityStore();
   const originalQuery = pool.query;
@@ -45,6 +47,7 @@ async function main() {
     reason: decision?.[3] ?? 'FIXTURE',
   });
   pool.query = (async (query: string) => {
+    if (query.startsWith('SELECT t.*,ci.status,')) return response(retiredRoom ? [{ ...retiredRoom }] : []);
     if (query.includes('lease_until<=clock_timestamp()')) return response([{ id: 'fixture' }]);
     throw Error('Unexpected pool query in no-database fixture');
   }) as typeof pool.query;
@@ -106,7 +109,30 @@ async function main() {
   }
 
   try {
-    for (const game of ['penalty-clash', 'memory-heist', 'lexiduel', 'spot-the-difference']) {
+    const tournament = new TournamentService();
+    const retirementFixture = tournament as unknown as { processUnlocked(id: string): Promise<void> };
+    const retireAttempts: Array<[string, string | undefined]> = [];
+    tournament.requestVoid = async (_id, reason, state) => {
+      retireAttempts.push([reason, state]);
+      return false;
+    };
+    const retiredGameId = 'penalty-clash';
+    for (const provenance of ['COINS', 'SANDBOX']) {
+      retiredRoom = { provenance, rules_version: 'penalty-clash-rv001-v1', state: 'CAPTURING', game_id: retiredGameId, completion_processed_at: false };
+      await retirementFixture.processUnlocked('retired-tournament');
+      check('Known retired ' + provenance + ' rules use existing guarded recovery', retireAttempts.splice(0), [['TEMPLATE_RETIRED', 'CAPTURING']]);
+      retiredRoom.rules_version = 'penalty-clash-rv002-v1';
+      await retirementFixture.processUnlocked('retired-tournament');
+      check('Unknown retired ' + provenance + ' version stays fenced without requesting refunds', retireAttempts, []);
+      retiredRoom.rules_version = 'penalty-clash-rv001-v1';
+      retiredRoom.state = 'SETTLED';
+      retiredRoom.completion_processed_at = true;
+      await retirementFixture.processUnlocked('retired-tournament');
+      check('Settled retired ' + provenance + ' room remains untouched', retireAttempts, []);
+    }
+    retiredRoom = undefined;
+
+    for (const game of ['tideglass', 'memory-heist', 'lexiduel', 'spot-the-difference']) {
       gameId = game;
       for (const reason of ['forfeit', 'disconnect']) {
         for (const winner of ['p1', 'p2'] as const) {
@@ -129,11 +155,11 @@ async function main() {
       }
     }
 
-    gameId = 'penalty-clash';
-    await capture('p1', 'disconnect', penaltyTournamentScore(0), penaltyTournamentScore(3));
+    gameId = 'tideglass';
+    await capture('p1', 'disconnect', 0, 3);
     decision = undefined;
     await store.recover();
-    check('Penalty Clash recovers a forfeit without inventing goals for the winner', [
+    check('Tideglass recovers a forfeit without inventing solved charts for the winner', [
       receipts.map(r => displayGameScore(gameId, r.score, 'receipt')), resultKindAndWinner(),
     ], [[0, 3], ['FORFEIT', player1]]);
     for (const reasons of [['FORFEIT'], ['FORFEIT', 'FORFEIT'], ['OPPONENT_FORFEIT', 'OPPONENT_FORFEIT']]) {
@@ -145,11 +171,14 @@ async function main() {
       check('fails safe with ' + reasons.join(' and '), resultKindAndWinner(), ['VOID', null]);
     }
     decision = undefined;
-    await capture(null, 'forfeit', penaltyTournamentScore(0), penaltyTournamentScore(0));
+    gameId = 'penalty-clash';
+    receipts = [player1, player2].map(userId => ({
+      result_id: userId + '-archived', user_id: userId, score: 1_000_000_000, ticks: 1, reason: 'BOTH_INACTIVE',
+    }));
     await store.recover();
-    check('Penalty Clash double inactivity recovers a draw', resultKindAndWinner(), ['DRAW', null]);
+    check('Archived double inactivity recovers a draw', resultKindAndWinner(), ['DRAW', null]);
     for (const source of ['receipt', 'tournament-history'] as const) {
-      check('Penalty Clash double inactivity preserves 0-0 in ' + source,
+      check('Archived double inactivity preserves 0-0 in ' + source,
         receipts.map(r => displayGameScore(gameId, r.score, source)), [0, 0]);
     }
     decision = undefined;
@@ -157,11 +186,11 @@ async function main() {
     await store.recover();
     check('Legacy inactive zero pair still recovers a draw', resultKindAndWinner(), ['DRAW', null]);
     decision = undefined;
-    receipts[1]!.score = penaltyTournamentScore(0);
+    receipts[1]!.score = 1_000_000_000;
     await store.recover();
     check('Mixed inactive receipt formats fail closed', resultKindAndWinner(), ['VOID', null]);
     decision = undefined;
-    receipts = receipts.map(r => ({ ...r, score: penaltyTournamentScore(1) }));
+    receipts = receipts.map(r => ({ ...r, score: 1_000_000_001 }));
     await store.recover();
     check('Nonzero inactive receipt pair fails closed', resultKindAndWinner(), ['VOID', null]);
 
@@ -173,7 +202,7 @@ async function main() {
     const reconnectStore = {
       async create(instanceId: string) {
         return {
-          id: 'reconnect-run', instanceId, matchId: 'reconnect-match', gameId: 'penalty-clash',
+          id: 'reconnect-run', instanceId, matchId: 'reconnect-match', gameId: 'tideglass',
           version: 'fixture', seed: 127, readyMs: 1_000, capTicks: 10_800,
           sessions: [player1, player2].map(userId => ({ userId, sessionId: userId })),
         };
@@ -230,7 +259,7 @@ async function main() {
         where: async () => { Object.assign(savedMatch!, values); },
       }) }),
     })) as typeof db.transaction;
-    for (const game of ['lexiduel', 'penalty-clash'] as const) {
+    for (const game of ['lexiduel', 'tideglass'] as const) {
       for (const reason of ['forfeit', 'disconnect'] as const) {
         for (const winnerSeat of ['p1', 'p2'] as const) {
           const p1 = socket('casual-first', player1, true), p2 = socket('casual-second', player2, true);
@@ -257,7 +286,7 @@ async function main() {
               receipts.map(receipt => receipt.score), resultKindAndWinner(),
             ], [[0, 0], ['FORFEIT', winner.socket.data.userId]]);
           } else {
-            await resolvePenaltyClashMatch(id, { reason, winnerSeat, scoreP1: 25, scoreP2: 10, goalsP1: 0, goalsP2: 0 });
+            await resolveTideglassMatch(id, { matchId: id, reason, winnerSeat, scoreP1: 25, scoreP2: 10 });
           }
           check(game + ' casual ' + reason + ' ' + winnerSeat, [
             savedMatch?.status, savedMatch?.winnerId, winner.result()?.outcome, winner.result()?.opponent.status,
@@ -267,12 +296,12 @@ async function main() {
     }
     const a = socket('idle-a', player1, true), b = socket('idle-b', player2, true);
     const entries = [a, b].map(p => ({ socket: p.socket, ...p.socket.data, currency: 'COINS' as const, stake: 0 }));
-    const idleId = await createMatch('penalty-clash', entries[0], entries[1], 127);
+    const idleId = await createMatch('tideglass', entries[0], entries[1], 127);
     assert.ok(idleId, 'idle match created');
-    await resolvePenaltyClashMatch(idleId, { reason: 'forfeit', winnerSeat: null, scoreP1: 0, scoreP2: 1, goalsP1: 0, goalsP2: 0 });
-    check('Penalty Clash casual double inactivity retains no winner', [
+    await resolveTideglassMatch(idleId, { matchId: idleId, reason: 'disconnect', winnerSeat: null, scoreP1: 0, scoreP2: 1 });
+    check('Tideglass casual double disconnect retains no winner', [
       savedMatch?.status, savedMatch?.winnerId, a.result()?.outcome, b.result()?.outcome,
-    ], ['DRAW', null, 'draw', 'draw']);
+    ], ['ABORTED', null, 'void', 'void']);
   } finally {
     clearAllActiveMatchTimers();
     db.execute = originalExecute;

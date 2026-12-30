@@ -92,15 +92,11 @@ export function describePracticeResult(result: GameOverPayload): PracticeResultC
         headline: describeBoardGame(outcome),
         scoring: 'Captures and promotions earn points, with bonuses for wins and draws. A loss scores zero.',
       }
-    case 'penalty-clash': {
-      const finish = outcome.cause === 'early_clinch' ? 'Uncatchable lead'
-        : outcome.cause === 'sudden_death_win' ? 'Sudden death' : 'Regulation'
+    case 'tideglass':
       return {
-        headline: `${outcome.won ? 'You won' : 'You lost'} ${outcome.goals}–${outcome.opponentGoals}`,
-        summary: `${finish} · ${outcome.saves} ${outcome.saves === 1 ? 'save' : 'saves'}`,
-        scoring: 'Goals and saves earn points, with bonuses for precise shots and wins.',
+        headline: outcome.mode === 'Sprint' ? `${outcome.charts} ${outcome.charts === 1 ? 'chart' : 'charts'} lit` : 'Chart lit',
+        summary: `${outcome.links} ${outcome.links === 1 ? 'route' : 'routes'} connected`,
       }
-    }
     default:
       return { headline: result.reason === 'completed' ? 'Run complete' : 'Run ended' }
   }

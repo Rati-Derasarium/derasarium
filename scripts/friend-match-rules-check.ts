@@ -85,8 +85,8 @@ async function run(): Promise<void> {
   const lexiBad = validateFriendMatchRules("lexiduel", { maxGuesses: 99 });
   const spotCustom = validateFriendMatchRules("spot-the-difference", { allowRematch: false });
   const spotBad = validateFriendMatchRules("spot-the-difference", { rounds: 2 });
-  const penaltyCustom = validateFriendMatchRules("penalty-clash", { rounds: 7, roundDurationSec: 15, allowRematch: true });
-  const penaltyBad = validateFriendMatchRules("penalty-clash", { rounds: 9 });
+  const tideglassCustom = validateFriendMatchRules("tideglass", { allowRematch: false });
+  const tideglassBad = validateFriendMatchRules("tideglass", { durationSec: 90 });
   const heistCustom = validateFriendMatchRules("memory-heist", { rounds: 20, roundDurationSec: 18, allowRematch: true });
   check("Heist supports 5/10/15/20 and defaults to 10", [5,10,15,20].every(rounds => validateFriendMatchRules("memory-heist",{rounds}).ok) && formatFriendMatchRulesSummary("memory-heist",{allowRematch:true}).includes("10 Rounds"));
   const heistBad = validateFriendMatchRules("memory-heist", { rounds: 4 });
@@ -110,10 +110,9 @@ async function run(): Promise<void> {
       spotCustom.ok &&
       spotCustom.rules.allowRematch === false &&
       !spotBad.ok &&
-      penaltyCustom.ok &&
-      penaltyCustom.rules.rounds === 7 &&
-      penaltyCustom.rules.roundDurationSec === 15 &&
-      !penaltyBad.ok &&
+      tideglassCustom.ok &&
+      tideglassCustom.rules.allowRematch === false &&
+      !tideglassBad.ok &&
       heistCustom.ok &&
       heistCustom.rules.rounds === 20 &&
       heistCustom.rules.roundDurationSec === 18 &&
@@ -137,11 +136,7 @@ async function run(): Promise<void> {
     maxGuesses: 8,
     allowRematch: true,
   });
-  const summaryPenalty = formatFriendMatchRulesSummary("penalty-clash", {
-    rounds: 5,
-    roundDurationSec: 10,
-    allowRematch: true,
-  });
+  const summaryTideglass = formatFriendMatchRulesSummary("tideglass", { allowRematch: true });
   const summaryHeist = formatFriendMatchRulesSummary("memory-heist", {
     rounds: 5,
     roundDurationSec: 12,
@@ -160,13 +155,13 @@ async function run(): Promise<void> {
       summarySpot.includes("45s / Round") &&
       summaryLexi.includes("3 min") &&
       summaryLexi.includes("8 Guesses") &&
-      summaryPenalty.includes("5 Kicks") &&
-      summaryPenalty.includes("10s / Kick") &&
+      summaryTideglass.includes("Chart Race") &&
+      summaryTideglass.includes("180s") &&
       summaryHeist.includes("5 Rounds") &&
       summaryHeist.includes("12s / Answer") &&
       summaryArcade.includes("60s Finish Limit") &&
       summaryArcade.includes("Single Match"),
-    `checkers=${JSON.stringify(summaryCheckers)} spot=${JSON.stringify(summarySpot)} lexi=${JSON.stringify(summaryLexi)} penalty=${JSON.stringify(summaryPenalty)} heist=${JSON.stringify(summaryHeist)} arcade=${JSON.stringify(summaryArcade)}`,
+    `checkers=${JSON.stringify(summaryCheckers)} spot=${JSON.stringify(summarySpot)} lexi=${JSON.stringify(summaryLexi)} tideglass=${JSON.stringify(summaryTideglass)} heist=${JSON.stringify(summaryHeist)} arcade=${JSON.stringify(summaryArcade)}`,
   );
 
   const guestFree = validateFriendMatchStake(0, { isGuest: true });
