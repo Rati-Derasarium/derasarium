@@ -1,3 +1,4 @@
+import { PracticeChoice, PracticeFold, PracticeInvite, PracticeLobby } from './PracticeLobby'
 import { useEffect, useState } from 'react'
 import type { GameOverPayload } from '@derasarium/shared'
 import { ProgressReceipt } from '../components/ProgressActivity'
@@ -11,7 +12,15 @@ const lessons = [
   ['Chain', 'Drop the next bar. Clearing on consecutive placements builds Resonance.', 'Drop', 'Space'],
 ]
 export type PrismMode = 'blitz' | 'unlimited'
-export function PrismAcademy({ play, best }: { play: (mode: PrismMode) => void; best: number }) {
+export function PrismAcademy({
+  play,
+  best,
+  invite,
+}: {
+  play: (mode: PrismMode) => void
+  best: number
+  invite?: () => void
+}) {
   const [step, setStep] = useState(-1)
   const lesson = lessons[step]
   useEffect(() => {
@@ -29,89 +38,99 @@ export function PrismAcademy({ play, best }: { play: (mode: PrismMode) => void; 
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [lesson])
+  if (lesson) {
+    return (
+      <PracticeLobby
+        gameId="prism-drop"
+        title="Prism Drop"
+        description={
+          <span aria-live="polite">
+            Lesson {step + 1} of {lessons.length} · {lesson[0]}. {lesson[1]}
+          </span>
+        }
+      >
+        <div className="pd-drill" aria-hidden="true">
+          {Array.from({ length: 80 }, (_, i) => {
+            const x = i % 10,
+              y = Math.floor(i / 10)
+            const bar = step === 2 || step === 4
+            const active = bar
+              ? x === 5 && y < 4
+              : step === 3
+                ? (x === 4 || x === 5) && y < 2
+                : y === 1 && x >= (step === 0 ? 4 : 3) && x < (step === 0 ? 8 : 7)
+            const filled = y >= (step < 3 ? 4 : 7) && x !== 5
+            return (
+              <i
+                key={i}
+                className={active ? 'on' : filled ? 'stack' : bar && x === 5 && y >= 4 ? 'ghost' : ''}
+              />
+            )
+          })}
+        </div>
+        <button type="button" className="ac-btn ac-btn--primary" onClick={() => setStep(step + 1)}>
+          {lesson[2]}
+        </button>
+        <button type="button" className="ac-btn ac-btn--ghost" onClick={() => setStep(-1)}>
+          Skip lesson
+        </button>
+      </PracticeLobby>
+    )
+  }
+
   return (
-    <section className="pd-academy">
-      <div className="pd-guide">
-        <div className="pd-cover">
-          <span>Prism Drop</span>
-        </div>
-        <div className="pd-lesson">
-          {lesson ? (
-            <>
-              <div className="pd-kicker">Training · {step + 1} / 5</div>
-              <h2>{lesson[0]}</h2>
-              <div className="pd-drill" aria-hidden="true">
-                {Array.from({ length: 80 }, (_, i) => {
-                  const x = i % 10,
-                    y = Math.floor(i / 10)
-                  const bar = step === 2 || step === 4
-                  const active = bar
-                    ? x === 5 && y < 4
-                    : step === 3
-                      ? (x === 4 || x === 5) && y < 2
-                      : y === 1 && x >= (step === 0 ? 4 : 3) && x < (step === 0 ? 8 : 7)
-                  const filled = y >= (step < 3 ? 4 : 7) && x !== 5
-                  return (
-                    <i
-                      key={i}
-                      className={active ? 'on' : filled ? 'stack' : bar && x === 5 && y >= 4 ? 'ghost' : ''}
-                    />
-                  )
-                })}
-              </div>
-              <p aria-live="polite">{lesson[1]}</p>
-              <button className="ac-btn ac-btn--primary" onClick={() => setStep(step + 1)}>
-                {lesson[2]}
-              </button>
-              <button className="ac-btn ac-btn--ghost" onClick={() => setStep(-1)}>
-                Skip lesson
-              </button>
-            </>
-          ) : (
-            <>
-              <div className="pd-kicker">
-                {step === 5 ? 'Combo ×2 · Training complete' : 'Solo practice'}
-              </div>
-              <h2>Clear lines. Build a chain.</h2>
-              <p>
-                Fill a row to clear it. Keep the stack below the top. In Blitz, earn as many points as you
-                can in two minutes.
-              </p>
-              {best > 0 && <strong>Blitz best · {best.toLocaleString('en-US')}</strong>}
-              <button className="ac-btn ac-btn--primary" onClick={() => play('blitz')}>
-                Start Blitz · 2 min
-              </button>
-              <button className="ac-btn ac-btn--secondary" onClick={() => play('unlimited')}>
-                Unlimited practice
-              </button>
-              <button className="ac-btn ac-btn--ghost" onClick={() => setStep(0)}>
-                Learn to play
-              </button>
-              <details>
-                <summary>Controls and scoring</summary>
-                <p>
-                  ← → or A / D to move, ↑ / W / X to rotate right, Z to rotate left. ↓ / S soft drops, Space
-                  hard drops, C / Shift holds.
-                </p>
-                <p>
-                  Clear 1 / 2 / 3 / 4 rows for 100 / 300 / 500 / 800 points. Consecutive placements that
-                  clear add 50 more each time. Consecutive Quads without smaller clears earn 1.5× base
-                  points. Empty the board for 1,500 extra.
-                </p>
-                <p>
-                  Rotate a T into a pocket with three blocked corners and clear immediately for 200 extra
-                  per line in practice and casual duels. Certified tournaments use classic scoring.
-                </p>
-                <p>
-                  Every 10 lines raises your level up to 15. The new level multiplies clear points right
-                  away. Soft and hard drops add 1 and 2 points per row.
-                </p>
-              </details>
-            </>
-          )}
-        </div>
-      </div>
-    </section>
+    <PracticeLobby
+      gameId="prism-drop"
+      title="Prism Drop"
+      description="Fill rows to clear them. Chain clears for extra points and keep the stack below the top."
+      footer={
+        <>
+          <PracticeFold compact icon="book" title="Controls and scoring">
+            <p>
+              ← → or A / D to move, ↑ / W / X to rotate right, Z to rotate left. ↓ / S soft drops, Space hard
+              drops, C / Shift holds.
+            </p>
+            <p>
+              Clear 1 / 2 / 3 / 4 rows for 100 / 300 / 500 / 800 points. Consecutive placements that clear add
+              50 more each time. Consecutive Quads without smaller clears earn 1.5× base points. Empty the
+              board for 1,500 extra.
+            </p>
+            <p>
+              Rotate a T into a pocket with three blocked corners and clear immediately for 200 extra per line
+              in practice and casual duels. Certified tournaments use classic scoring.
+            </p>
+            <p>
+              Every 10 lines raises your level up to 15. The new level multiplies clear points right away.
+              Soft and hard drops add 1 and 2 points per row.
+            </p>
+          </PracticeFold>
+          <PracticeInvite onClick={invite} />
+        </>
+      }
+    >
+      {step === lessons.length && <p role="status">Combo ×2 · Training complete</p>}
+      <PracticeChoice
+        primary
+        icon="prism"
+        title="Start Blitz"
+        hint="Score as much as you can in two minutes."
+        meta={best > 0 ? 'Best · ' + best.toLocaleString('en-US') + ' pts' : 'Set a personal best'}
+        onClick={() => play('blitz')}
+      />
+      <PracticeChoice
+        icon="infinity"
+        title="Unlimited practice"
+        hint="Build and clear rows without a clock."
+        onClick={() => play('unlimited')}
+      />
+      <PracticeChoice
+        icon="training"
+        title="Learn to play"
+        hint="Move, rotate, drop, hold and chain."
+        meta={lessons.length + ' guided steps'}
+        onClick={() => setStep(0)}
+      />
+    </PracticeLobby>
   )
 }
 

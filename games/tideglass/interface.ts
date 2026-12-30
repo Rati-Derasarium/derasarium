@@ -48,26 +48,36 @@ export function tool(action: string, label: string, glyph: Icon) {
   return `<button type="button" data-tide="${action}" aria-label="${label}" title="${label}" class="tg-tool">${icon(glyph)}</button>`
 }
 
-export const wordmark = '<span class="tg-word">Tideglass</span>'
 export const stars = (score: number) => `<span class="tg-stars" aria-label="${score} of 3 stars">${'★'.repeat(score)}<span>${'☆'.repeat(3 - score)}</span></span>`
 
-export function menu(log: Book, first: number, today: string) {
+function mode(action: 'voyage' | 'daily' | 'sprint', glyph: Icon, title: string, hint: string, record: string) {
+  return `<button type="button" class="tg-pick" data-tide="${action}">
+    ${icon(glyph)}
+    <span><strong>${title}</strong><span>${hint}</span><small>${record}</small></span>
+    ${icon(action === 'voyage' ? 'play' : 'next')}
+  </button>`
+}
+
+export function menu(log: Book, first: number, today: string, canInvite: boolean) {
   const done = log.stars.filter(Boolean).length
-  return `<div class="tg-title">
-    <div class="tg-eyebrow"><i></i>The keeper’s atlas<i></i></div>
-    <h1>${wordmark}</h1>
-  </div>
-  <div class="tg-dock tg-modes">
-    <div class="tg-caption">Join the beacons. Light every tile.</div>
-    <button class="tg-button tg-primary tg-begin" type="button" data-tide="voyage">
-      ${icon('compass')}<span>${done ? done === VOYAGE_LENGTH ? 'Replay voyage' : 'Continue voyage' : 'Start voyage'}<small>${pad(first + 1)} &nbsp;·&nbsp; ${names[first]}</small></span>${icon('next')}
-    </button>
-    <div class="tg-row">
-      ${button('daily', log.day === today ? 'Daily done' : 'Daily chart', log.day === today ? 'check' : 'calendar')}
-      ${button('sprint', '3 min sprint', 'clock')}
+  const earned = log.stars.reduce((total, count) => total + count, 0)
+  const voyage = done === VOYAGE_LENGTH ? 'Replay voyage' : done ? 'Continue voyage' : 'Start voyage'
+  const dailyDone = log.day === today
+  const sprint = log.sprint ? 'Best · ' + log.sprint + (log.sprint === 1 ? ' chart' : ' charts') : 'Set a personal best'
+  return `<section class="tg-launch" data-lobby="tideglass" aria-label="Tideglass practice">
+    <h1>Tideglass</h1>
+    <p>Join matching beacons through their lenses. Light every tile without crossing paths.</p>
+    <div role="group" aria-label="Practice modes">
+      ${mode('voyage', 'compass', voyage, pad(first + 1) + ' · ' + names[first], earned + ' / ' + VOYAGE_LENGTH * 3 + ' stars')}
+      ${mode('daily', dailyDone ? 'check' : 'calendar', 'Daily chart', 'A new puzzle every day at midnight UTC.',
+        dailyDone ? 'Solved · ' + clock(log.dailyTime) + ' best' : 'Ready to play')}
+      ${mode('sprint', 'clock', '3 min sprint', 'Finish as many charts as you can.', sprint)}
     </div>
-    <button type="button" class="tg-link" data-tide="atlas">${icon('chart')} Chart book &nbsp; ${done} / ${VOYAGE_LENGTH}</button>
-  </div>`
+    <footer>
+      <button type="button" data-tide="atlas">${icon('chart')} Chart book · ${done}/${VOYAGE_LENGTH}</button>
+      ${canInvite ? '<button type="button" data-tide="invite">' + icon('invite') + ' Challenge a friend</button>' : ''}
+    </footer>
+  </section>`
 }
 
 export function playPanel(mode: TideglassMode | 'Duel', index: number, day: string) {

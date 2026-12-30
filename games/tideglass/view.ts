@@ -188,7 +188,7 @@ export class TideglassView {
     this.close()
     this.message('')
     const book = readLog(this.prefix)
-    this.pane.innerHTML = menu(book, this.first(book), this.day)
+    this.pane.innerHTML = menu(book, this.first(book), this.day, !!this.options.onInvite && !this.options.embedded)
     // Demonstrate drawing without spoiling the opening chart.
     const sample = buildChart(65210, 0)
     this.engine = new TideglassEngine(0, 0, sample.puzzle)

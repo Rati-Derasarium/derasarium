@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  SPOT_GAME_ID,
+  SPOT_GAME_ID, SPOT_HIT, SPOT_MISS, SPOT_ROUNDS, SPOT_ROUND_MS, SPOT_TARGETS,
   type SpotEndedPayload, type SpotReadyPayload, type SpotStatePayload, type SpotSyncPayload, type SpotTapPayload,
 } from '@derasarium/shared'
 import { useProgressReceipt } from '../components/ProgressActivity'
 import { trackActivity } from '../lib/activity'
 import { apiFetch, ApiError } from '../lib/api'
+import { PracticeChoice, PracticeFold, PracticeInvite, PracticeLobby } from './PracticeLobby'
 import { SpotBoard, SpotWaiting } from './SpotBoard'
 import { SpotPracticeReport } from './SpotReport'
 import { usePracticeActivity } from './usePracticeActivity'
@@ -33,10 +34,12 @@ function practiceRequest(action: 'start' | PracticeInput['action'], payload: obj
 export function SpotPractice({ onExit, onPlayWithFriend }: SpotPracticeProps) {
   const { t } = useTranslation()
   const { start, end } = usePracticeActivity(SPOT_GAME_ID)
+  const [started, setStarted] = useState(false)
   const [session, setSession] = useState<PracticeResponse | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ text: string } | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
+  const starting = useRef(false)
   const latestResponse = useRef({ serverTimeMs: 0, sequence: 0 })
   const requestSequence = useRef(0)
   const busy = useRef<{ ready?: string; sync?: string }>({})
@@ -45,6 +48,9 @@ export function SpotPractice({ onExit, onPlayWithFriend }: SpotPracticeProps) {
   const progress = useProgressReceipt(SPOT_GAME_ID, ended?.matchId)
 
   const startSession = useCallback(async () => {
+    // A new POST allocates a session even if the browser later drops its response.
+    if (starting.current) return
+    starting.current = true
     controllerRef.current?.abort()
     const controller = new AbortController()
     controllerRef.current = controller
@@ -52,6 +58,7 @@ export function SpotPractice({ onExit, onPlayWithFriend }: SpotPracticeProps) {
     requestSequence.current = 0
     busy.current = {}
     end(false)
+    setStarted(true)
     setSession(null)
     setLoadError(null)
     setNotice(null)
@@ -65,6 +72,8 @@ export function SpotPractice({ onExit, onPlayWithFriend }: SpotPracticeProps) {
       if (controller.signal.aborted) return
       trackActivity('load_failure', SPOT_GAME_ID)
       setLoadError(error instanceof ApiError ? error.message : 'Could not start practice.')
+    } finally {
+      starting.current = false
     }
   }, [end, start])
 
@@ -101,16 +110,7 @@ export function SpotPractice({ onExit, onPlayWithFriend }: SpotPracticeProps) {
     }
   }, [end])
 
-  useEffect(() => {
-    let cancelled = false
-    queueMicrotask(() => {
-      if (!cancelled) void startSession()
-    })
-    return () => {
-      cancelled = true
-      controllerRef.current?.abort()
-    }
-  }, [startSession])
+  useEffect(() => () => controllerRef.current?.abort(), [])
 
   useEffect(() => {
     if (ended) end(true)
@@ -148,13 +148,65 @@ export function SpotPractice({ onExit, onPlayWithFriend }: SpotPracticeProps) {
     return () => window.clearTimeout(timer)
   }, [notice])
 
+  function showMenu() {
+    if (starting.current) return
+    controllerRef.current?.abort()
+    end(false)
+    setStarted(false)
+    setSession(null)
+    setLoadError(null)
+  }
+
+  if (!started) {
+    return (
+      <PracticeLobby
+        gameId={SPOT_GAME_ID}
+        title="Spot the Difference"
+        description={`Compare each pair of pictures. Tap the ${SPOT_TARGETS} changes on either side.`}
+        footer={<PracticeInvite onClick={onPlayWithFriend} />}
+      >
+        <PracticeChoice
+          primary
+          icon="clue"
+          title="Start practice"
+          hint="Look for missing objects, new colors and tiny changes."
+          meta={`${SPOT_ROUNDS} rounds · ${SPOT_ROUND_MS / 1000} seconds each`}
+          onClick={() => void startSession()}
+        />
+        <PracticeFold icon="eye" title="How to search" hint="Scan the scene a section at a time.">
+          <p>
+            Start at one corner and compare the same area in both pictures. Follow the edges of objects, then
+            check the details inside them.
+          </p>
+          <p>Tap a difference once. At the end of each round, look for the markers on anything you missed.</p>
+        </PracticeFold>
+        <PracticeFold
+          icon="target"
+          title="Scoring"
+          hint={`+${SPOT_HIT} for a hit · −${SPOT_MISS} for a miss`}
+        >
+          <p>
+            Each new difference earns {SPOT_HIT} points. A wrong tap costs {SPOT_MISS}. Tapping a difference
+            you already found leaves your score unchanged.
+          </p>
+        </PracticeFold>
+      </PracticeLobby>
+    )
+  }
+
   if (loadError || !state) {
     return (
       <SpotWaiting message={loadError ?? 'Preparing your practice run…'}>
-        <div className="spot-actions">
-          {loadError && <button type="button" className="ac-btn ac-btn--primary" onClick={() => void startSession()}>Retry</button>}
-          <button type="button" className="ac-btn ac-btn--ghost" onClick={onExit}>Back</button>
-        </div>
+        {loadError && (
+          <div className="spot-actions">
+            <button type="button" className="ac-btn ac-btn--primary" onClick={() => void startSession()}>
+              Retry
+            </button>
+            <button type="button" className="ac-btn ac-btn--ghost" onClick={showMenu}>
+              Practice menu
+            </button>
+          </div>
+        )}
       </SpotWaiting>
     )
   }
@@ -167,6 +219,7 @@ export function SpotPractice({ onExit, onPlayWithFriend }: SpotPracticeProps) {
           <SpotPracticeReport ended={ended} />
           <div className="spot-actions">
             <button type="button" className="ac-btn ac-btn--primary" onClick={() => void startSession()}>Play again</button>
+            <button type="button" className="ac-btn ac-btn--ghost" onClick={showMenu}>Practice menu</button>
             {onPlayWithFriend && (
               <button type="button" className="ac-btn ac-btn--secondary" onClick={onPlayWithFriend}>
                 {t('gameHub.playWithFriendCta', { defaultValue: 'Play with a Friend (Invite Link)' })}

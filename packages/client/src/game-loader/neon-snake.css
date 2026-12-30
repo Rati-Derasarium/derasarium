@@ -27,16 +27,6 @@
   background: linear-gradient(145deg, #0b2726f7, #061717fc);
   box-shadow: 0 22px 72px #010c12a6;
 }
-.ns-hero {
-  padding: clamp(16px, 4vw, 36px);
-  border-radius: 14px;
-  background:
-    linear-gradient(90deg, #021716 5%, #021716e6 28%, transparent 88%),
-    url('/covers/neon-snake.webp') 80% 48% / cover;
-  border: 1px solid #356452;
-  margin-bottom: 16px;
-}
-.ns-hero h1,
 .ns-card h2 {
   font-size: clamp(28px, 5vw, 52px);
   letter-spacing: -0.045em;
@@ -53,23 +43,12 @@
   line-height: 1.5;
   margin: 10px 0;
 }
-.ns-hero p {
-  max-width: 52%;
-  color: #f2ffeb;
-  text-shadow: 0 1px 4px black;
-}
 .ns-card small {
   font-size: 12px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--amber);
   font-weight: 750;
-}
-.ns-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin: 14px 0 20px;
 }
 :is(.ns, .ns-duel, .ns-report) :is(button, select) {
   border-radius: 11px;
@@ -95,29 +74,29 @@
 :is(.ns, .ns-duel, .ns-report) button:active {
   transform: translateY(2px);
 }
-.ns-grid button {
-  display: grid;
-  align-content: start;
-  text-align: left;
-  gap: 5px;
-  padding: clamp(11px, 2vw, 18px);
-}
-.ns-grid button:first-child,
 .ns-actions button:first-child {
   background: linear-gradient(115deg, #cbff86, #62e6ad);
   border-color: #a9ec8e;
   color: #05251a;
 }
-.ns-grid button:first-child :is(small, span) {
-  color: inherit;
+.practice-lobby .ns-options {
+  color: var(--color-text-secondary);
+  gap: 8px 16px;
 }
-.ns-grid b {
-  font-size: clamp(18px, 3vw, 24px);
+.practice-lobby .ns-options select {
+  min-height: 44px;
+  padding: 6px 10px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font: inherit;
 }
-.ns-grid span {
-  color: #c5dfd6;
-  font-size: 13px;
-  font-weight: 450;
+.practice-lobby .ns-options input {
+  accent-color: var(--color-primary);
+}
+.practice-lobby .ns-training {
+  padding: 12px 0;
 }
 .ns-card details {
   border-top: 1px solid #305145;
@@ -356,14 +335,8 @@
   }
 }
 @media (max-width: 580px) {
-  .ns-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
   .ns-tools .ns-actions {
     flex-direction: column;
-  }
-  .ns-hero p {
-    max-width: 76%;
   }
   .ns-options {
     gap: 6px;
@@ -410,9 +383,6 @@
   border-radius: 10px;
   min-height: 27px;
   text-shadow: 0 1px 2px #000;
-}
-.ns-hero {
-  background-position: 80% 65%;
 }
 @media (max-aspect-ratio: 4/5) {
   .ns-arena {

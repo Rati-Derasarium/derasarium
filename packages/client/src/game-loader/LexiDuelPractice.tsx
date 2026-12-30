@@ -1,3 +1,4 @@
+import { PracticeChoice, PracticeFold, PracticeInvite, PracticeLobby } from './PracticeLobby'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LEXIDUEL_GAME_ID, type LexiDuelPracticeMode, type LexiDuelPracticeState } from '@derasarium/shared'
 import { useAuth } from '../auth/AuthContext'
@@ -19,7 +20,6 @@ import { usePracticeActivity } from './usePracticeActivity'
 import './lexiduelPractice.css'
 
 type LexiDuelPracticeProps = {
-  onExit: () => void
   onPlayWithFriend?: () => void
 }
 
@@ -28,7 +28,7 @@ type PracticeResponse = { state: LexiDuelPracticeState }
 const MODES = [
   { id: 'free', label: 'Free Practice', description: 'Six guesses. No time limit.' },
   { id: 'classic', label: 'Timed Classic', description: 'Six guesses in three minutes.' },
-  { id: 'daily', label: 'Daily Puzzle', description: 'One shared word each day, with no timer. Resets at midnight UTC.' },
+  { id: 'daily', label: 'Daily Puzzle', description: 'Solve today’s shared word without a timer.' },
 ] as const
 
 const RESULT_LABELS = { solved: 'Solved', exhausted: 'Out of guesses', timeout: 'Time up' }
@@ -39,7 +39,7 @@ export function LexiDuelPractice(props: LexiDuelPracticeProps) {
   return <PracticeSession key={profileKey} {...props} profileKey={profileKey} />
 }
 
-function PracticeSession({ onExit, onPlayWithFriend, profileKey }: LexiDuelPracticeProps & { profileKey: string }) {
+function PracticeSession({ onPlayWithFriend, profileKey }: LexiDuelPracticeProps & { profileKey: string }) {
   const [profile, setProfile] = useState(() => readPracticeProfile(profileKey))
   const [today, setToday] = useState(utcPuzzleDate)
   const [state, setState] = useState<LexiDuelPracticeState | null>(null)
@@ -303,44 +303,12 @@ function PracticeSession({ onExit, onPlayWithFriend, profileKey }: LexiDuelPract
   const daily = profile.daily?.dailyDate === today ? profile.daily : undefined
 
   return (
-    <div className="ld-root ld-practice">
-      <div className="ld-practice__content">
-        <header className="ld-practice__heading">
-          <div>
-            <h1>LexiDuel Practice</h1>
-            <p>Find the five-letter word.</p>
-          </div>
-          <button type="button" className="ac-btn ac-btn--ghost ac-btn--sm" onClick={onExit}>Back</button>
-        </header>
-        {loadError && <p className="ld-practice__error" role="alert">{loadError}</p>}
-        <div className="ld-practice__layout">
-          <section className="ld-practice__modes" aria-label="Practice modes">
-            {MODES.map((mode) => (
-              <button
-                type="button"
-                key={mode.id}
-                className="ld-practice__mode"
-                disabled={loading !== null}
-                onClick={() => void startRound(mode.id)}
-              >
-                <strong>{mode.label}</strong>
-                <span>{mode.description}</span>
-                <span className="ld-practice__mode-action">
-                  {loading === mode.id ? 'Loading…' : mode.id === 'daily' && daily
-                    ? (daily.ended ? 'View result' : 'Resume')
-                    : 'Play'}
-                </span>
-              </button>
-            ))}
-            {onPlayWithFriend && (
-              <button type="button" className="ac-btn ac-btn--secondary" onClick={onPlayWithFriend}>Challenge a friend</button>
-            )}
-          </section>
-          <section className="ld-practice__stats" aria-labelledby="ld-practice-stats">
-            <div className="ld-practice__stats-title">
-              <h2 id="ld-practice-stats">Your stats</h2>
-              <span>On this browser</span>
-            </div>
+    <PracticeLobby gameId="lexiduel" title="LexiDuel"
+      description="Find the five-letter word. Use the color of each tile to narrow down your next guess."
+      footer={
+        <>
+          <PracticeFold compact icon="trophy" title="Your stats" meta={stats.played ? stats.solved + ' solved' : undefined}>
+            <p>Saved on this browser</p>
             <dl className="ld-practice__numbers">
               <div><dt>Played</dt><dd>{stats.played}</dd></div>
               <div><dt>Solve rate</dt><dd>{stats.played ? Math.round(100 * stats.solved / stats.played) : 0}%</dd></div>
@@ -371,9 +339,22 @@ function PracticeSession({ onExit, onPlayWithFriend, profileKey }: LexiDuelPract
                 ))}
               </ul>
             )}
-          </section>
-        </div>
-      </div>
-    </div>
+          </PracticeFold>
+          <PracticeInvite onClick={onPlayWithFriend} />
+        </>
+      }>
+      {loadError && <p className="ld-practice__error" role="alert">{loadError}</p>}
+      {MODES.map(({ id, label, description }) => {
+        let record: string | undefined
+        if (id === 'daily') record = daily ? (daily.ended ? 'View result' : 'Resume') : 'New word at 00:00 UTC'
+        if (id === 'classic' && stats.bestClassicTimeMs) record = 'Best · ' + formatSolveSeconds(stats.bestClassicTimeMs)
+        return (
+          <PracticeChoice key={id} title={label} hint={description}
+            primary={id === 'free'} icon={id === 'free' ? 'word' : id === 'daily' ? 'calendar' : 'clock'}
+            disabled={loading !== null} onClick={() => void startRound(id)}
+            meta={loading === id ? 'Loading…' : record} />
+        )
+      })}
+    </PracticeLobby>
   )
 }

@@ -1,7 +1,7 @@
 import { hasMatingMaterial } from '@derasarium/games/blitz-chess/engine'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chess, type Color } from 'chess.js'
-import { BoltIcon, CheckIcon, ChevronRightIcon, HistoryIcon, PlayIcon, TrophyIcon } from '../components/icons'
+import { BoltIcon, CheckIcon, ChevronRightIcon, HistoryIcon } from '../components/icons'
 import { progressPrefix, recordFinish } from '../lib/playerProgress'
 import { analyzeChess } from './chessAnalysis'
 import { ChessCredit, ChessReview } from './ChessReview'
@@ -11,6 +11,7 @@ import {
   trainingMoves, trainingStep, utcChessDay,
   type ChessInput, type TrainingPosition,
 } from './chessTraining'
+import { PracticeChoice, PracticeFold, PracticeInvite, PracticeLobby } from './PracticeLobby'
 import { usePracticeActivity } from './usePracticeActivity'
 import './chess-practice.css'
 
@@ -206,20 +207,39 @@ function PracticeMenu({
     { name: 'Daily regular', value: book.days.length, target: 3 },
     { name: 'Grandmaster win', value: book.bestLevel, target: levels.length },
   ]
+  const unlocked = badges.filter(badge => badge.value >= badge.target).length
+  const side = setup.color === 'random' ? 'Random color' : chessColor(setup.color)
   return (
-    <div className="cp-menu">
-      <div className="cp-hero">
-        <div className="cp-hero__copy">
-          <h1>Chess</h1>
-          <p>Play against a bot, solve tactical puzzles, or practice finishing with checkmate.</p>
-          {invite && <button className="ac-btn ac-btn--ghost" onClick={invite}>Challenge a friend</button>}
-        </div>
-        <img src="/covers/blitz-chess.webp" alt="" className="cp-hero__art" />
-      </div>
-
-      <div className="cp-menu__grid">
-        <section className="cp-bot-setup" aria-labelledby="cp-play-heading">
-          <h2 id="cp-play-heading">Play the bot</h2>
+    <PracticeLobby gameId={gameId} title="Chess" description="Play a match or find the best move in a tactical position." footer={
+      <>
+        <PracticeFold compact icon="trophy" title="Your progress" meta={unlocked + '/' + badges.length + ' achievements'}>
+          <div className="cp-progress">
+            <dl>
+              <div><dt>Bot wins</dt><dd>{book.win}</dd></div>
+              <div><dt>Draws</dt><dd>{book.draw}</dd></div>
+              <div><dt>Losses</dt><dd>{book.loss}</dd></div>
+              <div><dt>Positions solved</dt><dd>{book.solved.length}/{positionIds.size}</dd></div>
+              <div><dt>Daily solves</dt><dd>{book.days.length}</dd></div>
+            </dl>
+            <details>
+              <summary>Achievements <span>{unlocked}/{badges.length}</span></summary>
+              <p>Hints and takebacks count toward practice totals. Tactical, mate, and Grandmaster achievements require unaided play.</p>
+              <ul>
+                {badges.map(badge => (
+                  <li key={badge.name}>{badge.name}<span>{badge.value >= badge.target ? 'Unlocked' : `${badge.value}/${badge.target}`}</span></li>
+                ))}
+              </ul>
+            </details>
+          </div>
+        </PracticeFold>
+        <PracticeInvite onClick={invite} />
+        <div className="cp-engine-credit"><ChessCredit /></div>
+      </>
+    }>
+      <PracticeChoice primary icon="chess" title="Play the bot"
+        hint={[levels[setup.level - 1], side, timeControl(setup.minutes)].join(' · ')} onClick={beginBot} />
+      <PracticeFold icon="settings" title="Match settings" hint="Difficulty, color and clock">
+        <div className="cp-settings">
           <fieldset>
             <legend>Difficulty</legend>
             <div className="cp-levels">
@@ -252,68 +272,43 @@ function PracticeMenu({
               </select>
             </label>
           </div>
-          <button className="ac-btn ac-btn--primary cp-play" onClick={beginBot}><PlayIcon />Play chess</button>
-        </section>
-
-        <section className="cp-training-picker" aria-labelledby="cp-train-heading">
-          <h2 id="cp-train-heading">Train</h2>
-          <button className="cp-row cp-row--daily" onClick={() => {
-            const today = utcChessDay()
-            beginTraining(dailyChessPosition(today), today)
-          }}>
-            <BoltIcon />
-            <span><strong>Daily challenge</strong><small>{chessDailyLabel(day)} · {dailySolved ? 'Solved' : 'Resets at 00:00 UTC'}</small></span>
-            {dailySolved ? <CheckIcon /> : <ChevronRightIcon />}
-          </button>
-          <TrainingPicker title="Tactical puzzles" positions={tactics} book={book} start={beginTraining} />
-          <TrainingPicker title="Checkmate drills" positions={mateDrills} book={book} start={beginTraining} />
-        </section>
-      </div>
-
-      <section className="cp-progress" aria-labelledby="cp-progress-heading">
-        <h2 id="cp-progress-heading"><TrophyIcon size={20} />Your progress</h2>
-        <dl>
-          <div><dt>Bot wins</dt><dd>{book.win}</dd></div>
-          <div><dt>Draws</dt><dd>{book.draw}</dd></div>
-          <div><dt>Losses</dt><dd>{book.loss}</dd></div>
-          <div><dt>Positions solved</dt><dd>{book.solved.length}/{positionIds.size}</dd></div>
-          <div><dt>Daily solves</dt><dd>{book.days.length}</dd></div>
-        </dl>
-        <details>
-          <summary>Achievements <span>{badges.filter(badge => badge.value >= badge.target).length}/{badges.length}</span></summary>
-          <p>Hints and takebacks count toward practice totals. Tactical, mate, and Grandmaster achievements require unaided play.</p>
-          <ul>
-            {badges.map(badge => (
-              <li key={badge.name}>{badge.name}<span>{badge.value >= badge.target ? 'Unlocked' : `${badge.value}/${badge.target}`}</span></li>
-            ))}
-          </ul>
-        </details>
-      </section>
-      <footer className="cp-engine-credit"><ChessCredit /></footer>
-    </div>
+        </div>
+      </PracticeFold>
+      <PracticeChoice icon="calendar" title="Daily challenge" hint={chessDailyLabel(day)}
+        meta={dailySolved ? 'Solved' : 'Resets at 00:00 UTC'} onClick={() => {
+          const today = utcChessDay()
+          beginTraining(dailyChessPosition(today), today)
+        }} />
+      <TrainingPicker title="Tactical puzzles" hint="Find the strongest move" positions={tactics} book={book} start={beginTraining} />
+      <TrainingPicker title="Checkmate drills" hint="Finish with mate" positions={mateDrills} book={book} start={beginTraining} />
+    </PracticeLobby>
   )
 }
 
-function TrainingPicker({ title, positions, book, start }: {
+function TrainingPicker({ title, hint, positions, book, start }: {
   title: string
+  hint: string
   positions: TrainingPosition[]
   book: Book
   start: (position: TrainingPosition) => void
 }) {
+  const solved = positions.filter(position => book.solved.includes(position.id)).length
   return (
-    <details className="cp-drill-list">
-      <summary><span>{title}</span><small>{positions.filter(position => book.solved.includes(position.id)).length}/{positions.length}</small></summary>
-      <ul>
-        {positions.map(position => (
-          <li key={position.id}>
-            <button className="cp-row" onClick={() => start(position)}>
-              <span>{position.title}</span>
-              {book.solved.includes(position.id) ? <CheckIcon /> : <ChevronRightIcon />}
-            </button>
-          </li>
-        ))}
+    <PracticeFold icon="puzzle" title={title} hint={hint} meta={solved + '/' + positions.length + ' solved'}>
+      <ul className="cp-drill-list">
+        {positions.map(position => {
+          const completed = book.solved.includes(position.id)
+          return (
+            <li key={position.id}>
+              <button type="button" className="cp-row" onClick={() => start(position)}>
+                <span>{position.title}{completed && <small>Solved</small>}</span>
+                {completed ? <CheckIcon /> : <ChevronRightIcon />}
+              </button>
+            </li>
+          )
+        })}
       </ul>
-    </details>
+    </PracticeFold>
   )
 }
 

@@ -188,8 +188,10 @@ function OtherPractice({ identity=null, createModule, gameTitle, gameId, onExit,
 
       <div ref={containerRef} className="ac-game-shell__stage">
         {tower&&!towerMode&&<TowerMenu prefix={identity?progressPrefix(identity):''} play={selectTower}/>}
-        {prism && !mode && identity && <PrismAcademy play={setMode} best={prismValue(identity,'blitz')}/>}
-        {isLexiDuel && <LexiDuelPractice onExit={onExit} onPlayWithFriend={onPlayWithFriend} />}
+        {prism && !mode && identity && (
+          <PrismAcademy invite={onPlayWithFriend} play={setMode} best={prismValue(identity, 'blitz')} />
+        )}
+        {isLexiDuel && <LexiDuelPractice onPlayWithFriend={onPlayWithFriend} />}
         {isSpot && <SpotPractice onExit={onExit} onPlayWithFriend={onPlayWithFriend} />}
       </div>
 

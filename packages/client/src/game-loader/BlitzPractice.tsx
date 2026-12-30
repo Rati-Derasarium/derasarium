@@ -1,3 +1,4 @@
+import { PracticeChoice, PracticeFold, PracticeInvite, PracticeLobby } from './PracticeLobby'
 import { useEffect, useRef, useState } from 'react'
 import { Blitz2048Module, drills, lessons } from '@derasarium/games/2048-blitz'
 import {
@@ -29,13 +30,13 @@ type Session = {
 }
 type Props = { identity: string; exit: () => void; invite?: () => void }
 const modes = [
-  ['Blitz', '120s', 'Race the clock for your highest score.'],
-  ['Classic', 'Untimed', 'Take your time. Save and resume here.'],
-  ['Sprint', '60s', 'A shorter race with its own record.'],
-  ['Daily', '120s', 'A shared board. One recorded try each UTC day.'],
-  ['Tutorial', '9 lessons', 'Learn to merge, manage space and recover.'],
-  ['Training', 'Untimed', 'Explore tricky boards with undo and hints.'],
-]
+  ['Blitz', 'tile', 'Score as much as you can in two minutes.'],
+  ['Classic', 'infinity', 'No clock. Save and resume anytime.'],
+  ['Sprint', 'bolt', 'Beat your best in 60 seconds.'],
+  ['Daily', 'calendar', 'Your first two-minute run each UTC day counts.'],
+  ['Tutorial', 'training', 'Learn to merge, manage space and recover.'],
+  ['Training', 'target', 'Try tricky boards with undo and hints.'],
+] as const
 function Active({
   config,
   menu,
@@ -123,6 +124,173 @@ export default function BlitzPractice({ identity, exit, invite }: Props) {
     return () => window.removeEventListener('keydown', key)
   }, [result, config, menu])
   const active = !!config && !result
+  function modeNote(mode: (typeof modes)[number][0]) {
+    if (mode === 'Tutorial') return `${lessons.length} lessons`
+    if (mode === 'Training') return 'Untimed · no records'
+    if (mode === 'Classic' && resume) return 'Resume available'
+    if (mode === 'Daily') {
+      const score = book.days[day]
+      if (score === undefined) return undefined
+      if (score < 0) return 'Attempt used · practice only'
+      return `Today · ${score.toLocaleString('en-US')} points`
+    }
+    if (book.best[mode] !== undefined) return 'Best · ' + book.best[mode].toLocaleString('en-US')
+    return mode === 'Blitz' ? 'Set a personal best' : undefined
+  }
+
+  function choices() {
+    if (choose === 'Tutorial')
+      return (
+        <PracticeLobby
+          gameId="2048-blitz"
+          title="Learn to merge"
+          description="Choose a lesson to try on the board."
+        >
+          {lessons.map(([name, desc], lesson) => (
+            <PracticeChoice
+              key={name}
+              icon="training"
+              title={`${lesson + 1}. ${name}`}
+              hint={desc}
+              onClick={() => begin('Tutorial', { lesson })}
+            />
+          ))}
+          <PracticeChoice icon="bolt" title="Skip to Blitz" onClick={() => begin('Blitz')} />
+        </PracticeLobby>
+      )
+    if (choose === 'Training')
+      return (
+        <PracticeLobby
+          gameId="2048-blitz"
+          title="Training"
+          description="Take your time. Hints and undo are on, records are off."
+        >
+          <PracticeChoice primary icon="tile" title="Fresh board" onClick={() => begin('Training')} />
+          {drills.map((d) => (
+            <PracticeChoice
+              key={d.name}
+              icon="puzzle"
+              title={d.name}
+              onClick={() => begin('Training', { initial: d.board })}
+            />
+          ))}
+        </PracticeLobby>
+      )
+    if (choose === 'Classic' && resume)
+      return (
+        <PracticeLobby
+          gameId="2048-blitz"
+          title="Classic"
+          description="You have a saved board on this device."
+        >
+          <PracticeChoice
+            primary
+            icon="tile"
+            title="Resume Classic"
+            hint="Continue where you left off."
+            onClick={() => begin('Classic', { resume, seed: resume.seed })}
+          />
+          <PracticeChoice
+            icon="grid"
+            title="Start fresh"
+            hint="Replaces your saved board."
+            onClick={() => begin('Classic')}
+          />
+        </PracticeLobby>
+      )
+    return (
+      <PracticeLobby
+        gameId="2048-blitz"
+        title="2048 Blitz"
+        description="Slide matching tiles together. Each merge adds the new tile’s value to your score."
+        footer={
+          <>
+            <PracticeFold
+              compact
+              icon="trophy"
+              title="Records & achievements"
+              meta={`${badges.filter((b) => b.value >= b.target).length}/${badges.length}`}
+            >
+              <p>
+                Largest move +{book.single} · Highest tile {book.tile} · Duel wins {book.wins}
+              </p>
+              <p>
+                {[512, 1024, 2048]
+                  .map(
+                    (n) =>
+                      n +
+                      ' in ' +
+                      (book.fast[n] !== undefined ? (book.fast[n] / 1000).toFixed(1) + 's' : '—'),
+                  )
+                  .join(' · ')}
+              </p>
+              {badges.map((b) => (
+                <p key={b.id}>
+                  <strong>{b.title}</strong> · {b.description} ·{' '}
+                  {b.value >= b.target ? '✓' : b.value + '/' + b.target}
+                </p>
+              ))}
+            </PracticeFold>
+            <PracticeFold compact icon="history" title="Replays & daily history">
+              <div className="pl-actions">
+                {book.history.map((h, i) => (
+                  <button type="button" className="ac-btn ac-btn--ghost" key={i} onClick={() => open(h.tape)}>
+                    {h.mode} · {h.score} pts
+                  </button>
+                ))}
+              </div>
+              {!book.history.length && <p>Finish a run to save a replay here.</p>}
+              {Object.entries(book.days)
+                .reverse()
+                .slice(0, 30)
+                .map(([d, v]) => (
+                  <p key={d}>
+                    {new Date(+d * 86400000).toISOString().slice(0, 10)} ·{' '}
+                    {v < 0 ? 'Attempt used' : v + ' points'}
+                  </p>
+                ))}
+            </PracticeFold>
+            <PracticeFold compact icon="book" title="Controls & rules">
+              <p>
+                Swipe once per move, use WASD or arrows, or enable the directional pad. P pauses practice, R
+                restarts and M toggles sound. Training adds Z to undo and H for a hint.
+              </p>
+              <p>
+                A successful slide spawns a 2 or 4. Each tile merges once per move. Double and triple merges
+                add the value of each new tile. Play ends at the deadline or when there are no moves left.
+                Duels share a starting board and random sequence. Moves change where tiles can appear. Highest
+                score wins.
+              </p>
+            </PracticeFold>
+            <PracticeInvite onClick={invite} />
+          </>
+        }
+      >
+        {modes.map(([mode, icon, hint]) => (
+          <PracticeChoice
+            key={mode}
+            icon={icon}
+            primary={mode === 'Blitz'}
+            title={
+              mode === 'Daily' ? (book.days[day] === undefined ? 'Daily Challenge' : 'Daily retry') : mode
+            }
+            hint={
+              mode === 'Daily' && book.days[day] !== undefined
+                ? 'Practice without changing today’s score.'
+                : hint
+            }
+            meta={modeNote(mode)}
+            onClick={() =>
+              mode === 'Training' || mode === 'Tutorial' || (mode === 'Classic' && resume)
+                ? pick(mode)
+                : begin(mode)
+            }
+          />
+        ))}
+      </PracticeLobby>
+    )
+  }
+
   return (
     <div className="ac-game-shell" data-practice="2048-blitz">
       <div className="ac-game-shell__header">
@@ -138,7 +306,7 @@ export default function BlitzPractice({ identity, exit, invite }: Props) {
       </div>
       {active ? (
         <Active prefix={prefix} config={config} menu={menu} done={done} />
-      ) : (
+      ) : review || result ? (
         <div className="bz-lobby">
           <div className="bz-card">
             {review ? (
@@ -184,144 +352,11 @@ export default function BlitzPractice({ identity, exit, invite }: Props) {
                   <RunStats s={s} />
                 </div>
               </>
-            ) : choose === 'Tutorial' ? (
-              <>
-                <span className="bz-kicker">Interactive tutorial</span>
-                <h2>Learn by playing</h2>
-                <div className="bz-modes">
-                  {lessons.map(([name, desc], lesson) => (
-                    <button key={name} onClick={() => begin('Tutorial', { lesson })}>
-                      <strong>
-                        {lesson + 1}. {name}
-                      </strong>
-                      {desc}
-                    </button>
-                  ))}
-                </div>
-                <button onClick={() => begin('Blitz')}>Skip to Blitz</button>
-              </>
-            ) : choose === 'Training' ? (
-              <>
-                <span className="bz-kicker">Training · No records</span>
-                <h2>Choose a board</h2>
-                <div className="bz-actions">
-                  <button onClick={() => begin('Training')}>Fresh board</button>
-                  {drills.map((d) => (
-                    <button key={d.name} onClick={() => begin('Training', { initial: d.board })}>
-                      {d.name}
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : choose === 'Classic' && resume ? (
-              <>
-                <h2>Continue Classic?</h2>
-                <p>Starting fresh replaces your saved board.</p>
-                <div className="bz-actions">
-                  <button onClick={() => begin('Classic', { resume, seed: resume.seed })}>
-                    Resume Classic
-                  </button>
-                  <button onClick={() => begin('Classic')}>Start fresh</button>
-                </div>
-              </>
-            ) : (
-              <>
-                <span className="bz-kicker">04 × 04　 /　 Number puzzle</span>
-                <h2>Make every slide count</h2>
-                <p>
-                  Swipe or use arrows or WASD. Merge equal tiles to earn their new value. Keep building past
-                  2048.
-                </p>
-                <div className="bz-modes">
-                  {modes.map(([mode, time, desc]) => (
-                    <button
-                      key={mode}
-                      onClick={() =>
-                        mode === 'Training' || mode === 'Tutorial' || (mode === 'Classic' && resume)
-                          ? pick(mode)
-                          : begin(mode)
-                      }
-                    >
-                      <small>{time}</small>
-                      <strong>{mode === 'Daily' ? 'Daily Challenge' : mode}</strong>
-                      {desc}
-                      <em>
-                        {mode === 'Daily'
-                          ? book.days[day] === undefined
-                            ? 'Start recorded attempt'
-                            : book.days[day] < 0
-                              ? 'Attempt used · practice only'
-                              : 'Today ' + book.days[day] + ' · retry for practice'
-                          : mode === 'Classic' && resume
-                            ? 'Resume available'
-                            : ['Training', 'Tutorial'].includes(mode)
-                              ? 'No records'
-                              : 'Best · ' + (book.best[mode] ?? 0).toLocaleString('en-US')}
-                      </em>
-                    </button>
-                  ))}
-                </div>
-                <details>
-                  <summary>
-                    Records & achievements · {badges.filter((b) => b.value >= b.target).length}/15
-                  </summary>
-                  <p>
-                    Largest move +{book.single} · Highest tile {book.tile} · Duel wins {book.wins}
-                  </p>
-                  <p>
-                    {[512, 1024, 2048]
-                      .map(
-                        (n) =>
-                          n +
-                          ' in ' +
-                          (book.fast[n] !== undefined ? (book.fast[n] / 1000).toFixed(1) + 's' : '—'),
-                      )
-                      .join(' · ')}
-                  </p>
-                  {badges.map((b) => (
-                    <p key={b.id}>
-                      <strong>{b.title}</strong> · {b.description} ·{' '}
-                      {b.value >= b.target ? '✓' : b.value + '/' + b.target}
-                    </p>
-                  ))}
-                </details>
-                <details>
-                  <summary>Recent replays & daily history</summary>
-                  <div className="bz-actions">
-                    {book.history.map((h, i) => (
-                      <button key={i} onClick={() => open(h.tape)}>
-                        {h.mode} · {h.score} pts
-                      </button>
-                    ))}
-                  </div>
-                  {!book.history.length && <p>Finish a run to save a replay here.</p>}
-                  {Object.entries(book.days)
-                    .reverse()
-                    .slice(0, 30)
-                    .map(([d, v]) => (
-                      <p key={d}>
-                        {new Date(+d * 86400000).toISOString().slice(0, 10)} ·{' '}
-                        {v < 0 ? 'Attempt used' : v + ' points'}
-                      </p>
-                    ))}
-                </details>
-                <details>
-                  <summary>Controls & rules</summary>
-                  <p>
-                    Swipe once per move, use WASD or arrows, or enable the directional pad. P pauses practice,
-                    R restarts and M toggles sound. Training adds Z to undo and H for a hint.
-                  </p>
-                  <p>
-                    A successful slide spawns a 2 or 4. Each tile merges once per move. Double and triple
-                    merges add the value of each new tile. Play ends at the deadline or when there are no
-                    moves left. Duels share a starting board and random sequence. Moves change where tiles can
-                    appear. Highest score wins.
-                  </p>
-                </details>
-              </>
-            )}
+            ) : null}
           </div>
         </div>
+      ) : (
+        <div className="ac-game-shell__stage" key={choose}>{choices()}</div>
       )}
     </div>
   )

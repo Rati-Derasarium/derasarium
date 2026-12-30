@@ -3,7 +3,7 @@ import {
   type CheckersPosition,
 } from '@derasarium/games/checkers/engine'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BoltIcon, CheckIcon, ChevronRightIcon, PlayIcon, TrophyIcon } from '../components/icons'
+import { CheckIcon, ChevronRightIcon } from '../components/icons'
 import { recordFinish } from '../lib/playerProgress'
 import { analyzeCheckers } from './checkersAI'
 import { checkersTurns, otherSide, type CheckersSide } from './checkersSearch'
@@ -13,6 +13,7 @@ import {
   checkersPuzzles, checkersStreak, dailyCheckersPuzzle, objectiveText, puzzleSolutions, utcCheckersDay,
   type CheckersPuzzle,
 } from './checkersTraining'
+import { PracticeChoice, PracticeFold, PracticeInvite, PracticeLobby } from './PracticeLobby'
 import { usePracticeActivity } from './usePracticeActivity'
 import './checkers-practice.css'
 
@@ -215,24 +216,41 @@ function PracticeMenu({ book, setup, setSetup, beginBot, beginPuzzle, day, invit
   const firstTry = solved.filter(row => row.firstTry).length
   const best = Math.min(...solved.map(row => row.bestMs))
   const groups = [
-    { title: 'Jump puzzles', kind: 'capture' },
-    { title: 'Promotion puzzles', kind: 'crown' },
-    { title: 'Endgames', kind: 'win' },
+    { title: 'Jump puzzles', kind: 'capture', hint: 'Find the capture sequence' },
+    { title: 'Promotion puzzles', kind: 'crown', hint: 'Reach the king row' },
+    { title: 'Endgames', kind: 'win', hint: 'Close out a winning position' },
   ]
+  const side = setup.side === 'random' ? 'Random color' : sides[setup.side]
+  const time = setup.minutes ? setup.minutes + ' min' + (setup.increment ? ' +' + setup.increment + ' s' : '') : 'Untimed'
   return (
-    <div className="ckp-menu">
-      <div className="ckp-intro">
-        <div>
-          <h1>Checkers</h1>
-          <p>Play the bot, practice captures and promotion, or find a forced win.</p>
-          {invite && <button className="ac-btn ac-btn--ghost" onClick={invite}>Challenge a friend</button>}
-        </div>
-        <img src="/covers/checkers.webp" alt="" decoding="async" />
-      </div>
-
-      <div className="ckp-menu-grid">
-        <section className="ckp-panel" aria-labelledby="ckp-bot-title">
-          <h2 id="ckp-bot-title">Play the bot</h2>
+    <PracticeLobby gameId={gameId} title="Checkers" description="Chain jumps, crown kings, and find forced wins." footer={
+      <>
+        <PracticeFold compact icon="trophy" title="Your progress" meta={book.badges.length + '/' + Object.keys(badgeLabels).length + ' achievements'}>
+          <div className="ckp-progress">
+            <dl>
+              <div><dt>Bot wins / draws / losses</dt><dd>{book.win} / {book.draw} / {book.loss}</dd></div>
+              <div><dt>Puzzles solved</dt><dd>{solved.length}/{checkersPuzzles.length}</dd></div>
+              <div><dt>First-try solves</dt><dd>{firstTry}</dd></div>
+              <div><dt>Fastest solve</dt><dd>{Number.isFinite(best) ? secondsLabel(best) : '—'}</dd></div>
+              <div><dt>Daily streak</dt><dd>{checkersStreak(book.days, day)} days</dd></div>
+            </dl>
+            <details>
+              <summary>Achievements<span>{book.badges.length}/{Object.keys(badgeLabels).length}</span></summary>
+              <ul>
+                {Object.entries(badgeLabels).map(([badge, label]) => (
+                  <li key={badge}>{label}<span>{book.badges.includes(badge as Badge) ? 'Unlocked' : 'Locked'}</span></li>
+                ))}
+              </ul>
+            </details>
+          </div>
+        </PracticeFold>
+        <PracticeInvite onClick={invite} />
+      </>
+    }>
+      <PracticeChoice primary icon="checkers" title="Play the bot"
+        hint={[levels[setup.level - 1], side, time].join(' · ')} onClick={beginBot} />
+      <PracticeFold icon="settings" title="Match settings" hint="Difficulty, color and clock">
+        <div className="ckp-settings">
           <fieldset>
             <legend>Difficulty</legend>
             <div className="ckp-levels">
@@ -274,60 +292,35 @@ function PracticeMenu({ book, setup, setSetup, beginBot, beginPuzzle, day, invit
               </select>
             </label>
           </div>
-          <button className="ac-btn ac-btn--primary" onClick={beginBot}><PlayIcon size={18} /> Start game</button>
-        </section>
-
-        <section className="ckp-panel" aria-labelledby="ckp-training-title">
-          <h2 id="ckp-training-title">Puzzles &amp; endgames</h2>
-          <button className="ckp-row ckp-daily" onClick={() => {
-            const today = utcCheckersDay()
-            beginPuzzle(dailyCheckersPuzzle(today), today)
-          }}>
-            <BoltIcon size={20} />
-            <span><strong>Daily challenge</strong><small>{daily.title} · {dailySolved ? 'Solved' : 'Resets at 00:00 UTC'}</small></span>
-            {dailySolved ? <CheckIcon size={18} /> : <ChevronRightIcon size={18} />}
-          </button>
-          {groups.map(({ title, kind }) => {
-            const puzzles = checkersPuzzles.filter(puzzle => puzzle.objective.kind === kind)
-            const done = puzzles.filter(puzzle => book.puzzles[puzzle.id]?.bestMs).length
-            return (
-              <details className="ckp-list" key={kind}>
-                <summary>{title}<span>{done}/{puzzles.length}</span></summary>
-                <ul>
-                  {puzzles.map(puzzle => (
-                    <li key={puzzle.id}>
-                      <button className="ckp-row" onClick={() => beginPuzzle(puzzle)}>
-                        <span><strong>{puzzle.title}</strong><small>{objectiveText(puzzle.objective)}</small></span>
-                        {book.puzzles[puzzle.id]?.bestMs ? <CheckIcon size={18} /> : <ChevronRightIcon size={18} />}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )
-          })}
-        </section>
-      </div>
-
-      <section className="ckp-panel ckp-progress" aria-labelledby="ckp-progress-title">
-        <h2 id="ckp-progress-title"><TrophyIcon size={20} /> Your progress</h2>
-        <dl>
-          <div><dt>Bot wins / draws / losses</dt><dd>{book.win} / {book.draw} / {book.loss}</dd></div>
-          <div><dt>Puzzles solved</dt><dd>{solved.length}/{checkersPuzzles.length}</dd></div>
-          <div><dt>First-try solves</dt><dd>{firstTry}</dd></div>
-          <div><dt>Fastest solve</dt><dd>{Number.isFinite(best) ? secondsLabel(best) : '—'}</dd></div>
-          <div><dt>Daily streak</dt><dd>{checkersStreak(book.days, day)} days</dd></div>
-        </dl>
-        <details>
-          <summary>Achievements<span>{book.badges.length}/{Object.keys(badgeLabels).length}</span></summary>
-          <ul>
-            {Object.entries(badgeLabels).map(([badge, label]) => (
-              <li key={badge}>{label}<span>{book.badges.includes(badge as Badge) ? 'Unlocked' : 'Locked'}</span></li>
-            ))}
-          </ul>
-        </details>
-      </section>
-    </div>
+        </div>
+      </PracticeFold>
+      <PracticeChoice icon="calendar" title="Daily challenge" hint={daily.title}
+        meta={dailySolved ? 'Solved' : 'Resets at 00:00 UTC'} onClick={() => {
+          const today = utcCheckersDay()
+          beginPuzzle(dailyCheckersPuzzle(today), today)
+        }} />
+      {groups.map(({ title, kind, hint }) => {
+        const puzzles = checkersPuzzles.filter(puzzle => puzzle.objective.kind === kind)
+        const done = puzzles.filter(puzzle => book.puzzles[puzzle.id]?.bestMs).length
+        return (
+          <PracticeFold key={kind} icon="puzzle" title={title} hint={hint} meta={done + '/' + puzzles.length + ' solved'}>
+            <ul className="ckp-list">
+              {puzzles.map(puzzle => {
+                const completed = !!book.puzzles[puzzle.id]?.bestMs
+                return (
+                  <li key={puzzle.id}>
+                    <button type="button" className="ckp-row" onClick={() => beginPuzzle(puzzle)}>
+                      <span><strong>{puzzle.title}</strong><small>{objectiveText(puzzle.objective)}{completed && ' · Solved'}</small></span>
+                      {completed ? <CheckIcon size={18} /> : <ChevronRightIcon size={18} />}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </PracticeFold>
+        )
+      })}
+    </PracticeLobby>
   )
 }
 

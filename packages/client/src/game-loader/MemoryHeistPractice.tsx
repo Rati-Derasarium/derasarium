@@ -1,3 +1,4 @@
+import { PracticeChoice, PracticeFold, PracticeInvite, PracticeLobby } from './PracticeLobby'
 import { useEffect, useRef, useState } from 'react'
 import {
   MEMORY_HEIST_GAME_ID,
@@ -18,14 +19,14 @@ import { useHeistArtwork } from './HeistArtwork'
 import { usePracticeActivity } from './usePracticeActivity'
 
 const modes = {
-  classic: { title: 'Classic', description: 'Ten cases. Five levels of difficulty.' },
-  photos: { title: 'Photo Files', description: 'Ten real photos. Look for people, objects and details.' },
-  daily: { title: 'UTC Daily', description: 'One shared case file each day.' },
-  academy: { title: 'Detective Academy', description: 'Practice four observation skills.' },
-  endless: { title: 'Endless', description: 'Keep going until your third miss.' },
-  changes: { title: 'Spot the Difference', description: 'Compare two scenes and find what changed.' },
-  perfect: { title: 'Perfect Recall', description: 'Solve ten clues without a mistake.' },
-} satisfies Record<HeistMode, { title: string; description: string }>
+  classic: { icon: 'vault', title: 'Classic', description: 'Study six photos and four illustrated scenes across five difficulty levels.' },
+  photos: { icon: 'eye', title: 'Photo Files', description: 'Ten real photos. Look for people, objects and details.' },
+  daily: { icon: 'calendar', title: 'UTC Daily', description: 'Only your first attempt each day counts.' },
+  academy: { icon: 'training', title: 'Detective Academy', description: 'Practice four observation skills.' },
+  endless: { icon: 'infinity', title: 'Endless', description: 'Keep going until your third miss.' },
+  changes: { icon: 'clue', title: 'Spot the Difference', description: 'Compare two scenes and find what changed.' },
+  perfect: { icon: 'diamond', title: 'Perfect Recall', description: 'Solve ten clues without a mistake.' },
+} as const satisfies Record<HeistMode, { icon: string; title: string; description: string }>
 
 const lessons = {
   colors: { title: 'Getaway cars', kind: 'car_color', hint: 'Scan the cars left to right. Match each position with its color.' },
@@ -227,7 +228,12 @@ function PracticeRun({ session, prefix, close, finish }: {
   )
 }
 
-function CaseDesk({ prefix, exit, invite, launch }: Omit<PracticeOptions, 'identity'> & {
+function CaseDesk({
+  prefix,
+  exit,
+  invite,
+  launch,
+}: Omit<PracticeOptions, 'identity'> & {
   prefix: string
   launch: (mode: HeistMode, lesson?: HeistLesson) => void
 }) {
@@ -235,72 +241,149 @@ function CaseDesk({ prefix, exit, invite, launch }: Omit<PracticeOptions, 'ident
   const book = readHeistProgress(prefix)
   const day = heistDay()
   const today = book.daily[day]
-  const cases = Object.entries(book.best).filter(([mode]) => mode !== 'academy').map(([, best]) => best)
-  const perfectTimes = cases.flatMap(best => best.fastestPerfectMs === undefined ? [] : [best.fastestPerfectMs])
-  const accuracy = Math.max(0, ...cases.map(best => best.correct / best.rounds))
+  const cases = Object.entries(book.best)
+    .filter(([mode]) => mode !== 'academy')
+    .map(([, best]) => best)
+  const perfectTimes = cases.flatMap((best) =>
+    best.fastestPerfectMs === undefined ? [] : [best.fastestPerfectMs],
+  )
+  const accuracy = Math.max(0, ...cases.map((best) => best.correct / best.rounds))
   return (
-    <section className="heist-shell heist-desk">
-      <header className="heist-header">
-        <div className="heist-brand"><b>Memory Heist</b><span>Practice</span></div>
-        <div className="heist-actions">
-          {invite && <button type="button" className="heist-button" data-testid="practice-invite-friend-cta" onClick={invite}>Challenge a friend</button>}
-          <button type="button" className="heist-button" onClick={exit}>Back to hub</button>
-        </div>
-      </header>
-      <div className="heist-folder">
-        <img src="/games/memory-heist/case-workbench.jpg" alt="" />
-        <div>
-          <h1>{academy ? 'Detective Academy' : 'Case desk'}</h1>
-          <p>{academy ? 'Practice one clue at a time.' : 'Study six photos and four illustrated scenes. Remember the details when the vault closes.'}</p>
+    <div className="ac-game-shell" data-practice="memory-heist">
+      <div className="ac-game-shell__header">
+        <strong>Memory Heist · Practice</strong>
+        <button
+          type="button"
+          className="ac-btn ac-btn--ghost"
+          onClick={academy ? () => setAcademy(false) : exit}
+        >
+          {academy ? 'All case files' : 'Exit'}
+        </button>
+      </div>
+      <div className="ac-game-shell__stage" key={String(academy)}>
+        <PracticeLobby
+          gameId={MEMORY_HEIST_GAME_ID}
+          title={academy ? 'Detective Academy' : 'Memory Heist'}
+          description={
+            academy
+              ? 'Practice one clue at a time. Pick a skill to work on.'
+              : 'Study each scene before the vault closes. How many details can you remember?'
+          }
+          footer={
+            <>
+              <PracticeFold compact icon="trophy" title="Detective record">
+                <div className="heist-dossier">
+                  <dl>
+                    <div>
+                      <dt>Best accuracy</dt>
+                      <dd>{cases.length ? `${Math.round(accuracy * 100)}%` : '—'}</dd>
+                    </div>
+                    <div>
+                      <dt>Fastest perfect case</dt>
+                      <dd>{perfectTimes.length ? heistSeconds(Math.min(...perfectTimes)) : '—'}</dd>
+                    </div>
+                    <div>
+                      <dt>Daily streak</dt>
+                      <dd>{book.lastDaily >= day - 1 ? book.dailyStreak : 0} days</dd>
+                    </div>
+                    <div>
+                      <dt>Best clue streak</dt>
+                      <dd>{book.bestStreak || '—'}</dd>
+                    </div>
+                    <div>
+                      <dt>Lessons passed</dt>
+                      <dd>
+                        {Object.keys(book.lessons).length} / {Object.keys(lessons).length}
+                      </dd>
+                    </div>
+                  </dl>
+                  <details>
+                    <summary>Category accuracy</summary>
+                    <dl>
+                      {(Object.keys(categoryTitles) as MemoryHeistQuestionKind[]).map((kind) => (
+                        <div key={kind}>
+                          <dt>{categoryTitles[kind]}</dt>
+                          <dd>
+                            {book.categories[kind]
+                              ? `${book.categories[kind]?.correct} / ${book.categories[kind]?.total}`
+                              : '—'}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </details>
+                  <details>
+                    <summary>Badges</summary>
+                    <ul>
+                      {heistBadges(book).map((badge) => (
+                        <li key={badge.label}>
+                          <strong>
+                            {badge.label}
+                            {badge.earned ? ' · Earned' : ''}
+                          </strong>
+                          <span>{badge.detail}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  <details>
+                    <summary>Recent cases</summary>
+                    {book.history.length ? (
+                      <ul>
+                        {book.history.map((run) => (
+                          <li key={run.id}>
+                            <strong>{modes[run.mode].title}</strong>
+                            <span>
+                              {run.correct} / {run.rounds} correct · {heistSeconds(run.correctMs)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>Your completed cases will appear here.</p>
+                    )}
+                  </details>
+                </div>
+              </PracticeFold>
+              <PracticeInvite onClick={invite} />
+            </>
+          }
+        >
           {academy
-            ? <button type="button" className="heist-button" onClick={() => setAcademy(false)}>All case files</button>
-            : <button type="button" className="heist-button heist-primary" onClick={() => launch('classic')}>Play Classic</button>}
-        </div>
+            ? (Object.keys(lessons) as HeistLesson[]).map((lesson) => (
+                <PracticeChoice
+                  key={lesson}
+                  icon="clue"
+                  title={lessons[lesson].title}
+                  hint={lessons[lesson].hint}
+                  meta={book.lessons[lesson] ? 'Passed' : undefined}
+                  onClick={() => launch('academy', lesson)}
+                />
+              ))
+            : (Object.keys(modes) as HeistMode[]).map((mode) => {
+                const best = book.best[mode]
+                const record = best ? `Best · ${best.correct} / ${best.rounds}` : undefined
+                return (
+                  <PracticeChoice
+                    key={mode}
+                    primary={mode === 'classic'}
+                    icon={modes[mode].icon}
+                    title={modes[mode].title}
+                    hint={modes[mode].description}
+                    meta={
+                      mode === 'daily' && today
+                        ? today.correct === undefined
+                          ? 'First attempt used · replay available'
+                          : `${today.correct} / ${today.rounds} recorded · replay available`
+                        : record
+                    }
+                    onClick={() => (mode === 'academy' ? setAcademy(true) : launch(mode))}
+                  />
+                )
+              })}
+        </PracticeLobby>
       </div>
-      <div className="heist-desk-content">
-        <div>
-          <h2>{academy ? 'Lessons' : 'Case files'}</h2>
-          <div className="heist-case-modes">
-            {academy
-              ? (Object.entries(lessons) as [HeistLesson, typeof lessons[HeistLesson]][]).map(([lesson, info]) => (
-                  <button key={lesson} type="button" className="heist-mode" onClick={() => launch('academy', lesson)}>
-                    <strong>{info.title}</strong><small>{book.lessons[lesson] ? 'Passed · ' : ''}{info.hint}</small>
-                  </button>
-                ))
-              : (Object.entries(modes) as [HeistMode, typeof modes[HeistMode]][]).map(([mode, info]) => (
-                  <button key={mode} type="button" className="heist-mode" onClick={() => mode === 'academy' ? setAcademy(true) : launch(mode)}>
-                    <strong>{info.title}</strong><small>{info.description}</small>
-                    {mode === 'daily' && today && <small>{today.correct === undefined ? 'First attempt used · Replay available' : `${today.correct} / ${today.rounds} recorded · Replay available`}</small>}
-                    {mode !== 'daily' && book.best[mode] && <small>Best {book.best[mode]?.correct} / {book.best[mode]?.rounds}</small>}
-                  </button>
-                ))}
-          </div>
-        </div>
-        <aside className="heist-dossier">
-          <h2>Detective record</h2>
-          <dl>
-            <div><dt>Best accuracy</dt><dd>{cases.length ? `${Math.round(accuracy * 100)}%` : '—'}</dd></div>
-            <div><dt>Fastest perfect case</dt><dd>{perfectTimes.length ? heistSeconds(Math.min(...perfectTimes)) : '—'}</dd></div>
-            <div><dt>Daily streak</dt><dd>{book.lastDaily >= day - 1 ? book.dailyStreak : 0} days</dd></div>
-            <div><dt>Best clue streak</dt><dd>{book.bestStreak || '—'}</dd></div>
-            <div><dt>Lessons passed</dt><dd>{Object.keys(book.lessons).length} / {Object.keys(lessons).length}</dd></div>
-          </dl>
-          <details><summary>Category accuracy</summary>
-            <dl>{(Object.keys(categoryTitles) as MemoryHeistQuestionKind[]).map(kind => (
-              <div key={kind}><dt>{categoryTitles[kind]}</dt><dd>{book.categories[kind] ? `${book.categories[kind]?.correct} / ${book.categories[kind]?.total}` : '—'}</dd></div>
-            ))}</dl>
-          </details>
-          <details><summary>Badges</summary>
-            <ul>{heistBadges(book).map(badge => <li key={badge.label}><strong>{badge.label}{badge.earned ? ' · Earned' : ''}</strong><span>{badge.detail}</span></li>)}</ul>
-          </details>
-          <details><summary>Recent cases</summary>
-            {book.history.length ? <ul>{book.history.map(run => (
-              <li key={run.id}><strong>{modes[run.mode].title}</strong><span>{run.correct} / {run.rounds} correct · {heistSeconds(run.correctMs)}</span></li>
-            ))}</ul> : <p>Your completed cases will appear here.</p>}
-          </details>
-        </aside>
-      </div>
-    </section>
+    </div>
   )
 }
 

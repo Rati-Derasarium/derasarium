@@ -1,0 +1,495 @@
+/* One scrolling menu. The image stays in the stage while mode details expand. */
+.ac-game-shell__stage:has(> .practice-lobby) {
+  touch-action: pan-y pinch-zoom;
+  user-select: auto;
+  -webkit-user-select: auto;
+}
+
+.ac-game-shell:has(.practice-lobby) > .ac-game-shell__header > strong {
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-game-shell:has(.practice-lobby) > .ac-game-shell__header > button {
+  flex-shrink: 0;
+}
+
+.practice-lobby {
+  --pl-ink: color-mix(in srgb, var(--color-secondary-hover) 44%, var(--color-text));
+  --pl-line: color-mix(in srgb, var(--color-text) 15%, transparent);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  isolation: isolate;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
+  container: practice / size;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: 400 var(--font-size-sm)/1.45 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  scrollbar-color: var(--color-border) var(--color-bg);
+  scrollbar-width: thin;
+  scroll-padding: 16px;
+}
+
+.practice-lobby :is(button, summary, select, input) {
+  touch-action: manipulation;
+}
+
+.practice-lobby :focus-visible {
+  outline: 2px solid var(--color-primary-hover);
+  outline-offset: 3px;
+}
+
+.practice-lobby ::selection {
+  background: var(--color-primary);
+  color: var(--color-on-accent);
+}
+
+.practice-lobby:is([data-lobby="connect-4"], [data-lobby="lexiduel"], [data-lobby="prism-drop"]) {
+  --pl-ink: color-mix(in srgb, var(--color-info) 65%, var(--color-text));
+}
+
+.practice-lobby:is([data-lobby="neon-snake"], [data-lobby="competitive-sudoku"]) {
+  --pl-ink: color-mix(in srgb, var(--color-primary-hover) 65%, var(--color-text));
+}
+
+.pl-copy,
+.pl-art {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.pl-art {
+  position: sticky;
+  align-self: start;
+  top: 0;
+  margin-left: 26%;
+  height: 100cqh;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.pl-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--pl-crop, 62%) 45%;
+}
+
+/* This scrim is part of the artwork mask, keeping type legible on light scenes. */
+.pl-art::after {
+  position: absolute;
+  content: '';
+  inset: 0;
+  background: linear-gradient(90deg, var(--color-bg) 0%, var(--color-surface-glass) 19%, transparent 60%);
+}
+
+.pl-copy {
+  align-self: safe center;
+  box-sizing: border-box;
+  width: min(51%, 660px);
+  padding: clamp(18px, 4cqh, 66px) clamp(22px, 3.8cqw, 62px);
+  padding-left: max(var(--safe-left), clamp(22px, 4cqw, 68px));
+  padding-bottom: max(var(--safe-bottom), clamp(16px, 4cqh, 64px));
+}
+
+.pl-title h1 {
+  margin: 0 0 .19em;
+  font: 700 clamp(48px, 6.25cqw, 96px)/.99 var(--font-display);
+  letter-spacing: -.04em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+
+.pl-title p {
+  margin: 0;
+  max-width: 41ch;
+  font-size: var(--font-size-base);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.pl-modes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: clamp(16px, 3cqh, 30px) 0 12px;
+}
+
+.practice-lobby .pl-choice,
+.practice-lobby .pl-invite {
+  box-sizing: border-box;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  border-radius: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.practice-lobby .pl-choice {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 18px;
+  text-align: left;
+  list-style: none;
+  gap: 14px;
+  align-items: center;
+  min-height: 65px;
+  width: 100%;
+  border-bottom: 1px solid var(--pl-line);
+  padding: 10px 14px;
+}
+
+.practice-lobby .pl-choice::-webkit-details-marker {
+  display: none;
+}
+
+.pl-choice > svg:first-child,
+.pl-invite > svg {
+  color: var(--pl-ink);
+}
+
+.pl-choice > svg:last-child {
+  justify-self: end;
+}
+
+.pl-label {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.pl-label strong {
+  color: var(--color-text);
+  font: 700 var(--font-size-lg)/1.12 var(--font-display);
+  letter-spacing: -.025em;
+}
+
+.pl-label small {
+  font: 500 var(--font-size-xs)/1.38 var(--font-mono);
+  color: color-mix(in srgb, var(--color-text-muted) 76%, var(--color-text));
+}
+
+.pl-fold[open] > .pl-choice > svg:last-child {
+  transform: rotate(180deg);
+}
+
+.pl-fold[open] > .pl-choice {
+  border-color: var(--pl-ink);
+}
+
+.practice-lobby .pl-primary {
+  min-height: 75px;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  margin-bottom: 4px;
+  background: var(--color-primary);
+  box-shadow: var(--glow-primary);
+  color: var(--color-on-accent);
+}
+
+.practice-lobby .pl-primary :is(.pl-label, svg, strong, small) {
+  color: inherit;
+}
+
+.pl-choice:disabled {
+  opacity: .66;
+  cursor: wait;
+}
+
+.pl-extras {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 22px;
+}
+
+.pl-extras:has(.pl-compact[open]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.practice-lobby .pl-compact > .pl-choice,
+.practice-lobby .pl-invite {
+  min-height: 44px;
+  width: fit-content;
+  max-width: 100%;
+  border: 0;
+  padding: 6px 0;
+  font-weight: 600;
+  gap: 7px;
+  color: var(--color-text-secondary);
+}
+
+.practice-lobby .pl-invite {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pl-compact .pl-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pl-compact .pl-label strong {
+  color: inherit;
+  font: 600 var(--font-size-sm)/1.3 var(--font-sans);
+  letter-spacing: normal;
+}
+
+.pl-body {
+  padding: 16px 4px;
+  color: var(--color-text-secondary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pl-compact > .pl-body {
+  padding: 4px 0 14px;
+}
+
+.pl-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pl-body p {
+  margin: 0 0 12px;
+  line-height: 1.55;
+}
+
+.pl-body p:last-child {
+  margin-bottom: 0;
+}
+
+.pl-body :is(button, summary, select) {
+  cursor: pointer;
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.pl-body :disabled {
+  cursor: default;
+}
+
+.pl-body :is(input, select) {
+  accent-color: var(--color-primary);
+}
+
+.pl-body :where(ul, ol, dl) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pl-body :where(dl > div, .pl-records li) {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid var(--pl-line);
+  padding: 8px 0;
+}
+
+.pl-body :where(dd, .pl-records li > :last-child) {
+  margin: 0;
+  text-align: right;
+  color: var(--color-text);
+  font: 500 var(--font-size-xs)/1.55 var(--font-mono);
+}
+
+@media (hover: hover) {
+  .pl-modes .pl-choice:enabled:hover,
+  .pl-modes summary.pl-choice:hover {
+    background-color: var(--color-surface-glass);
+    border-color: var(--pl-ink);
+  }
+
+  .pl-extras .pl-choice:hover strong,
+  .practice-lobby .pl-invite:hover {
+    color: var(--pl-ink);
+  }
+
+  .pl-modes .pl-choice.pl-primary:enabled:hover {
+    background: var(--color-primary-hover);
+    border-color: var(--color-primary-hover);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pl-choice,
+  .pl-invite {
+    transition: background-color 150ms, color 150ms, border-color 150ms;
+  }
+
+  .pl-choice > svg:last-child {
+    transition: transform 180ms var(--ease-out-expo);
+  }
+}
+
+.practice-lobby[data-lobby="connect-4"] .pl-art img {
+  object-position: 68% 10%;
+}
+
+@container practice (height < 880px) and (width > 780px) {
+  .pl-copy:has(.pl-modes > :nth-child(6)) .pl-modes .pl-choice {
+    padding-block: 8px;
+    min-height: 60px;
+  }
+}
+
+@container practice (height < 660px) {
+  .pl-copy {
+    padding-block-start: 18px;
+  }
+
+  .pl-title h1 {
+    font-size: clamp(38px, 5.3cqw, 68px);
+  }
+
+  .pl-modes {
+    margin-block: 14px 8px;
+  }
+
+  .pl-modes .pl-choice {
+    padding-block: 7px;
+    min-height: 56px;
+  }
+}
+
+@container practice ((width <= 780px) and (height >= 480px)) or (width < 520px) or (aspect-ratio < 9/10) {
+  .pl-art {
+    position: relative;
+    margin-left: 0;
+    height: clamp(185px, 43cqh, 402px);
+  }
+
+  .pl-art img {
+    object-position: var(--pl-mobile-crop, 58%) 42%;
+  }
+
+  .pl-art::after {
+    background: linear-gradient(180deg, transparent 21%, var(--color-surface-glass) 70%, var(--color-bg) 99%);
+  }
+
+  .pl-copy {
+    align-self: start;
+    width: min(100%, 526px);
+    margin-inline: auto;
+    padding: clamp(82px, 23cqh, 228px) max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) max(16px, var(--safe-left));
+  }
+
+  .pl-title h1 {
+    font-size: clamp(40px, 11.8cqw, 70px);
+  }
+
+  .pl-title p {
+    font-size: var(--font-size-sm);
+  }
+
+  .pl-modes {
+    margin-block: 16px 8px;
+  }
+
+  .pl-modes .pl-choice {
+    min-height: 60px;
+    padding: 7px 10px;
+    gap: 10px;
+  }
+
+  .pl-modes .pl-primary {
+    min-height: 66px;
+  }
+
+  .pl-copy:where(:not(:has(.pl-modes > :nth-child(4)))) {
+    padding-block-start: clamp(100px, 32cqh, 298px);
+  }
+
+  .pl-copy:where(:has(.pl-modes > :nth-child(6))) {
+    padding-block-start: clamp(92px, 21cqh, 194px);
+  }
+
+  .pl-copy:where(:has(.pl-modes > :nth-child(6))) .pl-modes .pl-choice {
+    padding-block: 6px;
+    min-height: 56px;
+  }
+}
+
+@container practice (width >= 670px) and (aspect-ratio < 9/10) {
+  .pl-art {
+    height: min(47cqh, 60cqw);
+  }
+
+  .pl-copy:has(.pl-modes) {
+    width: min(100%, 616px);
+    padding-block-start: min(31cqh, 40cqw);
+  }
+
+  .pl-title p {
+    font-size: var(--font-size-base);
+  }
+
+  .pl-modes .pl-label {
+    font-size: var(--font-size-sm);
+  }
+
+  .pl-copy:has(.pl-modes) .pl-modes .pl-choice {
+    min-height: 68px;
+    padding-block: 9px;
+  }
+}
+
+@container practice (width >= 520px) and (height < 440px) {
+  .pl-copy {
+    width: min(57%, 648px);
+    padding-block-start: 12px;
+  }
+
+  .pl-title h1 {
+    font-size: clamp(31px, 5.4cqw, 54px);
+  }
+
+  .pl-title p {
+    font-size: var(--font-size-sm);
+  }
+
+  .pl-modes .pl-choice {
+    gap: 10px;
+    padding: 6px 10px;
+  }
+}
+
+@container practice (width < 520px) and (height < 470px) {
+  .pl-copy:has(.pl-modes) {
+    padding-block-start: clamp(16px, calc(42cqh - 90px), 90px);
+  }
+
+  .pl-title h1 {
+    font-size: clamp(28px, 10cqw, 38px);
+  }
+
+  .pl-art::after {
+    background: linear-gradient(180deg, var(--color-surface-glass), var(--color-bg));
+  }
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BoltIcon, CheckIcon, ChevronRightIcon, PlayIcon, TrophyIcon } from '../components/icons'
+import { CheckIcon, ChevronRightIcon } from '../components/icons'
 import { recordFinish } from '../lib/playerProgress'
 import { suggestColumn } from './connectAI'
 import { ConnectReview } from './ConnectReview'
@@ -10,6 +10,7 @@ import {
   dailyConnectPuzzle, explainConnectPuzzle, formatConnectColumns, utcConnectDay, winningConnectColumns,
   type ConnectPuzzle,
 } from './connectTraining'
+import { PracticeChoice, PracticeFold, PracticeInvite, PracticeLobby } from './PracticeLobby'
 import { usePracticeActivity } from './usePracticeActivity'
 import './connect-practice.css'
 
@@ -235,15 +236,37 @@ function PracticeMenu({ book, setup, setSetup, beginMatch, beginPuzzle, day, inv
   const fastest = Math.min(...records.filter(record => record.bestMs).map(record => record.bestMs))
   const solved = records.filter(record => record.solved).length
 
+  const side = setup.side === 'random' ? 'Random color' : sides[setup.side]
+  const time = setup.seconds ? setup.seconds + ' s' + (setup.increment ? ' +' + setup.increment + ' s' : '') : 'Untimed'
+  const assists = ['Hints ' + (setup.hints ? 'on' : 'off'), 'undo ' + (setup.undo ? 'on' : 'off')].join(' · ')
   return (
-    <div className="c4p-menu">
-      <div className="c4p-title">
-        <div><h1>Connect 4</h1><p>Play the bot, share a board, or practice tactics.</p></div>
-        {invite && <button className="ac-btn ac-btn--ghost" onClick={invite}>Challenge a friend</button>}
-      </div>
-      <div className="c4p-menu-grid">
-        <section className="c4p-panel" aria-labelledby="c4p-match-heading">
-          <h2 id="c4p-match-heading">New match</h2>
+    <PracticeLobby gameId={gameId} title="Connect 4" description="Drop discs to make four in a row. Look ahead for blocks and forks." footer={
+      <>
+        <PracticeFold compact icon="trophy" title="Your progress" meta={book.badges.length + '/' + Object.keys(labels).length + ' achievements'}>
+          <div className="c4p-progress">
+            <dl>
+              <div><dt>Bot wins / draws / losses</dt><dd>{book.win} / {book.draw} / {book.loss}</dd></div>
+              <div><dt>Side-by-side matches</dt><dd>{book.local}</dd></div>
+              <div><dt>Puzzles solved</dt><dd>{solved} / {connectPuzzles.length}</dd></div>
+              <div><dt>First-try solves</dt><dd>{records.filter(record => record.firstTry).length}</dd></div>
+              <div><dt>Best unaided solve</dt><dd>{Number.isFinite(fastest) ? (fastest / 1000).toFixed(1) + ' s' : '—'}</dd></div>
+              <div><dt>Daily streak</dt><dd>{connectStreak(book.days, day)} days</dd></div>
+            </dl>
+            <details>
+              <summary>Achievements<span>{book.badges.length}/{Object.keys(labels).length}</span></summary>
+              <ul>{Object.entries(labels).map(([badge, label]) => (
+                <li key={badge}>{label}<span>{book.badges.includes(badge as Badge) ? 'Unlocked' : 'Locked'}</span></li>
+              ))}</ul>
+            </details>
+          </div>
+        </PracticeFold>
+        <PracticeInvite onClick={invite} />
+      </>
+    }>
+      <PracticeChoice primary icon="connect" title="Play the bot" hint={[levels[setup.level - 1], side, time].join(' · ')}
+        meta={assists} onClick={() => beginMatch('bot')} />
+      <PracticeFold icon="settings" title="Match settings" hint="Difficulty, color, clock and assists">
+        <div className="c4p-settings">
           <fieldset>
             <legend>Bot difficulty</legend>
             <div className="c4p-choices c4p-levels">
@@ -276,21 +299,18 @@ function PracticeMenu({ book, setup, setSetup, beginMatch, beginPuzzle, day, inv
             <label><input type="checkbox" checked={setup.hints} onChange={event => setSetup({ ...setup, hints: event.target.checked })} /> Allow hints</label>
             <label><input type="checkbox" checked={setup.undo} onChange={event => setSetup({ ...setup, undo: event.target.checked })} /> Allow undo</label>
           </div>
-          <div className="c4p-actions">
-            <button type="button" className="ac-btn ac-btn--primary" onClick={() => beginMatch('bot')}><PlayIcon size={16} /> Play the bot</button>
-            <button type="button" className="ac-btn ac-btn--ghost" onClick={() => beginMatch('local')}>Play side by side</button>
-          </div>
-        </section>
-        <section className="c4p-panel c4p-training" aria-labelledby="c4p-puzzle-heading">
-          <h2 id="c4p-puzzle-heading">Puzzles</h2>
-          <button type="button" className="c4p-row c4p-daily" onClick={() => {
-            const today = utcConnectDay()
-            beginPuzzle(dailyConnectPuzzle(today), today)
-          }}>
-            <BoltIcon size={20} />
-            <span><strong>Daily challenge</strong><small>{daily.title} · {dailySolved ? 'Solved' : 'Resets at 00:00 UTC'}</small></span>
-            {dailySolved ? <CheckIcon size={18} /> : <ChevronRightIcon size={18} />}
-          </button>
+        </div>
+      </PracticeFold>
+      <PracticeChoice icon="players" title="Play side by side" hint="Two players share this board"
+        meta={[side, time].join(' · ')} onClick={() => beginMatch('local')} />
+      <PracticeChoice icon="calendar" title="Daily challenge" hint={daily.title}
+        meta={dailySolved ? 'Solved' : 'Resets at 00:00 UTC'} onClick={() => {
+          const today = utcConnectDay()
+          beginPuzzle(dailyConnectPuzzle(today), today)
+        }} />
+      <PracticeFold icon="puzzle" title="Tactical puzzles" hint="Win, block and build threats"
+        meta={solved + '/' + connectPuzzles.length + ' solved'}>
+        <div className="c4p-training">
           {(Object.keys(connectGroups) as ConnectPuzzle['kind'][]).map(kind => {
             const group = connectPuzzles.filter(puzzle => puzzle.kind === kind)
             const completed = group.filter(puzzle => book.puzzles[puzzle.id]?.solved).length
@@ -300,8 +320,9 @@ function PracticeMenu({ book, setup, setSetup, beginMatch, beginPuzzle, day, inv
                 <ul>{group.map(puzzle => {
                   const record = book.puzzles[puzzle.id]
                   const details = [
-                    record?.firstTry && 'First try', record?.bestMs && (record.bestMs / 1000).toFixed(1) + ' s unaided',
-                    record?.assisted && 'Solved with help',
+                    record?.solved && (record.assisted ? 'Solved with help' : 'Solved'),
+                    record?.firstTry && 'First try',
+                    record?.bestMs && (record.bestMs / 1000).toFixed(1) + ' s unaided',
                   ].filter(Boolean).join(' · ')
                   return (
                     <li key={puzzle.id}>
@@ -315,26 +336,9 @@ function PracticeMenu({ book, setup, setSetup, beginMatch, beginPuzzle, day, inv
               </details>
             )
           })}
-        </section>
-      </div>
-      <section className="c4p-panel c4p-progress" aria-labelledby="c4p-progress-heading">
-        <h2 id="c4p-progress-heading"><TrophyIcon size={20} /> Your progress</h2>
-        <dl>
-          <div><dt>Bot wins / draws / losses</dt><dd>{book.win} / {book.draw} / {book.loss}</dd></div>
-          <div><dt>Side-by-side matches</dt><dd>{book.local}</dd></div>
-          <div><dt>Puzzles solved</dt><dd>{solved} / {connectPuzzles.length}</dd></div>
-          <div><dt>First-try solves</dt><dd>{records.filter(record => record.firstTry).length}</dd></div>
-          <div><dt>Best unaided solve</dt><dd>{Number.isFinite(fastest) ? (fastest / 1000).toFixed(1) + ' s' : '—'}</dd></div>
-          <div><dt>Daily streak</dt><dd>{connectStreak(book.days, day)} days</dd></div>
-        </dl>
-        <details>
-          <summary>Achievements<span>{book.badges.length}/{Object.keys(labels).length}</span></summary>
-          <ul>{Object.entries(labels).map(([badge, label]) => (
-            <li key={badge}>{label}<span>{book.badges.includes(badge as Badge) ? 'Unlocked' : 'Locked'}</span></li>
-          ))}</ul>
-        </details>
-      </section>
-    </div>
+        </div>
+      </PracticeFold>
+    </PracticeLobby>
   )
 }
 

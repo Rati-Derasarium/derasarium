@@ -1,3 +1,4 @@
+import { PracticeChoice, PracticeFold, PracticeInvite, PracticeLobby } from './PracticeLobby'
 import { useCallback, useEffect, useState } from 'react'
 import type { SnakeDirection } from '@derasarium/games/neon-snake/engine'
 import { Arena, Options, Report } from './SnakeStage'
@@ -20,13 +21,13 @@ import { ProgressReceipt } from '../components/ProgressActivity'
 import { usePracticeActivity } from './usePracticeActivity'
 type Session = { mode: string; tape: Tape; day?: number; best: number; id: string }
 const modes = [
-  ['Blitz', '120s', 'Beat the clock'],
-  ['Classic', 'Endless', 'Save and resume'],
-  ['Sprint', '60s', 'A quick score chase'],
-  ['Daily', 'UTC', 'One recorded run'],
-  ['Training', 'Drills', 'Master tricky turns'],
-  ['Tutorial', '9 lessons', 'Learn by playing'],
-]
+  ['Blitz', 'snake', 'Collect apples for two minutes.'],
+  ['Classic', 'infinity', 'Survive as long as you can. Save and resume.'],
+  ['Sprint', 'bolt', 'Chase a high score in 60 seconds.'],
+  ['Daily', 'calendar', 'Your first two-minute run each UTC day counts.'],
+  ['Training', 'target', 'Set your speed or work on tricky turns.'],
+  ['Tutorial', 'training', 'Learn to steer and plan your escape.'],
+] as const
 function Play({
   config: c,
   prefix,
@@ -279,11 +280,181 @@ export default function SnakePractice({
   const used = Object.hasOwn(book.days, day)
   const active = session && !result
   const lesson = session?.tape.lesson
+  function modeNote(mode: (typeof modes)[number][0]) {
+    if (mode === 'Tutorial') return `${lessons.length} lessons`
+    if (mode === 'Training') return 'No records'
+    if (mode === 'Classic' && resume) return 'Resume · ' + seconds(resume.ticks)
+    if (mode === 'Daily') {
+      const score = book.days[day]
+      if (score === undefined) return undefined
+      if (score < 0) return 'Attempt used · practice only'
+      return `Today · ${score.toLocaleString('en-US')} points`
+    }
+    if (book.best[mode] !== undefined) return 'Best · ' + book.best[mode].toLocaleString('en-US')
+    return mode === 'Blitz' ? 'Set a personal best' : undefined
+  }
+
+  function choices() {
+    if (page === 'Tutorial' || page === 'Training')
+      return (
+        <PracticeLobby
+          gameId="neon-snake"
+          title={page}
+          description={
+            page === 'Training'
+              ? 'Warm up in free play or choose a drill. Scores here stay off your record.'
+              : 'Pick a lesson and try each turn on the board.'
+          }
+        >
+          {page === 'Training' && (
+            <>
+              <PracticeChoice
+                primary
+                icon="snake"
+                title="Free play"
+                hint="No time limit."
+                onClick={() => begin(page)}
+              />
+              <div className="ns-options ns-training">
+                <label>
+                  Speed
+                  <select value={step} onChange={(e) => speed(+e.target.value)}>
+                    {[0, 15, 12, 9, 6, 4].map((v) => (
+                      <option key={v} value={v}>
+                        {v ? (60 / v).toFixed(1) + ' cells/s' : 'Progressive'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <input type="checkbox" checked={safe} onChange={(e) => protect(e.target.checked)} />
+                  Invulnerable in free play
+                </label>
+              </div>
+            </>
+          )}
+          {lessons.map(([name, copy], i) => (
+            <PracticeChoice
+              key={name}
+              icon="training"
+              title={`${i + 1}. ${name}`}
+              hint={copy}
+              onClick={() => begin(page, i)}
+            />
+          ))}
+        </PracticeLobby>
+      )
+    if (page === 'Classic' && resume)
+      return (
+        <PracticeLobby gameId="neon-snake" title="Classic" description="You have a saved run on this device.">
+          <PracticeChoice
+            primary
+            icon="snake"
+            title="Resume Classic"
+            hint={`Continue at ${seconds(resume.ticks)}.`}
+            onClick={() => begin('Classic', undefined, resume.seed, resume)}
+          />
+          <PracticeChoice
+            icon="infinity"
+            title="Start fresh"
+            hint="Replaces your saved run."
+            onClick={() => begin('Classic')}
+          />
+        </PracticeLobby>
+      )
+    return (
+      <PracticeLobby
+        gameId="neon-snake"
+        title="Neon Snake"
+        description="Eat red apples to grow. Every fifth apple brings out a gold one for six seconds."
+        footer={
+          <>
+            <PracticeFold compact icon="settings" title="Controls & settings">
+              <p>
+                Use arrows, WASD, swipe or the pad. Queue two turns, avoid walls and your body. P pauses. Red
+                apples add 100 points and one segment. Every fifth speeds you up until the limit and unlocks
+                gold for six seconds. Gold adds 300 points. In a duel, routes affect future apple positions.
+                Highest score wins.
+              </p>
+              <Options controls={controls} />
+            </PracticeFold>
+            <PracticeFold compact icon="history" title="Records & replays">
+              <p>Records are saved in this browser.</p>
+              <p>
+                Best scores ·{' '}
+                {Object.entries(book.best)
+                  .map(([k, v]) => k + ' ' + v)
+                  .join(' · ') || 'No runs yet'}
+              </p>
+              <p>
+                Longest {book.length} · Red {book.apples} · Gold {book.gold} · Survival {seconds(book.ticks)}{' '}
+                · Fastest {book.speed.toFixed(1)} cells/s · Blitz finishes {book.complete} · Duels {book.wins}{' '}
+                wins / {book.losses} losses
+              </p>
+              <div className="pl-actions">
+                {book.history.map((r, i) => (
+                  <button type="button" className="ac-btn ac-btn--ghost" key={r.id} onClick={() => done(r)}>
+                    #{i + 1} {r.mode} · {r.score}
+                  </button>
+                ))}
+              </div>
+              {Object.entries(book.days)
+                .reverse()
+                .map(([d, n]) => (
+                  <p key={d}>
+                    {new Date(+d * 86400000).toISOString().slice(0, 10)} ·{' '}
+                    {n < 0 ? 'Attempt used' : n + ' points'}
+                  </p>
+                ))}
+            </PracticeFold>
+            <PracticeFold
+              compact
+              icon="trophy"
+              title="Achievements"
+              meta={`${badges.filter((b) => b.value >= b.target).length}/${badges.length}`}
+            >
+              {badges.map((b) => (
+                <p key={b.id}>
+                  <b>
+                    {b.value >= b.target ? '✓ ' : ''}
+                    {b.title}
+                  </b>{' '}
+                  · {b.description} · {Math.min(b.value, b.target)}/{b.target}
+                </p>
+              ))}
+            </PracticeFold>
+            <PracticeInvite onClick={invite} />
+          </>
+        }
+      >
+        {modes.map(([name, icon, copy]) => (
+          <PracticeChoice
+            key={name}
+            primary={name === 'Blitz'}
+            icon={icon}
+            title={name === 'Daily' && used ? 'Daily retry' : name}
+            hint={name === 'Daily' && used ? 'Practice without changing today’s score.' : copy}
+            meta={modeNote(name)}
+            onClick={() =>
+              name === 'Tutorial' || name === 'Training' || (name === 'Classic' && resume)
+                ? open(name)
+                : begin(name)
+            }
+          />
+        ))}
+      </PracticeLobby>
+    )
+  }
+
   return (
-    <div className="ac-game-shell ns" data-practice="neon-snake">
+    <div className={session || result ? 'ac-game-shell ns' : 'ac-game-shell'} data-practice="neon-snake">
       <div className="ac-game-shell__header">
         <strong>Neon Snake · {session?.mode ?? (page || 'Practice')}</strong>
-        <button onClick={session || page || result ? menu : exit}>
+        <button
+          type="button"
+          className={session || result ? undefined : 'ac-btn ac-btn--ghost'}
+          onClick={session || page || result ? menu : exit}
+        >
           {session || page || result ? 'Practice menu' : 'Exit'}
         </button>
       </div>
@@ -297,174 +468,60 @@ export default function SnakePractice({
           restart={retry}
           controls={controls}
         />
-      ) : (
+      ) : result ? (
         <div className="ns-lobby">
           <section className="ns-card">
-            {result ? (
-              <>
-                <small>
-                  {result.mode} · {result.cause === 'Lesson complete' ? result.cause : 'Run review'}
-                </small>
-                <h2>{result.score.toLocaleString('en-US')} points</h2>
-                {session && ['Blitz', 'Daily', 'Sprint', 'Classic'].includes(session.mode) && (
-                  <p>
-                    {result.score > session.best ? 'New personal best · ' : ''}Previous best {session.best}
-                  </p>
+            <small>
+              {result.mode} · {result.cause === 'Lesson complete' ? result.cause : 'Run review'}
+            </small>
+            <h2>{result.score.toLocaleString('en-US')} points</h2>
+            {session && ['Blitz', 'Daily', 'Sprint', 'Classic'].includes(session.mode) && (
+              <p>
+                {result.score > session.best ? 'New personal best · ' : ''}Previous best {session.best}
+              </p>
+            )}
+            {session && (
+              <div className="ns-actions">
+                {lesson !== undefined && lesson < 8 && result.cause === 'Lesson complete' && (
+                  <button onClick={() => begin(session.mode, lesson + 1)}>Next lesson</button>
                 )}
-                {session && (
-                  <div className="ns-actions">
-                    {lesson !== undefined && lesson < 8 && result.cause === 'Lesson complete' && (
-                      <button onClick={() => begin(session.mode, lesson + 1)}>Next lesson</button>
-                    )}
-                    <button
-                      onClick={() =>
-                        session.mode.startsWith('Daily')
-                          ? retry()
-                          : begin(session.mode.replace(' retry', ''), lesson)
-                      }
-                    >
-                      Play again
-                    </button>
-                    {!session.mode.startsWith('Daily') && (
-                      <button
-                        onClick={() =>
-                          begin(
-                            session.mode === 'Classic'
-                              ? 'Classic retry'
-                              : session.mode === 'Blitz' || session.mode === 'Sprint'
-                                ? session.mode + ' retry'
-                                : session.mode,
-                            lesson,
-                            session.tape.seed,
-                          )
-                        }
-                      >
-                        Retry same seed
-                      </button>
-                    )}
-                    {invite && <button onClick={invite}>Challenge a friend</button>}
-                  </div>
-                )}
-                {session && ['Blitz', 'Daily', 'Sprint', 'Classic'].includes(session.mode) && (
-                  <ProgressReceipt gameId="neon-snake" />
-                )}
-                <Report r={result} />
-              </>
-            ) : page === 'Tutorial' || page === 'Training' ? (
-              <>
-                <small>Practice · No records</small>
-                <h2>{page}</h2>
-                {page === 'Training' && (
-                  <>
-                    <label>
-                      Speed{' '}
-                      <select value={step} onChange={(e) => speed(+e.target.value)}>
-                        {[0, 15, 12, 9, 6, 4].map((v) => (
-                          <option key={v} value={v}>
-                            {v ? (60 / v).toFixed(1) + ' cells/s' : 'Progressive'}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <div className="ns-actions">
-                      <label>
-                        <input type="checkbox" checked={safe} onChange={(e) => protect(e.target.checked)} />{' '}
-                        Invulnerable in free play
-                      </label>
-                      <button onClick={() => begin(page)}>Free play</button>
-                    </div>
-                  </>
-                )}
-                <div className="ns-grid">
-                  {lessons.map(([name, copy], i) => (
-                    <button key={name} onClick={() => begin(page, i)}>
-                      <small>{i + 1}</small>
-                      <b>{name}</b>
-                      <span>{copy}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="ns-hero">
-                  <small>Neon Temple</small>
-                  <h1>Neon Snake</h1>
-                  <p>Collect red apples. Chase gold. Stay alive.</p>
-                </div>
-                {resume && (
-                  <button onClick={() => begin('Classic', undefined, resume.seed, resume)}>
-                    Resume Classic · {seconds(resume.ticks)}
+                <button
+                  onClick={() =>
+                    session.mode.startsWith('Daily')
+                      ? retry()
+                      : begin(session.mode.replace(' retry', ''), lesson)
+                  }
+                >
+                  Play again
+                </button>
+                {!session.mode.startsWith('Daily') && (
+                  <button
+                    onClick={() =>
+                      begin(
+                        session.mode === 'Classic'
+                          ? 'Classic retry'
+                          : session.mode === 'Blitz' || session.mode === 'Sprint'
+                            ? session.mode + ' retry'
+                            : session.mode,
+                        lesson,
+                        session.tape.seed,
+                      )
+                    }
+                  >
+                    Retry same seed
                   </button>
                 )}
-                <div className="ns-grid">
-                  {modes.map(([name, time, copy]) => (
-                    <button
-                      key={name}
-                      onClick={() => (name === 'Tutorial' || name === 'Training' ? open(name) : begin(name))}
-                    >
-                      <small>{time}</small>
-                      <b>{name === 'Daily' && used ? 'Daily retry' : name}</b>
-                      <span>{name === 'Daily' && used ? 'Unranked' : copy}</span>
-                    </button>
-                  ))}
-                </div>
-                <details>
-                  <summary>Controls & settings</summary>
-                  <p>
-                    Use arrows, WASD, swipe or the pad. Queue two turns, avoid walls and your body. P pauses.
-                    Red apples add 100 points and one segment. Every fifth speeds you up until the limit and
-                    unlocks gold for six seconds. Gold adds 300 points. In a duel, routes affect future apple
-                    positions. Highest score wins.
-                  </p>
-                  <Options controls={controls} />
-                </details>
-                <details>
-                  <summary>Records & replays</summary>
-                  <p>
-                    Best scores ·{' '}
-                    {Object.entries(book.best)
-                      .map(([k, v]) => k + ' ' + v)
-                      .join(' · ') || 'No runs yet'}
-                  </p>
-                  <p>
-                    Longest {book.length} · Red {book.apples} · Gold {book.gold} · Survival{' '}
-                    {seconds(book.ticks)} · Fastest {book.speed.toFixed(1)} cells/s · Blitz finishes{' '}
-                    {book.complete} · Duels {book.wins} wins / {book.losses} losses
-                  </p>
-                  <div className="ns-actions">
-                    {book.history.map((r, i) => (
-                      <button key={r.id} onClick={() => done(r)}>
-                        #{i + 1} {r.mode} · {r.score}
-                      </button>
-                    ))}
-                  </div>
-                  {Object.entries(book.days)
-                    .reverse()
-                    .map(([d, n]) => (
-                      <p key={d}>
-                        {new Date(+d * 86400000).toISOString().slice(0, 10)} ·{' '}
-                        {n < 0 ? 'Attempt used' : n + ' points'}
-                      </p>
-                    ))}
-                </details>
-                <details>
-                  <summary>Achievements · {badges.filter((b) => b.value >= b.target).length}/15</summary>
-                  {badges.map((b) => (
-                    <p key={b.id}>
-                      <b>
-                        {b.value >= b.target ? '✓ ' : ''}
-                        {b.title}
-                      </b>{' '}
-                      · {b.description} · {Math.min(b.value, b.target)}/{b.target}
-                    </p>
-                  ))}
-                </details>
-                <p>Records are saved in this browser. Starting a new Classic replaces its save.</p>
-              </>
+                {invite && <button onClick={invite}>Challenge a friend</button>}
+              </div>
             )}
+            {session && ['Blitz', 'Daily', 'Sprint', 'Classic'].includes(session.mode) && (
+              <ProgressReceipt gameId="neon-snake" />
+            )}
+            <Report r={result} />
           </section>
         </div>
+      ) : (
+        <div className="ac-game-shell__stage" key={page}>{choices()}</div>
       )}
     </div>
   )

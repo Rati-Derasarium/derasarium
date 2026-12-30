@@ -8,48 +8,25 @@
   padding: max(16px, var(--safe-top)) 16px max(16px, var(--safe-bottom));
   touch-action: pan-y;
 }
-.pd-guide,
 .pd-report {
   margin: auto;
   border-radius: 22px;
   border: 1px solid #294255;
-  overflow: hidden;
   background: #0c1523;
   box-shadow: 0 24px 100px #0006;
-}
-.pd-guide {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  width: min(100%, 840px);
-}
-.pd-cover {
-  display: flex;
-  align-items: end;
-  background:
-    linear-gradient(transparent 54%, #030c19ed),
-    url('/covers/prism-drop.webp') center/cover;
-  padding: 26px;
-}
-.pd-cover span {
-  font:
-    700 clamp(28px, 4vw, 48px)/1.1 'Space Grotesk',
-    sans-serif;
-  color: white;
-  letter-spacing: -0.05em;
-}
-.pd-lesson,
-.pd-report {
+  width: min(100%, 440px);
+  text-align: center;
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: clamp(18px, 3vw, 36px);
 }
-.pd-lesson h2,
 .pd-report h2 {
   margin: 0;
   font:
-    700 28px/1.15 'Space Grotesk',
+    700 42px/1.15 'Space Grotesk',
     sans-serif;
+  color: #82f2dd;
   letter-spacing: -0.035em;
 }
 .pd-kicker {
@@ -59,32 +36,15 @@
   color: #67e8f9;
   font-weight: 700;
 }
-.pd-lesson p,
 .pd-report p {
   color: #b7c8da;
   line-height: 1.55;
   margin: 0 0 6px;
   font-size: 14px;
 }
-.pd-lesson summary {
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 14px;
-  padding: 8px 0;
-}
-.pd-lesson button,
 .pd-report button {
   min-height: 44px;
   justify-content: center;
-}
-.pd-report {
-  text-align: center;
-  width: min(100%, 440px);
-  overflow: visible;
-}
-.pd-report h2 {
-  font-size: 42px;
-  color: #82f2dd;
 }
 .pd-report dl {
   margin: 0;
@@ -117,7 +77,11 @@
   display: grid;
   grid-template-columns: repeat(10, 1fr);
   gap: 2px;
-  margin: auto;
+  margin: 0 auto var(--space-4);
+}
+.pd-drill + button, .pd-drill + button + button {
+  justify-content: center;
+  margin-bottom: var(--space-2);
 }
 .pd-drill i {
   aspect-ratio: 1;
@@ -148,13 +112,4 @@
   border-radius: 10px;
   color: #d7ebff;
   z-index: 5;
-}
-@media (max-width: 680px) {
-  .pd-guide {
-    grid-template-columns: 1fr;
-  }
-  .pd-cover {
-    min-height: 110px;
-    padding: 18px;
-  }
 }
