@@ -209,6 +209,7 @@ export default function BlitzPractice({ identity, exit, invite }: Props) {
               compact
               icon="trophy"
               title="Records & achievements"
+              shortTitle="Records"
               meta={`${badges.filter((b) => b.value >= b.target).length}/${badges.length}`}
             >
               <p>
@@ -231,7 +232,7 @@ export default function BlitzPractice({ identity, exit, invite }: Props) {
                 </p>
               ))}
             </PracticeFold>
-            <PracticeFold compact icon="history" title="Replays & daily history">
+            <PracticeFold compact icon="history" title="Replays & daily history" shortTitle="Replays">
               <div className="pl-actions">
                 {book.history.map((h, i) => (
                   <button type="button" className="ac-btn ac-btn--ghost" key={i} onClick={() => open(h.tape)}>
@@ -250,7 +251,7 @@ export default function BlitzPractice({ identity, exit, invite }: Props) {
                   </p>
                 ))}
             </PracticeFold>
-            <PracticeFold compact icon="book" title="Controls & rules">
+            <PracticeFold compact icon="book" title="Controls & rules" shortTitle="Controls">
               <p>
                 Swipe once per move, use WASD or arrows, or enable the directional pad. P pauses practice, R
                 restarts and M toggles sound. Training adds Z to undo and H for a hint.

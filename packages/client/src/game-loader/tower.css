@@ -24,7 +24,7 @@
   touch-action: pan-y;
 }
 
-.ac-game-shell__stage:has(.st-menu--practice, .st-panel:not([hidden])) {
+.ac-game-shell__stage:has(.st-panel:not([hidden])) {
   touch-action: pan-y;
 }
 
@@ -61,92 +61,6 @@
   outline-offset: 3px;
 }
 
-.st-menu--practice {
-  display: grid;
-  align-items: safe center;
-}
-
-.st-menu--practice::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 0 28%;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    linear-gradient(90deg, var(--color-bg), transparent 68%),
-    url('/covers/stack-tower.webp') 50% center / cover no-repeat;
-}
-
-.st-menu-content {
-  box-sizing: border-box;
-  width: min(53%, 650px);
-  padding: clamp(20px, 4vw, 68px);
-  padding-left: max(clamp(20px, 4vw, 68px), var(--safe-left));
-}
-
-.st-menu-heading h2 {
-  margin: 0.13em 0 0.24em;
-  color: var(--color-text);
-  font: 700 clamp(42px, 6.4vw, 104px)/0.98 var(--font-display);
-  letter-spacing: -0.048em;
-}
-
-.st-menu-heading p {
-  max-width: 38ch;
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-base);
-}
-
-.st-modes {
-  display: grid;
-  gap: 0;
-  margin: clamp(16px, 3vh, 29px) 0 13px;
-}
-
-.st-menu .st-mode-option {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) 19px;
-  align-items: center;
-  gap: 14px;
-  min-height: 66px;
-  padding: 10px 14px;
-  border-color: transparent;
-  border-bottom-color: var(--st-hairline);
-  border-radius: 0;
-  background: transparent;
-  text-align: left;
-}
-
-.st-mode-option .st-mode-icon {
-  color: var(--st-champagne);
-}
-
-.st-mode-copy {
-  display: grid;
-  gap: 1px;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-}
-
-.st-mode-copy strong {
-  color: var(--color-text);
-  font: 700 var(--font-size-lg)/1.12 var(--font-display);
-  letter-spacing: -0.025em;
-}
-
-.st-mode-copy small {
-  color: var(--color-text-muted);
-  font: 500 var(--font-size-xs)/1.4 var(--font-mono);
-}
-
-.st-menu .st-mode-option:hover {
-  background: var(--color-surface-glass);
-  border-bottom-color: var(--st-champagne);
-}
-
-.st-menu .st-mode-option:first-child,
 .st-world .st-drop,
 .st-world .st-back,
 .st-box .st-grid button:first-child {
@@ -155,18 +69,6 @@
   color: var(--color-on-accent);
 }
 
-.st-menu .st-mode-option:first-child {
-  min-height: 72px;
-  margin-bottom: 4px;
-  border-radius: var(--radius-sm);
-  box-shadow: var(--glow-primary);
-}
-
-.st-menu .st-mode-option:first-child :is(.st-mode-icon, .st-mode-copy, strong, small) {
-  color: inherit;
-}
-
-.st-menu .st-mode-option:first-child:hover,
 .st-world .st-drop:hover,
 .st-world .st-back:hover,
 .st-box .st-grid button:first-child:hover {
@@ -174,49 +76,9 @@
   background: var(--color-primary-hover);
 }
 
-.st-menu-extras {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  column-gap: 18px;
-}
-
-.st-menu-extras:has(details[open]) {
-  display: grid;
-}
-
-.st-menu-extras summary {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 44px;
-  width: fit-content;
-  color: var(--color-text-secondary);
-  font-weight: 600;
-  cursor: pointer;
-  list-style: none;
-}
-
-.st-menu-extras summary::-webkit-details-marker {
-  display: none;
-}
-
-.st-menu-extras summary svg:first-child,
-.st-menu-extras details[open] summary {
-  color: var(--st-champagne);
-}
-
-.st-menu-extras details[open] summary svg:last-child {
-  transform: rotate(180deg);
-}
-
-.st-menu-extras p,
 .st-badges {
   margin: 0 0 var(--space-3);
   color: var(--color-text-secondary);
-}
-
-.st-badges {
   list-style: none;
   padding: 0;
 }
@@ -226,7 +88,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 6px 0;
-  border-bottom: 1px solid var(--st-hairline);
+  border-bottom: 1px solid var(--pl-line);
 }
 
 .st-badge-complete {
@@ -736,44 +598,5 @@
 @container st-world (max-width: 420px) and (max-height: 490px) {
   .st-stat {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 770px) {
-  .st-menu--practice {
-    align-items: start;
-  }
-
-  .st-menu--practice::before {
-    inset: 0 0 auto;
-    height: clamp(225px, 44dvh, 380px);
-    background:
-      linear-gradient(180deg, transparent 27%, var(--color-surface-glass) 72%, var(--color-bg) 99%),
-      url('/covers/stack-tower.webp') 80% 40% / cover no-repeat;
-  }
-
-  .st-menu-content {
-    width: min(100%, 510px);
-    margin-inline: auto;
-    padding: clamp(100px, 24dvh, 235px) max(14px, var(--safe-right)) max(12px, var(--safe-bottom))
-      max(14px, var(--safe-left));
-  }
-
-  .st-menu-heading h2 {
-    font-size: clamp(45px, 10vw, 76px);
-  }
-
-  .st-menu-heading p {
-    font-size: var(--font-size-sm);
-  }
-
-  .st-menu .st-mode-option {
-    min-height: 61px;
-    padding: 6px 10px;
-    gap: 10px;
-  }
-
-  .st-menu .st-mode-option:first-child {
-    min-height: 62px;
   }
 }

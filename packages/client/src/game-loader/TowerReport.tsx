@@ -1,68 +1,28 @@
 import type { AuthoritySnapshot, TowerSnapshot } from '@derasarium/shared'
 import { useState } from 'react'
-import {
-  BoltIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  EyeIcon,
-  GamepadIcon,
-  PlayIcon,
-  TrendingIcon,
-  TrophyIcon,
-} from '../components/icons'
+import { CheckIcon, TrophyIcon } from '../components/icons'
+import { PracticeChoice, PracticeFold, PracticeLobby } from './PracticeLobby'
 import { towerBook, towerBadges } from '../lib/towerProgress'
 import './tower.css'
 
 const modes = [
-  ['Endless', 'Build as high as you can.', TrendingIcon],
-  ['Blitz', 'Race the 90-second clock.', BoltIcon],
-  ['Tutorial', 'Learn both axes in five guided drops.', GamepadIcon],
-  ['Precision', 'Practice timing at 70% speed.', EyeIcon],
+  ['Endless', 'Build as high as you can.', 'rise'],
+  ['Blitz', 'Race the 90-second clock.', 'bolt'],
+  ['Tutorial', 'Learn both axes in five guided drops.', 'training'],
+  ['Precision', 'Practice timing at 70% speed.', 'eye'],
 ] as const
 
 export function TowerMenu({ prefix, play }: { prefix: string; play: (name: string) => void }) {
   const book = towerBook(prefix),
     badges = towerBadges(book)
   return (
-    <section className="st-menu st-menu--practice" aria-labelledby="st-menu-title">
-      <div className="st-menu-content">
-        <header className="st-menu-heading">
-          <span className="st-kicker">Practice</span>
-          <h2 id="st-menu-title">Stack Tower</h2>
-          <p>
-            Tap or press Space to drop. Movement switches between X and Z. Match the edges to keep your footprint.
-          </p>
-        </header>
-
-        <div className="st-modes" role="group" aria-label="Practice modes">
-          {modes.map(([name, hint, Icon]) => {
-            const best = book.bests[name]
-            return (
-              <button type="button" className="st-mode-option" key={name} onClick={() => play(name)}>
-                <Icon size={19} className="st-mode-icon" />
-                <span className="st-mode-copy">
-                  <strong>{name}</strong>
-                  <span>{hint}</span>
-                  <small>
-                    {best
-                      ? 'Best · ' + best.height + ' floors / ' + best.score.toLocaleString('en-US') + ' pts'
-                      : name === 'Tutorial' || name === 'Precision'
-                        ? 'Training · no records'
-                        : 'Set a personal best'}
-                  </small>
-                </span>
-                {name === 'Endless' ? <PlayIcon size={18} /> : <ChevronRightIcon size={18} />}
-              </button>
-            )
-          })}
-        </div>
-
-        <div className="st-menu-extras">
-          <details>
-            <summary>
-              <GamepadIcon size={16} /> Scoring &amp; controls <ChevronDownIcon />
-            </summary>
+    <PracticeLobby
+      gameId="stack-tower"
+      title="Stack Tower"
+      description="Tap or press Space to drop. Match the edges as the tower switches direction."
+      footer={
+        <>
+          <PracticeFold compact icon="settings" title="Scoring & controls">
             <p>
               Tap the scene or Drop, or use Space, Enter or ↓. P pauses practice. Overhangs fall away.
               Less than 24 units of support ends the run unless the block snaps into place within 6% of center.
@@ -73,12 +33,13 @@ export function TowerMenu({ prefix, play }: { prefix: string; play: (name: strin
               another 500. Free duels end after 20 seconds without a drop for that player. Tournaments use
               Classic single-axis rules.
             </p>
-          </details>
-          <details>
-            <summary>
-              <TrophyIcon size={16} /> Achievements · {badges.filter(([, v, t]) => v >= t).length}/{badges.length}
-              <ChevronDownIcon />
-            </summary>
+          </PracticeFold>
+          <PracticeFold
+            compact
+            icon="trophy"
+            title="Achievements"
+            meta={`${badges.filter(([, v, t]) => v >= t).length}/${badges.length}`}
+          >
             <ul className="st-badges">
               {badges.map(([name, value, target]) => (
                 <li key={name}>
@@ -91,10 +52,31 @@ export function TowerMenu({ prefix, play }: { prefix: string; play: (name: strin
                 </li>
               ))}
             </ul>
-          </details>
-        </div>
-      </div>
-    </section>
+          </PracticeFold>
+        </>
+      }
+    >
+      {modes.map(([name, hint, icon]) => {
+        const best = book.bests[name]
+        return (
+          <PracticeChoice
+            key={name}
+            primary={name === 'Endless'}
+            title={name}
+            icon={icon}
+            hint={hint}
+            meta={
+              best
+                ? 'Best · ' + best.height + ' floors / ' + best.score.toLocaleString('en-US') + ' pts'
+                : name === 'Tutorial' || name === 'Precision'
+                  ? 'Training · no records'
+                  : 'Set a personal best'
+            }
+            onClick={() => play(name)}
+          />
+        )
+      })}
+    </PracticeLobby>
   )
 }
 

@@ -96,7 +96,35 @@
   accent-color: var(--color-primary);
 }
 .practice-lobby .ns-training {
+  grid-column: 1 / -1;
   padding: 12px 0;
+}
+@container practice (height < 540px) {
+  .pl-copy:has(.ns-training) {
+    width: min(100%, 740px);
+  }
+  .pl-modes:has(.ns-training) > .pl-primary {
+    grid-column: 1 / -1;
+  }
+  .practice-lobby .ns-training {
+    padding: 0;
+    gap: 2px 8px;
+  }
+  .practice-lobby .ns-training label {
+    font-size: var(--font-size-xs);
+  }
+  .pl-copy:has(.ns-training) .pl-title p {
+    display: none;
+  }
+}
+@container practice (height < 410px) and (width >= 530px) {
+  .pl-modes:has(.ns-training) > .pl-primary {
+    grid-column: 1;
+  }
+  .practice-lobby .ns-training {
+    grid-column: 2 / -1;
+    justify-content: space-between;
+  }
 }
 .ns-card details {
   border-top: 1px solid #305145;

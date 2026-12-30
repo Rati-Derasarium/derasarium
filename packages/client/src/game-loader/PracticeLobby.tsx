@@ -1,6 +1,6 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ChevronDownIcon, ChevronRightIcon, PlayIcon, UsersIcon } from '../components/icons'
+import { ChevronRightIcon, CloseIcon, PlayIcon, UsersIcon } from '../components/icons'
 import GameArtwork from '../components/GameArtwork'
 import './practice-lobby.css'
 
@@ -17,6 +17,7 @@ const paths = {
   book: 'M12 6Q7 3 3 5v14q4-2 9 1 5-3 9-1V5q-4-2-9 1Zm0 0v14',
   target: 'M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 7-7m-3 3V5l3-3v3h3l-3 3Z',
   clock: 'M21 13a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 8v5l3 2M10 2h4',
+  rise: 'M3 17l7-7 4 4 7-8m-6 0h6v6',
   bolt: 'M14 2 4 14h7l-1 8 10-12h-7Z',
   grid: 'M4 4h16v16H4ZM4 9h16M4 15h16M9 4v16M15 4v16',
   word: 'M3 17 8 5l5 12M5 13h6m5-6h5m-5 5h5m-5 5h3',
@@ -67,7 +68,7 @@ export function PracticeLobby({ gameId, title, description, children, footer }: 
   return (
     <section className="practice-lobby" aria-labelledby={heading} data-lobby={gameId}>
       <div className="pl-art" aria-hidden="true">
-        {missing === gameId ? (
+        {gameId === 'stack-tower' || missing === gameId ? (
           <GameArtwork gameId={gameId} loading="eager" fetchPriority="high" />
         ) : (
           <img
@@ -92,14 +93,15 @@ export function PracticeLobby({ gameId, title, description, children, footer }: 
   )
 }
 
-type Row = { title: string; hint?: ReactNode; meta?: ReactNode; icon: Glyph }
+type Row = { title: string; shortTitle?: string; hint?: ReactNode; meta?: ReactNode; icon: Glyph }
 
-function ModeLabel({ title, hint, meta, icon }: Row) {
+function ModeLabel({ title, shortTitle, hint, meta, icon }: Row) {
   return (
     <>
       <PracticeIcon name={icon} />
       <span className="pl-label">
-        <strong>{title}</strong>
+        <strong className={shortTitle ? 'pl-full' : undefined}>{title}</strong>
+        {shortTitle && <strong className="pl-short">{shortTitle}</strong>}
         {hint != null && <span>{hint}</span>}
         {meta != null && <small>{meta}</small>}
       </span>
@@ -135,27 +137,41 @@ export function PracticeFold({
   children,
   ...row
 }: Row & { compact?: boolean; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const heading = useId()
   return (
-    <details
-      className={compact ? 'pl-fold pl-compact' : 'pl-fold'}
-      onToggle={({ currentTarget: panel }) => {
-        if (panel.open) panel.scrollIntoView({ block: 'nearest' })
-      }}
-    >
-      <summary className="pl-choice">
+    <div className={compact ? 'pl-fold pl-compact' : 'pl-fold'}>
+      <button
+        type="button"
+        className="pl-choice"
+        aria-haspopup="dialog"
+        title={row.shortTitle && row.title}
+        onClick={() => dialog.current?.showModal()}
+      >
         <ModeLabel {...row} />
-        <ChevronDownIcon size={18} />
-      </summary>
-      <div className="pl-body">{children}</div>
-    </details>
+        {!compact && <ChevronRightIcon size={18} />}
+      </button>
+      <dialog ref={dialog} className="pl-panel" aria-labelledby={heading} onKeyDown={(event) => event.stopPropagation()}>
+        <header>
+          <h2 id={heading}>{row.title}</h2>
+          <button type="button" aria-label="Close" onClick={() => dialog.current?.close()}>
+            <CloseIcon size={20} />
+          </button>
+        </header>
+        <div className="pl-body" role="region" aria-labelledby={heading} tabIndex={0}>
+          {children}
+        </div>
+      </dialog>
+    </div>
   )
 }
 
 export function PracticeInvite({ onClick }: { onClick?: () => void }) {
   if (!onClick) return null
   return (
-    <button type="button" className="pl-invite" data-testid="practice-invite-friend-cta" onClick={onClick}>
-      <UsersIcon size={17} /> Challenge a friend
+    <button type="button" className="pl-invite" aria-label="Challenge a friend" data-testid="practice-invite-friend-cta" onClick={onClick}>
+      <UsersIcon size={17} /> <span className="pl-full">Challenge a friend</span>
+      <span className="pl-short">Challenge</span>
     </button>
   )
 }

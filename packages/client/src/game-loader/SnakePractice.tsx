@@ -369,7 +369,7 @@ export default function SnakePractice({
         description="Eat red apples to grow. Every fifth apple brings out a gold one for six seconds."
         footer={
           <>
-            <PracticeFold compact icon="settings" title="Controls & settings">
+            <PracticeFold compact icon="settings" title="Controls & settings" shortTitle="Controls">
               <p>
                 Use arrows, WASD, swipe or the pad. Queue two turns, avoid walls and your body. P pauses. Red
                 apples add 100 points and one segment. Every fifth speeds you up until the limit and unlocks
@@ -378,7 +378,7 @@ export default function SnakePractice({
               </p>
               <Options controls={controls} />
             </PracticeFold>
-            <PracticeFold compact icon="history" title="Records & replays">
+            <PracticeFold compact icon="history" title="Records & replays" shortTitle="Records">
               <p>Records are saved in this browser.</p>
               <p>
                 Best scores ·{' '}
@@ -411,6 +411,7 @@ export default function SnakePractice({
               compact
               icon="trophy"
               title="Achievements"
+              shortTitle="Badges"
               meta={`${badges.filter((b) => b.value >= b.target).length}/${badges.length}`}
             >
               {badges.map((b) => (

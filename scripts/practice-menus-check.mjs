@@ -1,4 +1,5 @@
 // Build the client first, then run node --import tsx scripts/practice-menus-check.mjs.
+// Append --webkit-panels to exercise short-screen keyboard scrolling with Playwright WebKit.
 // Drive the public practice entry points with a guest browser and two in-memory game routes.
 // Only loopback requests reach the network. No account, wallet, or database is involved.
 import assert from 'node:assert/strict'
@@ -6,11 +7,12 @@ import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import express from 'express'
-import { chromium } from 'playwright-core'
+import { chromium, webkit } from 'playwright-core'
 import { lexiduelRouter } from '../packages/server/src/routes/lexiduel.ts'
 import { spotRouter } from '../packages/server/src/routes/spot.ts'
 
 const games = [
+  ['stack-tower', 'Stack Tower', 4, '.st-world'],
   ['blitz-chess', 'Chess', 5, '.chess-table__board'],
   ['checkers', 'Checkers', 6, '.checkers-table__board'],
   ['connect-4', 'Connect 4', 5, '.connect-table'],
@@ -23,6 +25,12 @@ const games = [
   ['prism-drop', 'Prism Drop', 3, '.prism-drop-root'],
   ['tideglass', 'Tideglass', 3, '.tg-game[data-mode="voyage"]'],
 ]
+const webkitPanels = process.argv.includes('--webkit-panels')
+const recordPanels = new Map([
+  ['stack-tower', 'Achievements'],
+  ['neon-snake', 'Achievements'],
+  ['2048-blitz', 'Records & achievements'],
+])
 const dist = resolve('packages/client/dist')
 const index = resolve(dist, 'index.html')
 assert.ok(existsSync(index), 'Build the web client before running the menu checks')
@@ -84,49 +92,87 @@ async function exercise(browser, [id, title, count, game], touch) {
     const menu = page.locator('[data-lobby="' + id + '"]')
     await menu.waitFor()
     assert.equal(await menu.locator('h1').innerText(), title)
-    assert.equal(await menu.locator('.pl-modes > button, .pl-modes > details, button.tg-pick').count(), count)
-    assert.equal(await menu.getByRole('button', { name: 'Challenge a friend' }).count(), 1)
+    assert.equal(await menu.locator('.pl-modes > button, .pl-modes > .pl-fold, button.tg-pick').count(), count)
+    assert.equal(await menu.getByRole('button', { name: 'Challenge a friend' }).count(), id === 'stack-tower' ? 0 : 1)
     if (id !== 'tideglass') {
       const width = await menu.locator('.pl-art img').evaluate(async (img) => {
         await img.decode()
         return img.naturalWidth
       })
-      assert.ok(width >= 1280, 'Full-resolution artwork failed to load')
+      assert.ok(width >= (id === 'stack-tower' ? 720 : 1280), 'Full-resolution artwork failed to load')
     }
 
     const play = menu.locator('.pl-primary, [data-tide="voyage"]')
     async function checkLayout() {
-      await page.evaluate(() => document.fonts.ready)
-      const fit = await play.evaluate((button) => {
-        const pane = button.closest('.practice-lobby, .tg-pane')
-        const frame = pane.getBoundingClientRect()
-        const box = button.getBoundingClientRect()
-        return {
-          fits: pane.scrollWidth <= pane.clientWidth + 1,
-          visible: box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1,
-          tappable: box.height >= 44 && button.contains(document.elementFromPoint(
-            box.left + box.width / 2, box.top + box.height / 2,
-          )),
-        }
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       })
-      assert.deepEqual(fit, { fits: true, visible: true, tappable: true }, JSON.stringify(page.viewportSize()))
+      const issues = await menu.evaluate((root) => {
+        const pane = root.closest('.tg-pane') ?? root
+        const frame = pane.getBoundingClientRect()
+        const problems = []
+        for (const el of [document.documentElement, pane]) {
+          if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 || el.scrollTop > 0) {
+            problems.push('Overflow in ' + el.tagName)
+          }
+        }
+        for (const el of root.querySelectorAll('h1, button, a, select')) {
+          if (el.closest('dialog:not([open])')) continue
+          const box = el.getBoundingClientRect()
+          const inFrame = box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1 &&
+            box.left >= frame.left - 1 && box.right <= frame.right + 1
+          const visible = el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
+          const small = el.matches('button, select') && Math.min(box.width, box.height) < 44
+          if (!inFrame || !visible || small) problems.push(el.textContent.trim())
+        }
+        return problems
+      })
+      assert.deepEqual(issues, [], JSON.stringify({ viewport: page.viewportSize(), issues }))
     }
     await checkLayout()
-    if (touch) {
-      await page.setViewportSize({ width: 640, height: 360 })
+    if (!touch && recordPanels.has(id)) {
+      // Text-only scrollers need an explicit tab stop in WebKit.
+      const initial = page.viewportSize()
+      await page.setViewportSize({ width: 568, height: 320 })
       await checkLayout()
-      await page.setViewportSize({ width: 320, height: 568 })
+      const name = recordPanels.get(id)
+      const panel = menu.locator('.pl-fold').filter({ has: page.locator('dialog').getByText(name, { exact: true }) })
+      const trigger = panel.locator(':scope > button')
+      await trigger.press('Enter')
+      const dialog = panel.getByRole('dialog', { name })
+      const region = dialog.getByRole('region', { name })
+      assert.ok(await region.evaluate((el) => el.scrollHeight > el.clientHeight))
+      await page.keyboard.press('Tab')
+      assert.ok(await region.evaluate((el) => el === document.activeElement), 'Focus scrollable records')
+      await page.keyboard.press('PageDown')
+      await page.waitForFunction(() => document.querySelector('dialog[open] .pl-body')?.scrollTop > 0)
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+      assert.ok(await trigger.evaluate((el) => el === document.activeElement), 'Return focus after reading')
       await checkLayout()
+      assert.deepEqual(errors, [])
+      if (webkitPanels) return
+      await page.setViewportSize(initial)
     }
-    for (const panel of await menu.locator('details.pl-fold').all()) {
-      const summary = panel.locator(':scope > summary')
-      if (touch) await summary.tap()
-      else await summary.press('Enter')
-      assert.ok(await panel.locator(':scope > .pl-body').isVisible(), 'Disclosure should open')
-      assert.ok(await menu.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'Panel overflow')
-      if (touch) await summary.tap()
-      else await summary.press('Space')
-      assert.ok(!(await panel.locator(':scope > .pl-body').isVisible()), 'Disclosure should close')
+    if (touch) {
+      for (const [width, height] of [[568, 320], [640, 360], [320, 480], [320, 568]]) {
+        await page.setViewportSize({ width, height })
+        await checkLayout()
+      }
+    }
+    for (const panel of await menu.locator('.pl-fold').all()) {
+      const trigger = panel.locator(':scope > button')
+      if (touch) await trigger.tap()
+      else await trigger.press('Enter')
+      const dialog = panel.getByRole('dialog')
+      assert.ok(await dialog.isVisible(), 'Panel should open')
+      assert.ok(await dialog.locator('.pl-body').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'Panel overflow')
+      if (touch) await dialog.getByRole('button', { name: 'Close', exact: true }).tap()
+      else await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+      if (!touch) assert.ok(await trigger.evaluate((el) => el === document.activeElement), 'Return focus')
+      await checkLayout()
     }
     assert.ok(!activity.includes('practice_start'), 'Browsing must not count as playing')
     assert.deepEqual(starts, [], 'Browsing the menu must not start a practice session')
@@ -152,9 +198,10 @@ let browser
 let passed = 0
 const failed = []
 try {
-  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' })
+  browser = webkitPanels ? await webkit.launch() : await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' })
   for (const game of games) {
-    for (const touch of [false, true]) {
+    if (webkitPanels && !recordPanels.has(game[0])) continue
+    for (const touch of webkitPanels ? [false] : [false, true]) {
       const name = game[0] + (touch ? ' touch' : ' keyboard')
       try {
         await exercise(browser, game, touch)

@@ -73,7 +73,8 @@
   font-variant-numeric: tabular-nums;
 }
 .pd-drill {
-  width: min(100%, 240px);
+  width: min(100%, 48cqh, 240px);
+  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: repeat(10, 1fr);
   gap: 2px;
@@ -81,8 +82,19 @@
 }
 .pd-drill + button, .pd-drill + button + button {
   justify-content: center;
+  min-height: 44px;
   margin-bottom: var(--space-2);
 }
+@container practice (height < 480px) {
+  .pl-modes:has(.pd-drill) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pd-drill {
+    margin-bottom: var(--space-2);
+  }
+}
+
 .pd-drill i {
   aspect-ratio: 1;
   background: #162236;
