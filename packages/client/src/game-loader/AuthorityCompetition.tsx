@@ -25,6 +25,7 @@ import { PrismDropAudio } from '@derasarium/games/prism-drop/audio'
 import { mountPrismControls, resizePrismCanvas } from '@derasarium/games/prism-drop/controls-ui'
 import { PrismDropControls } from '@derasarium/games/prism-drop/input'
 import { StackTowerEngine } from '@derasarium/games/stack-tower/engine'
+import type { TowerScene } from '@derasarium/games/stack-tower/scene'
 import { Blitz2048Engine } from '@derasarium/games/2048-blitz/engine'
 import { NeonSnakeEngine } from '@derasarium/games/neon-snake/engine'
 import { BlitzChessEngine } from '@derasarium/games/blitz-chess/engine'
@@ -250,6 +251,22 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
     exitedRef.current=false
     let presentation=new AuthorityPresentation(), animation=0, diagnosticStarted=0, lastStatus=''
     let reading:AbortController|null=null, ticketRequest:AbortController|null=null, disposed=false, completionReported=false, currentStatus:string|undefined, authFailure:string|undefined
+    let towerScene: TowerScene | undefined
+    const towerMotion = gameId === 'stack-tower' && window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    if (gameId === 'stack-tower') {
+      void import('@derasarium/games/stack-tower/scene').then(({ TowerScene }) => {
+        if (!disposed) towerScene = new TowerScene(document.createElement('div'))
+      }).catch(() => { /* The built-in classic renderer remains usable while the scene is unavailable. */ })
+    }
+    function paintTower(ctx: CanvasRenderingContext2D, frame: AuthoritySnapshot) {
+      try {
+        return towerScene?.drawClassic(ctx, frame, !!towerMotion && towerMotion.matches)
+      } catch {
+        towerScene?.dispose()
+        towerScene = undefined
+        return false
+      }
+    }
     const reportComplete=()=>{if(!completionReported){completionReported=true;finish.current?.()}}
     const readInstance=async()=>{
       if(!instanceId||reading||exitedRef.current)return
@@ -547,7 +564,11 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
         return
       }
       commitReveal('terminal')
-      if(renderer&&typeof p.yourScore==='number'){renderer.score=p.yourScore;const ctx=canvas.current?.getContext('2d');if(ctx)renderer.render(ctx)}
+      if(renderer&&typeof p.yourScore==='number'){
+        renderer.score=p.yourScore
+        const ctx=canvas.current?.getContext('2d')
+        if(ctx&&(!towerFrame||!paintTower(ctx,{...towerFrame,score:p.yourScore}))) renderer.render(ctx)
+      }
     })
     socket.on('disconnect',()=>{if(isSudoku)snapshot=null;setSocketConnected(false);neutral();setPrismPlaying(false);setActive(false);if(!complete)say('reconnecting')})
     socket.on('connect_error',error=>say(authFailure??(error.message==='unauthorized'?`errors.${resolveCompetitionErrorReason('signIn',currencyRef.current)}`:'connectionError')))
@@ -771,7 +792,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
         }else if(renderer instanceof PrismDropEngine && renderer.tickCount !== state.tickCount){
           renderer.hydrateFromSnapshot(state)
         }
-        renderer.render(ctx) // Prism snapshots also hydrate on receipt, including rival-only changes.
+        if(gameId!=='stack-tower'||!paintTower(ctx,state)) renderer.render(ctx)
         presentation.frameAt(performance.now())
       }
       if(!complete&&socket.connected&&state?.state==='ACTIVE'&&performance.now()-presentation.receivedAt>250)say('connectionDelayed')
@@ -784,7 +805,10 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
     const poll=setInterval(()=>{if(!document.hidden)void readInstance()},5000)
     if(instanceId)void readInstance()
     socket.connect()
-    return()=>{disposed=true;clearRevealHold();flushRevealRef.current=null;pvpActiveRef.current=false;pvpMatchIdRef.current=null;reading?.abort();ticketRequest?.abort();refreshInstance.current=null;triggerSend.current=null;sendSudoku.current=null;clearInterval(poll);clearInterval(send);clearInterval(retry);clearInterval(diagnosticTimer);observer?.disconnect();prismCanvasObserver?.disconnect();cancelAnimationFrame(animation);neutral();blitz?.dispose();prismUi?.destroy();prismAudio?.dispose();socket.disconnect();binding.current=null;window.removeEventListener('resize',syncCanvasBacking);window.removeEventListener('keydown',keydown);window.removeEventListener('blur',neutral);document.removeEventListener('visibilitychange',visibility)}
+    return()=>{
+      towerScene?.dispose()
+      disposed=true;clearRevealHold();flushRevealRef.current=null;pvpActiveRef.current=false;pvpMatchIdRef.current=null;reading?.abort();ticketRequest?.abort();refreshInstance.current=null;triggerSend.current=null;sendSudoku.current=null;clearInterval(poll);clearInterval(send);clearInterval(retry);clearInterval(diagnosticTimer);observer?.disconnect();prismCanvasObserver?.disconnect();cancelAnimationFrame(animation);neutral();blitz?.dispose();prismUi?.destroy();prismAudio?.dispose();socket.disconnect();binding.current=null;window.removeEventListener('resize',syncCanvasBacking);window.removeEventListener('keydown',keydown);window.removeEventListener('blur',neutral);document.removeEventListener('visibilitychange',visibility)
+    }
   },[templateId,gameId,isSudoku,diagnosticEnabled])
   const sendTurnMove = useCallback((matchId: string, move: Record<string, unknown>) => {
     connection.current?.emit('turn_match:move', { matchId, move })

@@ -1,11 +1,14 @@
 import type { AuthoritySnapshot, GameModule, GameMode, GameModuleFactory } from '@derasarium/shared'
 import { StackTowerEngine } from './engine'
+import { artwork, ready } from './scene-art'
 import type { TowerView, SendDrop } from './view'
-export const preloadTower = () => import('./view')
+export const preloadTower = () => {
+  if (typeof Image !== 'undefined') artwork()
+  return import('./view')
+}
 export class StackTowerModule extends EventTarget implements GameModule {
   private host!: HTMLElement
   private preview!: HTMLCanvasElement
-  private engine!: StackTowerEngine
   private seed = 0
   private observer?: ResizeObserver
   private timer?: ReturnType<typeof setTimeout>
@@ -16,7 +19,7 @@ export class StackTowerModule extends EventTarget implements GameModule {
   init(container: HTMLElement, _mode: GameMode, _socket: WebSocket | null, seed: number) {
     this.host = container
     this.seed = seed
-    const engine = (this.engine = new StackTowerEngine(seed))
+    const engine = new StackTowerEngine(seed)
     this.preview = document.createElement('canvas')
     this.preview.width = 1280
     this.preview.height = 720
@@ -41,10 +44,20 @@ export class StackTowerModule extends EventTarget implements GameModule {
     if (this.dead || this.timer !== undefined) return
     this.timer = setTimeout(async () => {
       if (this.dead) return
-      const ctx = this.preview.getContext('2d')
-      if (ctx) this.engine.render(ctx)
       try {
-        const { TowerView } = await preloadTower()
+        const loading = preloadTower()
+        const { sky } = artwork()
+        const ctx = this.preview.getContext('2d')
+        if (ctx) {
+          ctx.fillStyle = '#07141e'
+          ctx.fillRect(0, 0, 1280, 720)
+          if (ready(sky)) ctx.drawImage(sky, 0, 0, 1280, 720)
+          ctx.fillStyle = '#fff5db'
+          ctx.textAlign = 'center'
+          ctx.font = '600 24px system-ui'
+          ctx.fillText('Loading skyline…', 640, 365)
+        }
+        const { TowerView } = await loading
         if (this.dead) return
         this.preview.remove()
         this.observer?.disconnect()

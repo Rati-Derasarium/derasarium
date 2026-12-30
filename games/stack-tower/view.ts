@@ -17,6 +17,7 @@ export class TowerView {
   private raf = 0
   private stopped = false
   private paused = false
+  private practiceReady = false
   private elapsed = 0
   private previous = performance.now()
   private ended = 0
@@ -49,26 +50,39 @@ export class TowerView {
     this.run = new TowerRun(seed, this.speed)
     this.root.className = 'st-world'
     this.root.innerHTML = `
- <div class="st-art"></div>
+ <div class="st-art" aria-hidden="true"></div>
  <div class="st-top">
- <div><span class="st-mode"></span><strong class="st-height"></strong><span class="st-goal"></span></div>
- <div><span>Score</span><strong class="st-score"></strong><span class="st-chain"></span></div>
- <button class="st-options" aria-label="Sound and motion settings">⚙</button>
- ${send ? '' : '<button class="st-pause" aria-label="Pause">Ⅱ</button>'}
+ <div class="st-meters">
+ <div class="st-stat"><span class="st-mode"></span><strong class="st-height"></strong><span class="st-goal"></span></div>
+ <div class="st-stat"><span>Score</span><strong class="st-score"></strong><span class="st-chain"></span></div>
  </div>
- <div class="st-rival" hidden><canvas width="100" height="130"></canvas><span></span></div>
- <div class="st-grade" role="status"></div>
- <div class="st-base"><span class="st-hint"></span><button class="st-drop">Drop</button></div>
- <div class="st-panel" hidden><div>
- <strong class="st-heading"></strong>
+ <div class="st-tools">
+ <button type="button" class="st-options" aria-label="Sound and motion settings" title="Sound and motion settings">
+ <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M4 7h5m4 0h7M4 17h9m4 0h3"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
+ </button>
+ ${send ? '' : `<button type="button" class="st-pause" aria-label="Pause" title="Pause (P)">
+ <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5v14m6-14v14"/></svg>
+ </button>`}
+ </div>
+ </div>
+ <aside class="st-rival" aria-label="Rival" hidden><canvas width="100" height="130" aria-hidden="true"></canvas><span></span></aside>
+ <div class="st-base">
+ <div class="st-coach"><div class="st-grade" role="status"></div><span class="st-hint"></span></div>
+ <button type="button" class="st-drop">Drop</button>
+ </div>
+ <div class="st-panel" role="dialog" aria-labelledby="st-panel-heading" hidden><div>
+ <span class="st-kicker">Stack Tower</span>
+ <h2 class="st-heading" id="st-panel-heading"></h2>
  <div class="st-prefs">
  <label>Music <input aria-label="Music" type="range" max="100" value="25"></label>
  <label>Effects <input aria-label="Effects" type="range" max="100" value="75"></label>
  <label>Reduce motion <input type="checkbox"></label>
  <label>Vibrate <input type="checkbox"></label>
  </div>
- <button class="st-back">Resume</button>
- ${send ? '' : '<button class="st-reset">Restart</button>'}
+ <div class="st-panel-actions">
+ <button type="button" class="st-back">Resume</button>
+ ${send ? '' : '<button type="button" class="st-reset">Restart</button>'}
+ </div>
  </div></div>`
     host.appendChild(this.root)
     this.scene = new TowerScene(this.at('art'))
@@ -112,6 +126,7 @@ export class TowerView {
       this.at('pause').onclick = () => this.pause()
       this.at('reset').onclick = () => {
         this.run = new TowerRun(seed, this.speed)
+        this.practiceReady = false
         this.elapsed = this.lastLevel = this.feedbackUntil = this.lock = 0
         this.replay = []
         this.panel(false)
@@ -220,6 +235,7 @@ export class TowerView {
       this.sentAt = now
       this.audio.unlock()
     } else {
+      if (!this.practiceReady) return
       this.audio.unlock()
       if (this.run.over || this.run.level !== this.lastLevel + 1) return
       const s = this.run.snapshot()
@@ -258,7 +274,11 @@ export class TowerView {
     this.raf = requestAnimationFrame(this.draw)
     if (this.paused) return
     if (this.send && !this.frame) return
-    if (!this.send && !this.ended) {
+    const startingPractice = !this.send && !this.practiceReady
+    if (startingPractice) {
+      const art = this.at('art')
+      if (!art.clientWidth || !art.clientHeight) return
+    } else if (!this.send && !this.ended) {
       this.elapsed += Math.max(0, now - this.previous)
       let remaining = Math.floor(this.elapsed * 0.06) - this.run.snapshot().tick
       while (!this.run.over && remaining-- > 0) {
@@ -396,8 +416,14 @@ export class TowerView {
             : hint || (s.axis === 'x' ? 'X' : 'Z') + ' axis · Tap or Space',
     )
     text(this.at('drop'), s.over ? (frame ? 'Watching' : 'Results') : this.pending ? 'Sent' : 'Drop')
+    if (startingPractice) {
+      // The first draw can compile shaders. Start timing after that work, at tick zero.
+      this.previous = performance.now()
+      this.practiceReady = true
+    }
   }
   destroy() {
+    if (this.abort.signal.aborted) return
     this.stopped = true
     cancelAnimationFrame(this.raf)
     this.abort.abort()
