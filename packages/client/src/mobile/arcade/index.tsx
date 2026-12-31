@@ -4,6 +4,7 @@ import './arcade.css'
 
 const games = {
   'prism-drop': lazy(() => import('./PrismDrop')),
+  'dusk-clash': lazy(() => import('./DuskClash')),
   'energy-fight': lazy(() => import('./EnergyFight')),
   'rock-paper-scissors': lazy(() => import('./RockPaperScissors')),
   'tideglass': lazy(() => import('./Tideglass')),

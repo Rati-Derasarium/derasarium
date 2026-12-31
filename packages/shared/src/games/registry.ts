@@ -12,6 +12,7 @@ import {
   SPOT_AUTHORITY_VERSION,
   TIDEGLASS_AUTHORITY_VERSION,
   ENERGY_AUTHORITY_VERSION,
+  DUSK_AUTHORITY_VERSION,
   RPS_AUTHORITY_VERSION,
   PRISM_DROP_AUTHORITY_VERSION,
   STACK_TOWER_AUTHORITY_VERSION,
@@ -19,6 +20,7 @@ import {
 import { FIXED_TIMESTEP_SEC } from "../fixedTimestepLoop";
 import { TIDEGLASS_DURATION_MS } from "./tideglass";
 import { ENERGY_GAME_ID, ENERGY_DURATION_MS } from "./energyFight";
+import { DUSK_GAME_ID, DUSK_DURATION_MS } from "./duskClash";
 import { RPS_GAME_ID, RPS_MAX_DURATION_MS } from "./rockPaperScissors";
 import type { GameGenre, GameManifest } from "./contract";
 
@@ -272,6 +274,25 @@ export const GAME_MANIFESTS: readonly GameManifest[] = [
     certificationScope: "LEVEL_3_CERTIFIED",
     matchConfig: {
       defaultDurationSec: ENERGY_DURATION_MS / 1000,
+      tieBreaker: "draw",
+      minPlayers: 2,
+      maxPlayers: 2,
+    },
+  },
+  {
+    id: DUSK_GAME_ID,
+    title: "Dusk Clash",
+    tagline: "Read your rival and land decisive strikes in a silhouette duel",
+    genre: "reflex-timing",
+    certified: true,
+    modes: ["practice", "casual", "tournament"],
+    i18nKeyPrefix: "games.duskClash",
+    thumbnail: DUSK_GAME_ID,
+    modulePath: "./dusk-clash/index.ts",
+    authorityVersion: DUSK_AUTHORITY_VERSION,
+    certificationScope: "LEVEL_3_CERTIFIED",
+    matchConfig: {
+      defaultDurationSec: DUSK_DURATION_MS / 1000,
       tieBreaker: "draw",
       minPlayers: 2,
       maxPlayers: 2,

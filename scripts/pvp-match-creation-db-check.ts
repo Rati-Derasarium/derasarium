@@ -5,7 +5,7 @@
 // T10 (underfunded opponent -> valid player stays queued & loses nothing; error ONLY to underfunded player).
 // Runs ONLY through guarded scripts/run-regression.mjs against loopback *_test PostgreSQL.
 import "./require-disposable-test-database.ts";
-import { BLITZ_CHESS_AUTHORITY_VERSION as chessVersion } from "@derasarium/shared";
+import { BLITZ_CHESS_AUTHORITY_VERSION as chessVersion, DUSK_GAME_ID, neutralDusk } from "@derasarium/shared";
 
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -16,7 +16,7 @@ import { ledgerEntries, matchesHistory, matchSettlements, users } from "../packa
 import { signSessionToken } from "../packages/server/src/auth/jwt.ts";
 import { hashPassword } from "../packages/server/src/auth/password.ts";
 import { attachMatchmaking, waitForMatchmakingStartup } from "../packages/server/src/matchmaking/index.ts";
-import { createMatch, recoverOrphanMatches, triggerWatchdogAbort } from "../packages/server/src/matchmaking/matches.ts";
+import { configureMatchTimersForTests, createMatch, recoverOrphanMatches, triggerWatchdogAbort } from "../packages/server/src/matchmaking/matches.ts";
 import * as queue from "../packages/server/src/matchmaking/queue.ts";
 import type { MatchmakingSocket, MatchmakingSocketData } from "../packages/server/src/matchmaking/socketAuth.ts";
 import { getBalances } from "../packages/server/src/wallet/ledger.ts";
@@ -187,6 +187,43 @@ async function main() {
       check("Unready duel cancels without a winner or rating", row.status === "ABORTED" && !row.winnerId && !winners &&
         (await pool.query("SELECT 1 FROM player_rating_events WHERE match_id=$1", [matchId])).rowCount === 0);
       check("Both Energy no-show stakes refunded exactly once", settlement.status === "VOIDED" && String(await balances()) === "100,100");
+    }
+
+    {
+      const a = await connectUser(await createUserWithCoins("dcA", 100), true);
+      const b = await connectUser(await createUserWithCoins("dcB", 100), true);
+      const request = { gameId: DUSK_GAME_ID, currency: "COINS", stake: 25 };
+      let positiveTicks = 0;
+      let completions = 0;
+      a.socket.on("dusk:state", state => { if (state.state.tick > 0) positiveTicks++; });
+      a.socket.on("dusk:ended", () => { completions++; });
+      configureMatchTimersForTests({ noShowAbortMs: 2_000 });
+      try {
+        a.socket.emit("joinQueue", request);
+        await waitUntil(() => queue.getPublicQueueState().some(e => e.userId === a.userId));
+        b.socket.emit("joinQueue", request);
+        if (!await waitUntil(() => a.matched.length === 1 && b.matched.length === 1)) throw Error("Dusk queue setup");
+        const matchId = a.matched[0].matchId;
+        const balances = async () => Promise.all([a, b].map(async p => (await getBalances(p.userId)).coins));
+        const history = async () => (await db.select().from(matchesHistory).where(eq(matchesHistory.id, matchId)))[0];
+        check("Dusk queue holds both stakes", String(await balances()) === "75,75");
+        a.socket.emit("dusk:sync", { matchId });
+        b.socket.emit("match:ready", { matchId });
+        a.socket.emit("dusk:input", { matchId, seq: 0, input: { ...neutralDusk(), punch: true } });
+        a.socket.emit("dusk:forfeit", { matchId });
+        await sleep(400);
+        check("Dusk combat waits for both game acknowledgements", positiveTicks === 0 && completions === 0 &&
+          (await history()).status === "ACTIVE");
+        await sleep(2_000);
+        const row = await history();
+        const settlement = (await db.select().from(matchSettlements).where(eq(matchSettlements.matchId, matchId)))[0];
+        check("Dusk no-show refunds both stakes without recording a winner or rating",
+          row.status === "ABORTED" && !row.winnerId && settlement?.status === "VOIDED" &&
+          String(await balances()) === "100,100" && completions === 0 &&
+          (await pool.query("SELECT 1 FROM player_rating_events WHERE match_id=$1", [matchId])).rowCount === 0);
+      } finally {
+        configureMatchTimersForTests({ noShowAbortMs: null });
+      }
     }
 
     // T3: Two matching funded players -> 1 DB match record, both removed from queue

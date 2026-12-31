@@ -7,7 +7,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { FIXED_TIMESTEP_SEC, LEXIDUEL_DURATION_MS, TIDEGLASS_DURATION_MS, MEMORY_HEIST_OBSERVE_MS, MEMORY_HEIST_QUESTION_MS, MEMORY_HEIST_REVEAL_MS, MEMORY_HEIST_ROUNDS, SPOT_LOAD_MS, SPOT_REVEAL_MS, SPOT_ROUND_MS, SPOT_ROUNDS, type AuthorityBinding, type AuthorityControls, type AuthoritySnapshot, type AuthorityState, type TurnMatchEndReason, type TurnMatchSeat } from '@derasarium/shared';
 import { RPS_GAME_ID, RPS_MAX_DURATION_MS } from '@derasarium/shared';
-import { ENERGY_DURATION_MS, ENERGY_GAME_ID } from '@derasarium/shared';
+import { DUSK_DURATION_MS, DUSK_GAME_ID, ENERGY_DURATION_MS, ENERGY_GAME_ID } from '@derasarium/shared';
 import { getServerGamePlugin, type ServerGamePlugin } from '../games/registry';
 import type { MatchmakingSocket } from '../matchmaking/socketAuth';
 import { getOnlineSocket } from '../matchmaking/presence';
@@ -16,6 +16,7 @@ import { HEIST_DELIVERY_MS, memoryHeistPvpRuntime, supportsHeist } from '../matc
 import { spotPvpRuntime } from '../matchmaking/spotPvp';
 import { tideglassPvpRuntime } from '../matchmaking/tideglassPvp';
 import { energyPvpRuntime } from '../matchmaking/energyPvp';
+import { duskPvpRuntime } from '../matchmaking/duskPvp';
 import { rpsPvpRuntime } from '../matchmaking/rpsPvp';
 import { supportsConnect, supportsCheckers, supportsChess, turnBasedPvpRuntime } from '../matchmaking/turnBasedPvp';
 import { AuthorityStore, defaultAuthorityCapTicks, type AuthorityRunRecord } from './authorityStore';
@@ -150,13 +151,14 @@ interface Player {
   state:AuthorityState; gameState:unknown; pvpScore?:number;
   disconnectedAt:number|null; snapshots:Map<number,number>; snapshotSeq:number; pending:Promise<void>; readyPendingEpoch?:number;
 }
-type DirectPvpKind = 'none' | 'turn-based' | 'lexiduel' | 'spot-the-difference' | 'tideglass' | 'memory-heist' | typeof RPS_GAME_ID | typeof ENERGY_GAME_ID;
+type DirectPvpKind = 'none' | 'turn-based' | 'lexiduel' | 'spot-the-difference' | 'tideglass' | 'memory-heist' | typeof RPS_GAME_ID | typeof ENERGY_GAME_ID | typeof DUSK_GAME_ID;
 function resolveDirectPvpKind(gameId: string): DirectPvpKind {
   if (turnBasedPvpRuntime.isSupported(gameId)) return 'turn-based';
   if (lexiduelPvpRuntime.isSupported(gameId)) return 'lexiduel';
   if (spotPvpRuntime.isSupported(gameId)) return 'spot-the-difference';
   if (tideglassPvpRuntime.isSupported(gameId)) return 'tideglass';
   if (energyPvpRuntime.isSupported(gameId)) return ENERGY_GAME_ID;
+  if (duskPvpRuntime.isSupported(gameId)) return DUSK_GAME_ID;
   if (rpsPvpRuntime.isSupported(gameId)) return RPS_GAME_ID;
   if (memoryHeistPvpRuntime.isSupported(gameId)) return 'memory-heist';
   return 'none';
@@ -496,6 +498,7 @@ export class AuthorityRuntime {
     else if(r.pvpKind==='spot-the-difference') spotPvpRuntime.cleanupSession(r.matchId);
     else if(r.pvpKind==='tideglass') tideglassPvpRuntime.cleanupSession(r.matchId);
     else if(r.pvpKind===ENERGY_GAME_ID) energyPvpRuntime.cleanupSession(r.matchId);
+    else if(r.pvpKind===DUSK_GAME_ID) duskPvpRuntime.cleanupSession(r.matchId);
     else if(r.pvpKind===RPS_GAME_ID) rpsPvpRuntime.cleanupSession(r.matchId);
     else if(r.pvpKind==='memory-heist') memoryHeistPvpRuntime.cleanupSession(r.matchId);
   }
@@ -505,6 +508,7 @@ export class AuthorityRuntime {
     else if(r.pvpKind==='spot-the-difference') spotPvpRuntime.forfeitByDisconnect(r.matchId,userId);
     else if(r.pvpKind==='tideglass') tideglassPvpRuntime.forfeitByDisconnect(r.matchId,userId);
     else if(r.pvpKind===ENERGY_GAME_ID) energyPvpRuntime.forfeitByDisconnect(r.matchId,userId);
+    else if(r.pvpKind===DUSK_GAME_ID) duskPvpRuntime.forfeitByDisconnect(r.matchId,userId);
     else if(r.pvpKind===RPS_GAME_ID) rpsPvpRuntime.forfeitByDisconnect(r.matchId,userId);
     else if(r.pvpKind==='memory-heist') memoryHeistPvpRuntime.forfeitByDisconnect(r.matchId,userId);
   }
@@ -534,6 +538,7 @@ export class AuthorityRuntime {
     else if(r.pvpKind==='spot-the-difference') spotPvpRuntime.rebindSocket(r.matchId,p.userId,socket);
     else if(r.pvpKind==='tideglass') tideglassPvpRuntime.rebindSocket(r.matchId,p.userId,socket);
     else if(r.pvpKind===ENERGY_GAME_ID) energyPvpRuntime.rebindSocket(r.matchId,p.userId,socket);
+    else if(r.pvpKind===DUSK_GAME_ID) duskPvpRuntime.rebindSocket(r.matchId,p.userId,socket);
     else if(r.pvpKind===RPS_GAME_ID) rpsPvpRuntime.rebindSocket(r.matchId,p.userId,socket);
     else if(r.pvpKind==='memory-heist') memoryHeistPvpRuntime.rebindSocket(r.matchId,p.userId,socket);
   }
@@ -562,7 +567,7 @@ export class AuthorityRuntime {
     const forfeiter=isForfeit&&winnerSeat?(winnerSeat==='p1'?p2.userId:p1.userId):undefined;
     // A departing seat determines a forfeit even if the survivor was behind.
     // Preserve verified scores in both players' receipts.
-    const explicitForfeit=forfeiter && (r.pvpKind==='lexiduel'||r.pvpKind==='tideglass'||r.pvpKind===RPS_GAME_ID||r.pvpKind===ENERGY_GAME_ID);
+    const explicitForfeit=forfeiter && (r.pvpKind==='lexiduel'||r.pvpKind==='tideglass'||r.pvpKind===RPS_GAME_ID||r.pvpKind===ENERGY_GAME_ID||r.pvpKind===DUSK_GAME_ID);
     if(r.pvpKind!=='spot-the-difference' && !explicitForfeit) {
       if(winnerSeat==='p1'&&s1<=s2) s1=s2+1;
       else if(winnerSeat==='p2'&&s2<=s1) s2=s1+1;
@@ -684,13 +689,15 @@ export class AuthorityRuntime {
           if(socket.data.username)p.username=socket.data.username;
         }
       }
+      const realtime = pvpKind === ENERGY_GAME_ID ? energyPvpRuntime : pvpKind === DUSK_GAME_ID ? duskPvpRuntime : undefined;
+      const realtimeDurationMs = pvpKind === DUSK_GAME_ID ? DUSK_DURATION_MS : ENERGY_DURATION_MS;
       try {
         const durationMs=record.gameId==='connect-4' && bracketMatchId ? 300_000 : pvpKind==='turn-based'
           ? turnBasedPvpRuntime.getInitialClockMs(record.gameId)*2+60_000
           : pvpKind==='lexiduel'
             ? LEXIDUEL_DURATION_MS+60_000
-            : pvpKind==='tideglass'||pvpKind===ENERGY_GAME_ID
-              ? (pvpKind===ENERGY_GAME_ID ? ENERGY_DURATION_MS : TIDEGLASS_DURATION_MS)+60_000
+            : pvpKind==='tideglass'||realtime
+              ? (realtime ? realtimeDurationMs : TIDEGLASS_DURATION_MS)+60_000
               : pvpKind==='memory-heist'
                 ? (MEMORY_HEIST_OBSERVE_MS+MEMORY_HEIST_QUESTION_MS+MEMORY_HEIST_REVEAL_MS+2*HEIST_DELIVERY_MS)*(MEMORY_HEIST_ROUNDS+Number(Boolean(bracketMatchId)))+60_000
                 : (SPOT_LOAD_MS+SPOT_ROUND_MS+SPOT_REVEAL_MS)*SPOT_ROUNDS+60_000;
@@ -749,14 +756,18 @@ export class AuthorityRuntime {
               this.finishDirectPvpScore(r,winnerSeat,scoreP1,scoreP2,reason),
           onUnavailable:()=>this.finish(r,'TIDEGLASS_CHART_UNAVAILABLE',undefined,true),
         });
-      }else if(pvpKind===ENERGY_GAME_ID){
-        energyPvpRuntime.startSession({
+      }else if(realtime){
+        realtime.startSession({
           matchId:r.matchId,
           seed:record.seed,
           p1:{userId:p1.userId,socket:p1.socket},
           p2:{userId:p2.userId,socket:p2.socket},
+          ...(pvpKind === DUSK_GAME_ID ? {
+            readyTimeoutMs: r.bracketMatchId ? r.readyMs : this.options.readyMs ?? r.readyMs,
+            onNoShow: () => this.finish(r, 'DUSK_READY_EXPIRED', undefined, true),
+          } : {}),
           onComplete:({winnerSeat,scoreP1,scoreP2,reason})=>{
-            if(reason==='inactivity')return this.finish(r,'ENERGY_BOTH_INACTIVE',undefined,true);
+            if(reason==='inactivity')return this.finish(r,pvpKind===DUSK_GAME_ID?'DUSK_BOTH_INACTIVE':'ENERGY_BOTH_INACTIVE',undefined,true);
             if(reason==='disconnect'&&!winnerSeat)return this.finish(r,'BOTH_DISCONNECTED',undefined,true);
             return this.finishDirectPvpScore(r,winnerSeat,scoreP1,scoreP2,reason);
           },
@@ -819,6 +830,7 @@ export class AuthorityRuntime {
         if(r.pvpKind==='spot-the-difference' && spotPvpRuntime.protectCompletedBoard(r.matchId))return;
         if(r.pvpKind==='tideglass' && tideglassPvpRuntime.finishIfExpired(r.matchId))return;
         if(r.pvpKind===ENERGY_GAME_ID){energyPvpRuntime.forfeitByDisconnect(r.matchId,disconnected[0].userId);return;}
+        if(r.pvpKind===DUSK_GAME_ID){duskPvpRuntime.forfeitByDisconnect(r.matchId,disconnected[0].userId);return;}
         if(r.pvpKind===RPS_GAME_ID){rpsPvpRuntime.forfeitByDisconnect(r.matchId,disconnected[0].userId);return;}
         this.cleanupDirectPvp(r);
         void this.finish(r,'BOTH_DISCONNECTED',undefined,true);

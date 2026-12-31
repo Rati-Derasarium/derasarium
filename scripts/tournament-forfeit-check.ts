@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { PoolClient } from 'pg';
-import { ENERGY_GAME_ID, LEXIDUEL_PROTOCOL, type AuthorityOutcome, type LexiDuelStatePayload, type MatchResolvedPayload } from '@derasarium/shared';
+import { DUSK_GAME_ID, ENERGY_GAME_ID, LEXIDUEL_PROTOCOL, type AuthorityOutcome, type LexiDuelStatePayload, type MatchResolvedPayload } from '@derasarium/shared';
 import type { MatchmakingSocket } from '../packages/server/src/matchmaking/socketAuth';
 import { displayGameScore } from '../packages/server/src/games/playerScores';
 
@@ -15,6 +15,7 @@ async function main() {
     await import('../packages/server/src/matchmaking/matches');
   const { lexiduelPvpRuntime } = await import('../packages/server/src/matchmaking/lexiduelPvp');
   const { energyPvpRuntime } = await import('../packages/server/src/matchmaking/energyPvp');
+  const { duskPvpRuntime } = await import('../packages/server/src/matchmaking/duskPvp');
   let passed = 0, failed = 0;
   function check(name: string, actual: unknown, expected: unknown) {
     try {
@@ -163,23 +164,25 @@ async function main() {
     check('Tideglass recovers a forfeit without inventing solved charts for the winner', [
       receipts.map(r => displayGameScore(gameId, r.score, 'receipt')), resultKindAndWinner(),
     ], [[0, 3], ['FORFEIT', player1]]);
-    gameId = ENERGY_GAME_ID;
-    await capture('p1', 'forfeit', 25, 90);
-    decision = undefined;
-    await store.recover();
-    check('Energy Fight preserves both health totals when the player ahead forfeits', [
-      receipts.map(r => displayGameScore(gameId, r.score, 'receipt')), resultKindAndWinner(),
-    ], [[25, 90], ['FORFEIT', player1]]);
-    await capture('p2', 'completed', 25, 90);
-    decision = undefined;
-    await store.recover();
-    check('Energy Fight recovers a completed timeout with the higher health winning', [
-      receipts.map(r => r.score), resultKindAndWinner(),
-    ], [[25, 90], ['WIN', player2]]);
-    await capture(null, 'completed', 75, 75);
-    decision = undefined;
-    await store.recover();
-    check('Energy Fight recovers equal health as a draw', resultKindAndWinner(), ['DRAW', null]);
+    for (const game of [ENERGY_GAME_ID, DUSK_GAME_ID]) {
+      gameId = game;
+      await capture('p1', 'forfeit', 25, 90);
+      decision = undefined;
+      await store.recover();
+      check(gameId + ' preserves both health totals when the player ahead forfeits', [
+        receipts.map(r => displayGameScore(gameId, r.score, 'receipt')), resultKindAndWinner(),
+      ], [[25, 90], ['FORFEIT', player1]]);
+      await capture('p2', 'completed', 25, 90);
+      decision = undefined;
+      await store.recover();
+      check(gameId + ' recovers a completed timeout with the higher health winning', [
+        receipts.map(r => r.score), resultKindAndWinner(),
+      ], [[25, 90], ['WIN', player2]]);
+      await capture(null, 'completed', 75, 75);
+      decision = undefined;
+      await store.recover();
+      check(gameId + ' recovers equal health as a draw', resultKindAndWinner(), ['DRAW', null]);
+    }
     for (const reasons of [['FORFEIT'], ['FORFEIT', 'FORFEIT'], ['OPPONENT_FORFEIT', 'OPPONENT_FORFEIT']]) {
       receipts = reasons.map((reason, index) => ({
         result_id: String(index), reason, user_id: [player1, player2][index], score: index + 1, ticks: 1,
@@ -234,7 +237,7 @@ async function main() {
       },
       async close() {},
     };
-    for (const game of ['tideglass', ENERGY_GAME_ID]) {
+    for (const game of ['tideglass', ENERGY_GAME_ID, DUSK_GAME_ID]) {
       reconnectGame = game;
       const authority = new AuthorityRuntime(reconnectStore as unknown as InstanceType<typeof AuthorityStore>);
       try {
@@ -245,6 +248,13 @@ async function main() {
           authority.registerCompetitionSocket(control.data.userId, 'reconnect-fixture', control);
         }
         const run = await authority.create('reconnect-fixture');
+        if (game === DUSK_GAME_ID) {
+          const payload = { matchId: run.matchId };
+          duskPvpRuntime.handleSync(a.socket, payload);
+          duskPvpRuntime.handleForfeit(a.socket, payload);
+          check('Dusk tournament forfeit waits for both ready seats', [run.stopped, receipts.length], [false, 0]);
+          duskPvpRuntime.handleSync(b.socket, payload);
+        }
         a.disconnect();
         authority.tick(run);
         authority.register(resumed.socket);
@@ -281,7 +291,7 @@ async function main() {
         where: async () => { Object.assign(savedMatch!, values); },
       }) }),
     })) as typeof db.transaction;
-    for (const game of ['lexiduel', 'tideglass', ENERGY_GAME_ID] as const) {
+    for (const game of ['lexiduel', 'tideglass', ENERGY_GAME_ID, DUSK_GAME_ID] as const) {
       for (const reason of ['forfeit', 'disconnect'] as const) {
         for (const winnerSeat of ['p1', 'p2'] as const) {
           const p1 = socket('casual-first', player1, true), p2 = socket('casual-second', player2, true);
@@ -310,14 +320,17 @@ async function main() {
           } else if (game === 'tideglass') {
             await resolveTideglassMatch(id, { matchId: id, reason, winnerSeat, scoreP1: 25, scoreP2: 10 });
           } else {
+            const duel = game === DUSK_GAME_ID ? duskPvpRuntime : energyPvpRuntime;
+            duel.handleSync(p1.socket, { matchId: id });
+            duel.handleSync(p2.socket, { matchId: id });
             if (reason === 'disconnect') {
               loser.disconnect();
-              energyPvpRuntime.forfeitByDisconnect(id, loser.socket.data.userId);
+              duel.forfeitByDisconnect(id, loser.socket.data.userId);
             } else {
-              energyPvpRuntime.handleForfeit(loser.socket, { matchId: id });
+              duel.handleForfeit(loser.socket, { matchId: id });
             }
             await new Promise<void>(resolve => setImmediate(resolve));
-            check('Energy Fight casual ' + reason + ' ' + winnerSeat + ' records both health totals',
+            check(game + ' casual ' + reason + ' ' + winnerSeat + ' records both health totals',
               [savedMatch?.scoreP1, savedMatch?.scoreP2, winner.result()?.you.score], [100, 100, 100]);
           }
           check(game + ' casual ' + reason + ' ' + winnerSeat, [
@@ -336,6 +349,7 @@ async function main() {
     ], ['ABORTED', null, 'void', 'void']);
   } finally {
     energyPvpRuntime.close();
+    duskPvpRuntime.close();
     clearAllActiveMatchTimers();
     db.execute = originalExecute;
     db.transaction = originalTransaction;

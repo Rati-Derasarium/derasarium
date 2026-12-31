@@ -204,7 +204,7 @@ async function register(width) {
   if (width === 390) await deletionFlow(page, password)
   await tab(page, 'play')
   await page.locator('[data-duel-game="connect-4"]').waitFor()
-  check('all free duel games fit', await page.locator('[data-duel-game]').count() === 14 && await fits(page))
+  check('all free duel games fit', await page.locator('[data-duel-game]').count() === 15 && await fits(page))
   await capture(page, 'duels')
   return {
     page,
@@ -267,8 +267,8 @@ async function cups(page) {
   await tab(page, 'tournaments')
   const select = page.locator('select[aria-label="Tournament game"]')
   await page.locator('.competition-primary').first().waitFor()
-  check('14 games with 4 coin brackets each', await page.locator('.competition-game-group').count() === 14 &&
-    await page.locator('.competition-primary').count() === 56)
+  check('15 games with 4 coin brackets each', await page.locator('.competition-game-group').count() === 15 &&
+    await page.locator('.competition-primary').count() === 60)
   await select.selectOption('connect-4')
   check('game filter and narrow layout', await page.locator('.competition-primary').count() === 4 && await fits(page))
   await capture(page, 'brackets')

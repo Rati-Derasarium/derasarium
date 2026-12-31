@@ -31,6 +31,10 @@ import type {
   TideglassErrorPayload,
   TideglassStatePayload,
   TideglassSubmitPayload,
+  DuskEndedPayload,
+  DuskErrorPayload,
+  DuskStatePayload,
+  DuskInputPayload,
   EnergyEndedPayload,
   EnergyErrorPayload,
   EnergyStatePayload,
@@ -127,6 +131,9 @@ export type UseMatchSocketResult = {
   tideglassState: TideglassStatePayload | null
   tideglassEnded: TideglassEndedPayload | null
   tideglassError: TideglassErrorPayload | null
+  duskState: DuskStatePayload | null
+  duskEnded: DuskEndedPayload | null
+  duskError: DuskErrorPayload | null
   energyState: EnergyStatePayload | null
   energyEnded: EnergyEndedPayload | null
   energyError: EnergyErrorPayload | null
@@ -152,6 +159,9 @@ export type UseMatchSocketResult = {
   submitTideglass: (payload: TideglassSubmitPayload) => void
   forfeitTideglass: (matchId: string) => void
   syncTideglass: (matchId: string) => void
+  submitDusk: (payload: DuskInputPayload) => void
+  forfeitDusk: (matchId: string) => void
+  syncDusk: (matchId: string) => void
   submitEnergy: (payload: EnergyInputPayload) => void
   forfeitEnergy: (matchId: string) => void
   syncEnergy: (matchId: string) => void
@@ -227,6 +237,9 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
   const [tideglassState, setTideglassState] = useState<TideglassStatePayload | null>(null)
   const [tideglassEnded, setTideglassEnded] = useState<TideglassEndedPayload | null>(null)
   const [tideglassError, setTideglassError] = useState<TideglassErrorPayload | null>(null)
+  const [duskState, setDuskState] = useState<DuskStatePayload | null>(null)
+  const [duskEnded, setDuskEnded] = useState<DuskEndedPayload | null>(null)
+  const [duskError, setDuskError] = useState<DuskErrorPayload | null>(null)
   const [energyState, setEnergyState] = useState<EnergyStatePayload | null>(null)
   const [energyEnded, setEnergyEnded] = useState<EnergyEndedPayload | null>(null)
   const [energyError, setEnergyError] = useState<EnergyErrorPayload | null>(null)
@@ -370,6 +383,9 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
       setTideglassState(null)
       setTideglassEnded(null)
       setTideglassError(null)
+      setDuskState(null)
+      setDuskEnded(null)
+      setDuskError(null)
       setEnergyState(null)
       setEnergyEnded(null)
       setEnergyError(null)
@@ -639,6 +655,24 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
       if (payload.matchId !== matchId) return
       setTideglassError(payload)
     })
+    socket.on('dusk:state', (payload) => {
+      const matchId = currentMatchIdRef.current ?? (mode.kind === 'match' ? mode.matchId : undefined)
+      if (payload.matchId !== matchId) return
+      setDuskError(null)
+      setDuskState(payload)
+    })
+
+    socket.on('dusk:ended', (payload) => {
+      const matchId = currentMatchIdRef.current ?? (mode.kind === 'match' ? mode.matchId : undefined)
+      if (payload.matchId !== matchId) return
+      setDuskEnded(payload)
+    })
+
+    socket.on('dusk:error', (payload) => {
+      const matchId = currentMatchIdRef.current ?? (mode.kind === 'match' ? mode.matchId : undefined)
+      if (payload.matchId !== matchId) return
+      setDuskError(payload)
+    })
     socket.on('energy:state', (payload) => {
       const matchId = currentMatchIdRef.current ?? (mode.kind === 'match' ? mode.matchId : undefined)
       if (payload.matchId !== matchId) return
@@ -831,6 +865,7 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
     socket.on('disconnect', (reason) => {
       matchBound = false
       restoringMatchId = null
+      if (gameId === 'dusk-clash') setDuskState(null)
       if (gameId === 'energy-fight') setEnergyState(null)
       if (gameId === 'rock-paper-scissors') setRpsState(null)
       if (intentionalDisconnectRef.current || reason === 'io client disconnect') {
@@ -983,6 +1018,18 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
   const syncTideglass = useCallback((matchId: string) => {
     const socket = socketRef.current
     if (socket?.connected && currentMatchIdRef.current === matchId) socket.emit('tideglass:sync', { matchId })
+  }, [])
+  const submitDusk = useCallback((payload: DuskInputPayload) => {
+    const socket = socketRef.current
+    if (socket?.connected && currentMatchIdRef.current === payload.matchId) socket.emit('dusk:input', payload)
+  }, [])
+  const forfeitDusk = useCallback((matchId: string) => {
+    const socket = socketRef.current
+    if (socket?.connected && currentMatchIdRef.current === matchId) socket.emit('dusk:forfeit', { matchId })
+  }, [])
+  const syncDusk = useCallback((matchId: string) => {
+    const socket = socketRef.current
+    if (socket?.connected && currentMatchIdRef.current === matchId) socket.emit('dusk:sync', { matchId })
   }, [])
   const submitEnergy = useCallback((payload: EnergyInputPayload) => {
     const socket = socketRef.current
@@ -1137,6 +1184,9 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
     tideglassState,
     tideglassEnded,
     tideglassError,
+    duskState,
+    duskEnded,
+    duskError,
     energyState,
     energyEnded,
     energyError,
@@ -1163,6 +1213,9 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
     submitTideglass,
     forfeitTideglass,
     syncTideglass,
+    submitDusk,
+    forfeitDusk,
+    syncDusk,
     submitEnergy,
     forfeitEnergy,
     syncEnergy,

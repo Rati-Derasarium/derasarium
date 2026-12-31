@@ -1,6 +1,7 @@
 import { MEMORY_HEIST_FRIEND_ROUND_COUNTS, MEMORY_HEIST_ROUNDS, GAME_MANIFEST_MAP, TIDEGLASS_DURATION_MS } from "./games";
 import { RPS_GAME_ID, RPS_ROUND_DURATION_MS, RPS_TARGET_WINS } from "./games/rockPaperScissors";
 import { ENERGY_DURATION_MS, ENERGY_GAME_ID } from "./games/energyFight";
+import { DUSK_DURATION_MS, DUSK_GAME_ID } from "./games/duskClash";
 
 export const MAX_FRIEND_COIN_STAKE = 10_000;
 
@@ -38,6 +39,7 @@ export type FriendMatchRuleCategory =
   | "spot-the-difference"
   | "tideglass"
   | typeof ENERGY_GAME_ID
+  | typeof DUSK_GAME_ID
   | "rock-paper-scissors"
   | "memory-heist"
   | "arcade";
@@ -105,6 +107,7 @@ function resolveCategory(gameId: string): FriendMatchRuleCategory {
   if (gameId === "spot-the-difference") return "spot-the-difference";
   if (gameId === "tideglass") return "tideglass";
   if (gameId === ENERGY_GAME_ID) return ENERGY_GAME_ID;
+  if (gameId === DUSK_GAME_ID) return DUSK_GAME_ID;
   if (gameId === RPS_GAME_ID) return RPS_GAME_ID;
   if (gameId === "memory-heist") return "memory-heist";
   return "arcade";
@@ -147,6 +150,7 @@ export function getFriendMatchRuleConfig(gameId: string): FriendMatchRuleConfig 
     case "spot-the-difference":
     case "tideglass":
     case ENERGY_GAME_ID:
+    case DUSK_GAME_ID:
     case RPS_GAME_ID:
       return { gameId, category, fields: [], defaults: { allowRematch: true } };
     case "memory-heist":
@@ -210,8 +214,9 @@ export function validateFriendMatchRules(
   if (gameId === "tideglass" && Object.keys(input).some(k => k !== "allowRematch")) {
     return { ok: false, error: "Tideglass uses fixed rules." };
   }
-  if (gameId === ENERGY_GAME_ID && Object.keys(input).some(k => k !== "allowRematch")) {
-    return { ok: false, error: "Energy Fight uses fixed rules." };
+  if ((gameId === ENERGY_GAME_ID || gameId === DUSK_GAME_ID) && Object.keys(input).some(k => k !== "allowRematch")) {
+    const title = gameId === DUSK_GAME_ID ? "Dusk Clash" : "Energy Fight";
+    return { ok: false, error: title + " uses fixed rules." };
   }
   if (gameId === RPS_GAME_ID && Object.keys(input).some(k => k !== "allowRematch")) {
     return { ok: false, error: "Rock Paper Scissors uses fixed rules." };
@@ -306,6 +311,8 @@ export function formatFriendMatchRulesSummary(gameId: string, rules: FriendMatch
     badges.push("Chart Race", (TIDEGLASS_DURATION_MS / 1000) + "s");
   } else if (config.category === ENERGY_GAME_ID) {
     badges.push(`${ENERGY_DURATION_MS / 1000}s duel`);
+  } else if (config.category === DUSK_GAME_ID) {
+    badges.push(`${DUSK_DURATION_MS / 1000}s duel`);
   } else if (config.category === RPS_GAME_ID) {
     badges.push(`First to ${RPS_TARGET_WINS}`, `${RPS_ROUND_DURATION_MS / 1000}s / Round`);
   } else if (config.category === "memory-heist") {

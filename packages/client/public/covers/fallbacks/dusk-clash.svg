@@ -1,0 +1,19 @@
+<svg viewBox="0 0 720 450" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <linearGradient id="d" x2="0" y2="1"><stop stop-color="#b74227"/><stop offset="1" stop-color="#ffd98e"/></linearGradient>
+  <g id="f">
+   <path stroke="currentColor" fill="none" stroke-width="15" d="M3-161Q-44-172-92-152T-188-175"/>
+   <circle cy="-183" r="24" fill="#0a101b"/>
+   <path d="M-22-163L32-161L22-95L90-76L120 0H89L60-56L1-68L-92 0H-136L-32-99Z" fill="#0a101b"/>
+   <path fill="none" d="M-13-139L22-103L75-147M14-145L52-113L61-182" stroke="#0a101b" stroke-linecap="round" stroke-width="23"/>
+   <path d="M-4-184L24-189L12-177ZM-29-101L27-107L25-93L-29-87Z" fill="currentColor"/>
+  </g>
+ </defs>
+ <path fill="url(#d)" d="M0 0H720V450H0Z"/>
+ <circle fill="#fff4c5" cx="360" cy="169" r="121"/>
+ <path fill="#a04a32" d="M0 192L67 99L257 243L328 210L413 274L611 120L720 231V450H0Z"/>
+ <path fill="#341e22" d="M0 187L310 322L720 211V450H0Z"/>
+ <use href="#f" transform="translate(213 355) scale(1.35)" color="#33ebc7"/>
+ <use href="#f" transform="translate(507 355) scale(-1.35 1.35)" color="#ff5128"/>
+ <path d="M0 354H720V450H0Z" fill="#0a101b"/>
+</svg>

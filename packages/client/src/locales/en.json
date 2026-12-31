@@ -324,6 +324,7 @@
     "connectionError": "Unable to connect. Retrying…",
     "connectionDelayed": "Connection delayed. Waiting for an update…",
     "latencyVoid": "The connection was too slow or unstable to start a fair match. Try again on a steadier connection.",
+    "duskControls": "Move with A/D or arrows. W jumps. J punches, K kicks, S blocks and Shift dodges. Use L for Rush at full meter.",
     "energyControls": "Fly with WASD, arrows or the pad. Tap Space or Blast to attack. Hold for a charged shot. Shift or Blink teleports.",
     "rpsControls": "Pick Rock, Paper or Scissors with a tap or keys 1, 2 and 3. Rock beats scissors, scissors cut paper and paper covers rock.",
     "tideglassControls": "Drag or tap neighboring hexes to link matching beacons through their lenses. Light every usable hex without crossing routes or touching reefs.",
@@ -418,6 +419,7 @@
     "playersUnavailable": "Player count unavailable",
     "officialRules": {
       "prism-drop": "Classic · 120 seconds. Both players get the same pieces in the same order. Clear lines for the highest score.",
+      "dusk-clash": "Knock out your rival or lead on health at 90 seconds. Link two hits to turn your third strike into a finisher. Guard stops punches and reduces heavier hits.",
       "energy-fight": "Knock out your rival or have more health after 90 seconds. Shots aim automatically. Tap up close to strike. When your meter fills, charge a shot to launch Nova.",
       "rock-paper-scissors": "Win three rounds. Ties replay. You have 15 seconds per throw. A lone chooser wins the point. If neither player chooses, the match is cancelled. After 12 rounds, the higher score wins.",
       "tideglass": "Both players race to complete the most charts in 180 seconds. Hints are disabled. Each valid chart earns one point.",
@@ -646,6 +648,7 @@
     "signUpRequired": "Sign up",
     "controls": {
       "prism-drop": "Move with arrows or A / D · Z / X rotate · Space drops · C holds · Touch controls available",
+      "dusk-clash": "Move with A/D or arrows. W jumps. J punches, K kicks, S blocks and Shift dodges. Use L for Rush at full meter.",
       "energy-fight": "Fly with WASD, arrows or the pad. Tap Space or Blast to attack. Hold for a charged shot. Shift or Blink teleports.",
       "rock-paper-scissors": "Pick Rock, Paper or Scissors with a tap or keys 1, 2 and 3. Rock beats scissors, scissors cut paper and paper covers rock.",
       "tideglass": "Drag or tap neighboring hexes to link matching beacons through their lenses. Light every usable hex without crossing routes or touching reefs.",
@@ -761,6 +764,12 @@
       "description": "Stack falling prism blocks, trigger combo clears, and outscore your rival in two minutes.",
       "controls": "Use Left / Right arrows (A / D) to move, Up / W / X or Z to rotate, Down / S to soft drop, Space to hard drop, and C / Shift to hold.",
       "rules": "Both players receive the exact same seeded 7-bag sequence of prism blocks for 120 seconds. Clear lines for points (Singles, Doubles, Triples, Prism Quads), chain consecutive clears for bonuses and avoid topping out. A three-corner T twist adds 200 points per line per level in practice and casual duels. Certified tournaments keep classic scoring."
+    },
+    "duskClash": {
+      "title": "Dusk Clash",
+      "description": "Step inside the guard, chain strikes and finish with a Rush.",
+      "controls": "Move with A/D or arrows. W jumps. J punches, K kicks, S blocks and Shift dodges. Use L for Rush at full meter.",
+      "rules": "Knock out your rival or lead on health at 90 seconds. Link two hits to turn your third strike into a finisher. Guard stops punches and reduces heavier hits."
     },
     "energyFight": {
       "title": "Energy Fight",

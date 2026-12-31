@@ -35,6 +35,13 @@ import type {
   EnergySyncPayload,
 } from './games/energyFight';
 import type {
+  DuskEndedPayload,
+  DuskErrorPayload,
+  DuskInputPayload,
+  DuskStatePayload,
+  DuskSyncPayload,
+} from './games/duskClash';
+import type {
   RpsEndedPayload,
   RpsErrorPayload,
   RpsForfeitPayload,
@@ -501,6 +508,9 @@ export interface ClientToServerEvents {
   "energy:input": (payload: EnergyInputPayload) => void;
   "energy:forfeit": (payload: EnergySyncPayload) => void;
   "energy:sync": (payload: EnergySyncPayload) => void;
+  "dusk:input": (payload: DuskInputPayload) => void;
+  "dusk:forfeit": (payload: DuskSyncPayload) => void;
+  "dusk:sync": (payload: DuskSyncPayload) => void;
   "rps:submit": (payload: RpsSubmitPayload) => void;
   "rps:forfeit": (payload: RpsForfeitPayload) => void;
   "rps:sync": (payload: RpsSyncPayload) => void;
@@ -566,6 +576,9 @@ export interface ServerToClientEvents {
   "energy:state": (payload: EnergyStatePayload) => void;
   "energy:ended": (payload: EnergyEndedPayload) => void;
   "energy:error": (payload: EnergyErrorPayload) => void;
+  "dusk:state": (payload: DuskStatePayload) => void;
+  "dusk:ended": (payload: DuskEndedPayload) => void;
+  "dusk:error": (payload: DuskErrorPayload) => void;
   "rps:state": (payload: RpsStatePayload) => void;
   "rps:ended": (payload: RpsEndedPayload) => void;
   "rps:error": (payload: RpsErrorPayload) => void;

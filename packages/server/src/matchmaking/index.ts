@@ -55,6 +55,7 @@ import { lexiduelPvpRuntime, supportsLexi } from "./lexiduelPvp";
 import { spotPvpRuntime } from "./spotPvp";
 import { tideglassPvpRuntime } from "./tideglassPvp";
 import { energyPvpRuntime } from "./energyPvp";
+import { duskPvpRuntime } from "./duskPvp";
 import { rpsPvpRuntime } from "./rpsPvp";
 import { memoryHeistPvpRuntime, supportsHeist } from "./memoryHeistPvp";
 import { supportsConnect, supportsCheckers, supportsChess, turnBasedPvpRuntime } from "./turnBasedPvp";
@@ -131,6 +132,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     spotPvpRuntime.close();
     tideglassPvpRuntime.close();
     energyPvpRuntime.close();
+    duskPvpRuntime.close();
     rpsPvpRuntime.close();
     memoryHeistPvpRuntime.close();
     clearAllSeeks();
@@ -146,6 +148,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     spotPvpRuntime.close();
     tideglassPvpRuntime.close();
     energyPvpRuntime.close();
+    duskPvpRuntime.close();
     rpsPvpRuntime.close();
     memoryHeistPvpRuntime.close();
     clearAllActiveMatchTimers();
@@ -159,6 +162,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     spotPvpRuntime.close();
     tideglassPvpRuntime.close();
     energyPvpRuntime.close();
+    duskPvpRuntime.close();
     rpsPvpRuntime.close();
     clearAllActiveMatchTimers();
     clearRestartedRpsMatches();
@@ -191,13 +195,14 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     // Game runtimes can identify a seat by user ID. Only its current
     // transport may operate that seat, including sync and forfeit actions.
     socket.use(([event, payload], next) => {
-      if (event === "match:ready" || /^(turn_match|lexiduel|spot|tideglass|rps|memory_heist|energy):/.test(event)) {
+      if (event === "match:ready" || /^(turn_match|lexiduel|spot|tideglass|rps|memory_heist|energy|dusk):/.test(event)) {
         if (typeof payload?.matchId !== "string") return;
         // A completed report outlives its controller. Only the authenticated
         // participant can request it, and no live input is authorized here.
         if ((event === "lexiduel:sync" && lexiduelPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId)) ||
             (event === "tideglass:sync" && tideglassPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId)) ||
             (event === "energy:sync" && energyPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId)) ||
+            (event === "dusk:sync" && duskPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId)) ||
             (event === "rps:sync" && rpsPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId)) ||
             (event === "spot:sync" && spotPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId))) {
           next();
@@ -594,6 +599,21 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
       }
     });
 
+    socket.on("dusk:input", (payload) => {
+      if (!checkSocketRateLimit(socket.id, "dusk:input", 120, 1_000)) return;
+      duskPvpRuntime.handleInput(socket, payload);
+    });
+
+    socket.on("dusk:forfeit", (payload) => {
+      if (!checkSocketRateLimit(socket.id, "dusk:forfeit", 4, 10_000)) return;
+      duskPvpRuntime.handleForfeit(socket, payload);
+    });
+
+    socket.on("dusk:sync", (payload) => {
+      if (!checkSocketRateLimit(socket.id, "dusk:sync", 10, 10_000)) return;
+      duskPvpRuntime.handleSync(socket, payload);
+    });
+
     socket.on("rps:submit", (payload) => {
       if (!checkSocketRateLimit(socket.id, "rps:submit", 24, 5_000)) return;
       if (rpsPvpRuntime.handleSubmit(socket, payload)) {
@@ -643,6 +663,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
 
     socket.on("disconnect", () => {
       energyPvpRuntime.disconnectSocket(socket);
+      duskPvpRuntime.disconnectSocket(socket);
       cancelInvitesForSocket(socket);
       unregisterPresence(socket);
       handleDisconnect(socket);

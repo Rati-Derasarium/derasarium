@@ -59,6 +59,10 @@ import type {
   TideglassErrorPayload,
   TideglassStatePayload,
   TideglassSubmitPayload,
+  DuskEndedPayload,
+  DuskErrorPayload,
+  DuskStatePayload,
+  DuskInputPayload,
   EnergyEndedPayload,
   EnergyErrorPayload,
   EnergyStatePayload,
@@ -94,6 +98,7 @@ import { MemoryHeistMatch, MemoryHeistMatchReport } from './MemoryHeistMatch'
 import { SpotReport } from './SpotReport'
 import { SpotMatch } from './SpotMatch'
 import { TideglassMatch } from './TideglassMatch'
+import { DuskMatch } from './DuskMatch'
 import { EnergyMatch } from './EnergyMatch'
 import { RpsMatch } from './RpsMatch'
 import { SudokuMatch, SudokuReport } from './SudokuMatch'
@@ -158,6 +163,9 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
   const [tideglassState, setTideglassState] = useState<TideglassStatePayload | null>(null)
   const [tideglassEnded, setTideglassEnded] = useState<TideglassEndedPayload | null>(null)
   const [tideglassError, setTideglassError] = useState<TideglassErrorPayload | null>(null)
+  const [duskState, setDuskState] = useState<DuskStatePayload | null>(null)
+  const [duskEnded, setDuskEnded] = useState<DuskEndedPayload | null>(null)
+  const [duskError, setDuskError] = useState<DuskErrorPayload | null>(null)
   const [energyState, setEnergyState] = useState<EnergyStatePayload | null>(null)
   const [energyEnded, setEnergyEnded] = useState<EnergyEndedPayload | null>(null)
   const [energyError, setEnergyError] = useState<EnergyErrorPayload | null>(null)
@@ -355,7 +363,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
       clearRevealHold()
       if(kind==='round-complete'){
         if (isSudoku) setSudokuFrame(undefined)
-        binding.current=null;pvpActiveRef.current=false;pvpMatchIdRef.current=null;setPvpMatch(null);setPvpState(null);setPvpEnded(null);setPvpError(null);setLexiState(null);setLexiEnded(null);setLexiError(null);setSpotState(null);setSpotEnded(null);setSpotError(null);setTideglassState(null);setTideglassEnded(null);setTideglassError(null);setEnergyState(null);setEnergyEnded(null);setEnergyError(null);setRpsState(null);setRpsEnded(null);setRpsError(null);setMemoryHeistError(null);snapshot=null;presentation=new AuthorityPresentation();setHasSession(false);setActive(false);neutral();pendingRecovery=true;say('knockout.nextRound');void readInstance();return
+        binding.current=null;pvpActiveRef.current=false;pvpMatchIdRef.current=null;setPvpMatch(null);setPvpState(null);setPvpEnded(null);setPvpError(null);setLexiState(null);setLexiEnded(null);setLexiError(null);setSpotState(null);setSpotEnded(null);setSpotError(null);setTideglassState(null);setTideglassEnded(null);setTideglassError(null);setDuskState(null);setDuskEnded(null);setDuskError(null);setEnergyState(null);setEnergyEnded(null);setEnergyError(null);setRpsState(null);setRpsEnded(null);setRpsError(null);setMemoryHeistError(null);snapshot=null;presentation=new AuthorityPresentation();setHasSession(false);setActive(false);neutral();pendingRecovery=true;say('knockout.nextRound');void readInstance();return
       }
       complete=true;pvpActiveRef.current=false;pvpMatchIdRef.current=null;setPvpMatch(null);matchStorage.removeItem(storageKey);setTerminal(true);setActive(false);setCanCancel(false);neutral()
       reportComplete()
@@ -364,7 +372,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
     flushRevealRef.current=()=>{const kind=pendingRevealRef.current;if(kind)commitReveal(kind)}
     socket.on('competition:matched',p=>{
       if(complete||exitedRef.current)return
-      if((p.gameId==='rock-paper-scissors'||p.gameId==='energy-fight')&&p.matchId===pvpMatchIdRef.current){
+      if((p.gameId==='rock-paper-scissors'||p.gameId==='dusk-clash'||p.gameId==='energy-fight')&&p.matchId===pvpMatchIdRef.current){
         pendingRecovery=false
         if(!pendingRevealRef.current)setActive(true)
         return
@@ -398,6 +406,9 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
       setTideglassState(null)
       setTideglassEnded(null)
       setTideglassError(null)
+      setDuskState(null)
+      setDuskEnded(null)
+      setDuskError(null)
       setEnergyState(null)
       setEnergyEnded(null)
       setEnergyError(null)
@@ -407,7 +418,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
       setMemoryHeistState(null)
       setMemoryHeistEnded(null)
       setMemoryHeistError(null)
-      say(p.gameId==='connect-4'?'connect4Controls':p.gameId==='checkers'?'checkersControls':p.gameId==='lexiduel'?'lexiduelControls':p.gameId==='spot-the-difference'?'spotControls':p.gameId==='energy-fight'?'energyControls':p.gameId==='rock-paper-scissors'?'rpsControls':p.gameId==='tideglass'?'tideglassControls':p.gameId==='memory-heist'?'memoryHeistControls':'blitzChessControls')
+      say(p.gameId==='connect-4'?'connect4Controls':p.gameId==='checkers'?'checkersControls':p.gameId==='lexiduel'?'lexiduelControls':p.gameId==='spot-the-difference'?'spotControls':p.gameId==='dusk-clash'?'duskControls':p.gameId==='energy-fight'?'energyControls':p.gameId==='rock-paper-scissors'?'rpsControls':p.gameId==='tideglass'?'tideglassControls':p.gameId==='memory-heist'?'memoryHeistControls':'blitzChessControls')
       void readInstance()
     })
     socket.on('turn_match:state',p=>{
@@ -482,6 +493,21 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
     socket.on('tideglass:error',p=>{
       if(p.matchId!==pvpMatchIdRef.current)return
       setTideglassError(p)
+    })
+    socket.on('dusk:state',p=>{
+      if(complete)return
+      if(p.matchId!==pvpMatchIdRef.current)return
+      setDuskError(null)
+      setDuskState(p)
+    })
+    socket.on('dusk:ended',p=>{
+      if(p.matchId!==pvpMatchIdRef.current)return
+      setDuskEnded(p)
+      setActive(false)
+    })
+    socket.on('dusk:error',p=>{
+      if(p.matchId!==pvpMatchIdRef.current)return
+      setDuskError(p)
     })
     socket.on('energy:state',p=>{
       if(complete)return
@@ -629,7 +655,8 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
       }
     })
     socket.on('disconnect',()=>{
-      if((gameId==='rock-paper-scissors'||gameId==='energy-fight')&&pvpMatchIdRef.current&&!complete){
+      if((gameId==='rock-paper-scissors'||gameId==='dusk-clash'||gameId==='energy-fight')&&pvpMatchIdRef.current&&!complete){
+        setDuskState(null)
         setEnergyState(null)
         setRpsState(null)
         pendingRecovery=true
@@ -770,7 +797,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
     }
     triggerSend.current = sendControls
     const send=setInterval(sendControls,isSudoku?250:prismRenderer?20:50)
-    const retry=setInterval(()=>{if(pendingRecovery&&!binding.current&&(!pvpActiveRef.current||gameId==='energy-fight'||gameId==='rock-paper-scissors')&&!complete&&socket.connected&&instanceId)socket.emit('authority:resume',{instanceId})},1500)
+    const retry=setInterval(()=>{if(pendingRecovery&&!binding.current&&(!pvpActiveRef.current||gameId==='dusk-clash'||gameId==='energy-fight'||gameId==='rock-paper-scissors')&&!complete&&socket.connected&&instanceId)socket.emit('authority:resume',{instanceId})},1500)
     const neutral=()=>{movePulses.current={moveUp:false,moveDown:false,moveLeft:false,moveRight:false};prismUi?.clear();pendingChessMove.current={};pendingC4Move.current={};pendingChkMove.current={};dropPulse.current=false}
     const visibility=()=>{
       if (isSudoku) setSudokuHidden(document.hidden)
@@ -915,6 +942,18 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
   const syncTideglass = useCallback((matchId: string) => {
     const socket = connection.current
     if (socket?.connected && pvpMatchIdRef.current === matchId) socket.emit('tideglass:sync', { matchId })
+  }, [])
+  const submitDusk = useCallback((payload: DuskInputPayload) => {
+    const socket = connection.current
+    if (socket?.connected && pvpMatchIdRef.current === payload.matchId) socket.emit('dusk:input', payload)
+  }, [])
+  const forfeitDusk = useCallback((matchId: string) => {
+    const socket = connection.current
+    if (socket?.connected && pvpMatchIdRef.current === matchId) socket.emit('dusk:forfeit', { matchId })
+  }, [])
+  const syncDusk = useCallback((matchId: string) => {
+    const socket = connection.current
+    if (socket?.connected && pvpMatchIdRef.current === matchId) socket.emit('dusk:sync', { matchId })
   }, [])
   const submitEnergy = useCallback((payload: EnergyInputPayload) => {
     const socket = connection.current
@@ -1161,6 +1200,19 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
             onSubmit={submitTideglass}
             onForfeit={forfeitTideglass}
             onSync={syncTideglass}
+          />
+        ) : pvpMatch.gameId === 'dusk-clash' ? (
+          <DuskMatch
+            key={pvpMatch.matchId}
+            match={pvpMatch}
+            connected={socketConnected}
+            state={duskState}
+            ended={duskEnded}
+            error={duskError}
+            locked={Boolean(pendingReveal)}
+            onSubmit={submitDusk}
+            onForfeit={forfeitDusk}
+            onSync={syncDusk}
           />
         ) : pvpMatch.gameId === 'energy-fight' ? (
           <EnergyMatch

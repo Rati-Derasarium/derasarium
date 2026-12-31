@@ -10,7 +10,7 @@ import { TEST_ARCADE } from "./legacy-arcade-fixture.ts";
 import "./require-disposable-test-database.ts";
 import { BLITZ_CHESS_AUTHORITY_VERSION as chessVersion, TIDEGLASS_GAME_ID, RPS_GAME_ID, type RpsStatePayload, type MatchResolvedPayload, type TideglassEndedPayload, type TideglassStatePayload } from "@derasarium/shared";
 import { neighbors } from "../games/tideglass/rules.ts";
-import { ENERGY_GAME_ID, neutralEnergy, type EnergyEndedPayload, type EnergyStatePayload } from "@derasarium/shared";
+import { DUSK_GAME_ID, ENERGY_GAME_ID, neutralDusk, neutralEnergy, type DuskStatePayload, type EnergyEndedPayload, type EnergyStatePayload, type InviteReceivedPayload, type RematchOfferedPayload } from "@derasarium/shared";
 import { getUserSeekKey, makeQueueKey } from "../packages/server/src/matchmaking/queue.ts";
 
 import { randomUUID } from "node:crypto";
@@ -19,7 +19,7 @@ import cookieParser from "cookie-parser";
 import express from "express";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
 import { db, pool } from "../packages/server/src/db/client.ts";
-import { matchesHistory, users } from "../packages/server/src/db/schema.ts";
+import { friendships, matchesHistory, users } from "../packages/server/src/db/schema.ts";
 import { SESSION_COOKIE_NAME, signGuestTicket, signSessionToken, verifyGuestTicket } from "../packages/server/src/auth/jwt.ts";
 import { hashPassword } from "../packages/server/src/auth/password.ts";
 import { attachMatchmaking, waitForMatchmakingStartup } from "../packages/server/src/matchmaking/index.ts";
@@ -599,6 +599,80 @@ async function main() {
         await waitUntil(() => resumed.matchResolved.length === 2) &&
         resumed.matchResolved[1].outcome === "win" && !resumed.matchResolved[1].canRematch &&
         ended.length === 2 && !leaked.length);
+    }
+
+    {
+      const a = await createUser("dc1");
+      const b = await createUser("dc2");
+      await db.insert(friendships).values({
+        id: randomUUID(), requesterId: a.userId, addresseeId: b.userId, status: "accepted",
+      });
+      const first = await connectSocket({ token: a.token }, a.userId);
+      const second = await connectSocket({ token: b.token }, b.userId);
+      const invites: InviteReceivedPayload[] = [];
+      const rival: DuskStatePayload[] = [];
+      const leaked: DuskStatePayload[] = [];
+      second.socket.on("inviteReceived", (invite: InviteReceivedPayload) => invites.push(invite));
+      second.socket.on("dusk:state", (state: DuskStatePayload) => rival.push(state));
+      cCarol.socket.on("dusk:state", (state: DuskStatePayload) => leaked.push(state));
+      first.socket.emit("inviteFriend", { friendUserId: b.userId, gameId: DUSK_GAME_ID });
+      if (!await waitUntil(() => invites.length === 1)) throw Error("Dusk invite was not delivered");
+      second.socket.emit("respondInvite", { inviteId: invites[0].inviteId, accept: true });
+      if (!await waitUntil(() => first.matched.length === 1 && second.matched.length === 1)) throw Error("Dusk invite was not accepted");
+      const matchId = first.matched[0].matchId;
+      first.socket.emit("dusk:sync", { matchId });
+      second.socket.emit("dusk:sync", { matchId });
+      cCarol.socket.emit("dusk:sync", { matchId });
+      cCarol.socket.emit("dusk:forfeit", { matchId });
+      first.socket.emit("submitScore", { matchId, score: 999, reason: "spoof" });
+      const ready = await waitUntil(() => (rival.at(-1)?.state.tick ?? 0) > 0);
+      const live = await fetchMatch(matchId, { Cookie: b.cookie });
+      check("Dusk friend invites start server-authoritative combat for participants only",
+        ready && invites[0].gameId === DUSK_GAME_ID && first.matched[0].gameId === DUSK_GAME_ID &&
+        live.json?.match?.status === "ACTIVE" && live.json.match.result === null && !leaked.length);
+
+      first.socket.emit("dusk:input", { matchId, seq: 10, input: { ...neutralDusk(), guard: true } });
+      const heldGuard = await waitUntil(() => Boolean(rival.at(-1)?.state.fighters[0].guard));
+      const before = rival.at(-1)?.state.tick ?? 0;
+      const controllerId = first.socket.id;
+      first.socket.io.engine.close();
+      const resumed = await connectSocket({ token: a.token, resumeControllerId: controllerId }, a.userId);
+      const restored: DuskStatePayload[] = [];
+      resumed.socket.on("dusk:state", (state: DuskStatePayload) => restored.push(state));
+      resumed.socket.emit("match:join", { matchId });
+      resumed.socket.emit("dusk:sync", { matchId });
+      const seatRestored = await waitUntil(() => restored.some(state => state.seq === -1 && state.state.tick >= before));
+      const clearGuard = restored.at(-1)?.state.fighters[0].guard === false;
+      resumed.socket.emit("dusk:input", { matchId, seq: 0, input: neutralDusk() });
+      check("Dusk reconnect restores its seat and clears old guard and sequence",
+        heldGuard && seatRestored && clearGuard && await waitUntil(() => restored.some(state => state.seq === 0)) &&
+        restored.at(-1)?.seat === 0);
+
+      second.socket.emit("dusk:forfeit", { matchId });
+      const settled = await waitUntil(() => resumed.matchResolved.length === 1 && second.matchResolved.length === 1);
+      const won = await fetchMatch(matchId, { Cookie: a.cookie });
+      const lost = await fetchMatch(matchId, { Cookie: b.cookie });
+      check("Dusk records both verified health totals and opens its rematch",
+        settled && won.json?.match?.status === "FORFEITED" && won.json.match.result?.yourScore === 100 &&
+        lost.json?.match?.result?.yourScore === 100 && resumed.matchResolved[0].canRematch &&
+        resumed.matchResolved[0].outcome === "win" && second.matchResolved[0].outcome === "loss");
+
+      const offers: RematchOfferedPayload[] = [];
+      second.socket.on("rematch:offered", (offer: RematchOfferedPayload) => offers.push(offer));
+      resumed.socket.emit("rematch:offer", { matchId });
+      if (!await waitUntil(() => offers.length === 1)) throw Error("Dusk rematch offer was not delivered");
+      second.socket.emit("rematch:accept", { matchId, offerId: offers[0].offerId });
+      const restarted = await waitUntil(() =>
+        resumed.matched.some(m => m.matchId !== matchId) && second.matched.some(m => m.matchId !== matchId));
+      const rematchId = resumed.matched.find(m => m.matchId !== matchId)?.matchId;
+      if (!rematchId) throw Error("Dusk rematch did not start");
+      resumed.socket.emit("dusk:sync", { matchId: rematchId });
+      second.socket.emit("dusk:sync", { matchId: rematchId });
+      check("Dusk rematch has a fresh server match and swaps the seats",
+        restarted && await waitUntil(() => restored.some(state => state.matchId === rematchId && state.state.tick > 0)) &&
+        restored.find(state => state.matchId === rematchId)?.seat === 1 && !leaked.length);
+      second.socket.emit("dusk:forfeit", { matchId: rematchId });
+      await waitUntil(() => resumed.matchResolved.length === 2);
     }
 
     // -----------------------------------------------------------------------

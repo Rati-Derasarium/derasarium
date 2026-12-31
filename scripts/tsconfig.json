@@ -17,7 +17,7 @@
     "friend-match-rules-check.ts",
     "friend-match-db-check.ts",
     "game-module-lifecycle-check.ts",
-    "georgian-joker-check.ts", "joker-tables-check.ts", "joker-presence-check.ts", "joker-store-check.ts", "joker-restart-check.ts", "nines-tournament-check.ts", "nines-table-check.ts", "energy-authority-check.ts", "energy-fight-check.ts", "rps-authority-check.ts", "rps-casual-restart-check.ts", "rps-tournament-restart-check.ts", "tideglass-practice-check.ts", "tideglass-duel-check.ts",
+    "georgian-joker-check.ts", "joker-tables-check.ts", "joker-presence-check.ts", "joker-store-check.ts", "joker-restart-check.ts", "nines-tournament-check.ts", "nines-table-check.ts", "dusk-authority-check.ts", "dusk-clash-check.ts", "energy-authority-check.ts", "energy-fight-check.ts", "rps-authority-check.ts", "rps-casual-restart-check.ts", "rps-tournament-restart-check.ts", "tideglass-practice-check.ts", "tideglass-duel-check.ts",
     "matchmaking-liquidity-check.ts",
     "pvp-match-lookup-db-check.ts",
     "memory-heist-check.ts",

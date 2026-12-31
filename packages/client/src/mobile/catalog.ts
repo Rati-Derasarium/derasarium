@@ -13,6 +13,7 @@ export const games = [
   { id: 'memory-heist', title: 'Memory Heist', category: 'Arcade' },
   { id: 'lexiduel', title: 'LexiDuel', category: 'Puzzle' },
   { id: 'prism-drop', title: 'Prism Drop', category: 'Arcade' },
+  { id: 'dusk-clash', title: 'Dusk Clash', category: 'Arcade' },
   { id: 'energy-fight', title: 'Energy Fight', category: 'Arcade' },
   { id: 'rock-paper-scissors', title: 'Rock Paper Scissors', category: 'Arcade' },
   { id: 'checkers', title: 'Checkers', category: 'Board' },

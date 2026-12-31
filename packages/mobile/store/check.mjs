@@ -20,7 +20,7 @@ for (const [field, max] of Object.entries({ name: 30, appleSubtitle: 30, playSho
   check(field, typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= max)
 }
 check('Keyword byte limit', listing.appleKeywords.trim() && Buffer.byteLength(listing.appleKeywords) <= 100)
-check('Catalog size', games.length === 15 && new Set(games.map(game => game.id)).size === 15)
+check('Catalog size', games.length === 16 && new Set(games.map(game => game.id)).size === 16)
 for (const game of games) check(game.title, listing.description.includes(game.title))
 check('No draft contacts or live addresses in listing', !/@|https?:|derasarium\.com/i.test(JSON.stringify(listing)))
 for (const [key, path] of Object.entries({

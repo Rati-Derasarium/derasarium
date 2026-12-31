@@ -40,6 +40,7 @@ const ChessPractice=lazy(()=>import('./ChessPractice'))
 const SnakePractice=lazy(()=>import('./SnakePractice'))
 const MemoryHeistPractice = lazy(() => import('./MemoryHeistPractice'))
 const SudokuPractice = lazy(() => import('./SudokuPractice'))
+const DuskPractice = lazy(() => import('./DuskPractice'))
 const EnergyPractice = lazy(() => import('./EnergyPractice'))
 const RpsPractice = lazy(() => import('./RpsPractice'))
 const TideglassPractice = lazy(() => import('./TideglassPractice'))
@@ -58,6 +59,11 @@ export default function GameLoader(props:GameLoaderProps){
  if (props.gameId === 'memory-heist') return (
    <Suspense fallback={<p>Loading case desk…</p>}>
      {props.identity ? <MemoryHeistPractice key={props.identity} identity={props.identity} exit={props.onExit} invite={props.onPlayWithFriend} /> : <button onClick={props.onExit}>Exit</button>}
+   </Suspense>
+ )
+ if (props.gameId === 'dusk-clash') return (
+   <Suspense fallback={<p>Preparing arena…</p>}>
+     <DuskPractice key={props.identity} identity={props.identity} exit={props.onExit} invite={props.onPlayWithFriend} />
    </Suspense>
  )
  if (props.gameId === 'energy-fight') return (

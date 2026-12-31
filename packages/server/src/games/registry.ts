@@ -23,6 +23,10 @@ import {
   ENERGY_DURATION_MS,
   ENERGY_GAME_ID,
   ENERGY_HZ,
+  DUSK_AUTHORITY_VERSION,
+  DUSK_DURATION_MS,
+  DUSK_GAME_ID,
+  DUSK_HZ,
   RPS_AUTHORITY_VERSION,
   RPS_GAME_ID,
   RPS_MAX_DURATION_MS,
@@ -879,6 +883,12 @@ const energyServerPlugin = createDirectPvpServerPlugin(
   Math.round(ENERGY_DURATION_MS * ENERGY_HZ / 1000),
 );
 
+const duskServerPlugin = createDirectPvpServerPlugin(
+  DUSK_GAME_ID,
+  DUSK_AUTHORITY_VERSION,
+  Math.round(DUSK_DURATION_MS * DUSK_HZ / 1000),
+);
+
 /**
  * Single server-side registry of certified authoritative game plugins.
  * Every game with `certified: true` in `GAME_MANIFESTS` MUST have an entry here.
@@ -898,6 +908,7 @@ export const SERVER_GAME_PLUGINS: Readonly<Record<string, ServerGamePlugin<any>>
   "spot-the-difference": spotServerPlugin,
   [RPS_GAME_ID]: rpsServerPlugin,
   [ENERGY_GAME_ID]: energyServerPlugin,
+  [DUSK_GAME_ID]: duskServerPlugin,
 };
 
 export function getServerGamePlugin(gameId: string): ServerGamePlugin<any> | undefined {
