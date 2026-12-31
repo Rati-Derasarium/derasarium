@@ -51,9 +51,10 @@ async function applyMigrations(pool: Pool): Promise<void> {
     "0024_social_identities.sql",
     "0025_joker_checkpoints.sql",
     "0026_rps_checkpoints.sql",
+    "0027_fighter_checkpoints.sql",
   ];
 
-  console.log("\nPhase 1: Applying migration chain (0000 -> 0026) to disposable database...\n");
+  console.log("\nPhase 1: Applying migration chain (0000 -> 0027) to disposable database...\n");
 
   const client = await pool.connect();
   try {
@@ -100,6 +101,7 @@ async function verifySchema(pool: Pool): Promise<void> {
     "joker_checkpoints",
     "rps_checkpoint_owner",
     "rps_checkpoints",
+    "fighter_checkpoints",
     "email_verification_tokens",
     "email_verification_otps",
     "password_reset_tokens",
@@ -147,7 +149,7 @@ async function verifySchema(pool: Pool): Promise<void> {
     check(`Table '${tableName}' exists in public schema`, existingTables.has(tableName));
   }
 
-  const checkpointTables = ["joker_checkpoint_owner", "joker_checkpoints", "rps_checkpoint_owner", "rps_checkpoints"];
+  const checkpointTables = ["joker_checkpoint_owner", "joker_checkpoints", "rps_checkpoint_owner", "rps_checkpoints", "fighter_checkpoints"];
   const checkpointColumns = await pool.query(`SELECT table_name, column_name, data_type, is_nullable
     FROM information_schema.columns WHERE table_schema='public' AND table_name=ANY($1::text[])`, [checkpointTables]);
   const requiredCheckpointColumns = [
@@ -161,14 +163,17 @@ async function verifySchema(pool: Pool): Promise<void> {
     ["rps_checkpoints", "match_id", "text"],
     ["rps_checkpoints", "revision", "bigint"],
     ["rps_checkpoints", "data", "jsonb"],
+    ["fighter_checkpoints", "match_id", "text"],
+    ["fighter_checkpoints", "revision", "bigint"],
+    ["fighter_checkpoints", "data", "jsonb"],
   ];
   for (const [table, column, type] of requiredCheckpointColumns) {
     check(`${table}.${column} is a required ${type}`, checkpointColumns.rows.some(row =>
       row.table_name === table && row.column_name === column && row.data_type === type && row.is_nullable === "NO"));
   }
   for (const [column, type] of [["run_id", "text"], ["context", "jsonb"]]) {
-    check("rps_checkpoints." + column + " is nullable", checkpointColumns.rows.some(row =>
-      row.table_name === "rps_checkpoints" && row.column_name === column && row.data_type === type && row.is_nullable === "YES"));
+    for (const table of ["rps_checkpoints", "fighter_checkpoints"]) check(table + "." + column + " is nullable", checkpointColumns.rows.some(row =>
+      row.table_name === table && row.column_name === column && row.data_type === type && row.is_nullable === "YES"));
   }
   const checkpointSecurity = await pool.query(`SELECT c.relname, c.relrowsecurity,
     EXISTS (SELECT 1 FROM aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) a

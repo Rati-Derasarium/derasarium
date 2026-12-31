@@ -13,7 +13,7 @@ Follow the [Command Center cutover and recovery procedure](COMMAND_CENTER.md) be
 - **Vercel Production Auto-Deploy is OFF:** `packages/client/vercel.json` sets `"git": { "deploymentEnabled": { "main": false } }`. Pushing to `main` does **not** auto-deploy Production.
 - **Render staging** currently has automatic deployment enabled on the connected service. The blueprint sets `autoDeploy: false` for future provisioning. Check the actual staging service and matching commit before triggering a build.
 - **Real Money Hard-Disabled:** All `REAL_MONEY_*` switches must remain `false` (or unset) until external legal, payment-provider, and Production-isolation gates in [`LEGAL_REVIEW_REQUIRED.md`](LEGAL_REVIEW_REQUIRED.md) are formally closed.
-- **Startup Migration Identity Guard:** The server refuses to start if `drizzle.__drizzle_migrations` does not match all **27** expected migrations (`0000_early_marrow` → `0026_rps_checkpoints`) by exact SHA-256 hash.
+- **Startup Migration Identity Guard:** The server refuses to start if `drizzle.__drizzle_migrations` does not match all **28** expected migrations (`0000_early_marrow` → `0027_fighter_checkpoints`) by exact SHA-256 hash.
 
 ---
 
@@ -67,7 +67,9 @@ For the first deployment of `0025_joker_checkpoints`, drain existing Joker games
 
 Drain any live Rock Paper Scissors matches before the first 0026 rollout. Old processes cannot checkpoint their rounds. Keep a single casual server owner, stable guest signing keys and server-only access to both RPS tables.
 
-Before deploying any schema change (including `0026_rps_checkpoints`) to staging or Production:
+Drain Energy Fight and Dusk Clash duels and tournaments before the first 0027 rollout. Earlier APIs have no fighter checkpoints. Both games share the casual RPS owner and use the tournament run lease in brackets. Restrict `fighter_checkpoints` to server access.
+
+Before deploying any schema change (including `0027_fighter_checkpoints`) to staging or Production:
 
 1. **Take a verified database backup** (provider snapshot + `pg_dump` verified against an isolated restore).
 2. **Confirm zero active authority runs or open reservations** through **Command Center → Infrastructure → Service health** and the database reservation check.
@@ -77,7 +79,7 @@ Before deploying any schema change (including `0026_rps_checkpoints`) to staging
    ```
 4. **Verify migration identity & health** immediately after deploy:
    - `GET /api/health` returns `ok: true`, `database: "connected"`, `migrations: "match"`, and `commercial.moneyEnabled: false`.
-   - `GET /api/admin/operations` confirms `expectedCount: 27`, `appliedCount: 27`, `expectedHead: "0026_rps_checkpoints"`.
+   - `GET /api/admin/operations` confirms `expectedCount: 28`, `appliedCount: 28`, `expectedHead: "0027_fighter_checkpoints"`.
 
 ---
 

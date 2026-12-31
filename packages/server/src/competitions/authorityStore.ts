@@ -3,13 +3,14 @@ import { logger } from '../utils/safeLogger';
 import { randomInt, randomUUID, createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { Pool, type PoolClient } from 'pg';
-import { AUTHORITY_CAP_TICKS, FIXED_TIMESTEP_SEC, RPS_GAME_ID, createMoney, getGameManifest, type ISO4217Currency, type AuthorityOutcome } from '@derasarium/shared';
+import { AUTHORITY_CAP_TICKS, DUSK_GAME_ID, ENERGY_GAME_ID, FIXED_TIMESTEP_SEC, RPS_GAME_ID, createMoney, getGameManifest, type ISO4217Currency, type AuthorityOutcome } from '@derasarium/shared';
 import { getServerGamePlugin } from '../games/registry';
 import { pool } from '../db/client';
 import { StagingMockAccountingRouter } from '../accounting/stagingMockRouter';
 import type { CompetitionAccountingPort } from '../accounting/port';
 import { retiredTournamentGames } from './tournamentPersistence';
 import { TournamentService } from './tournamentService';
+import { initialFighterCheckpoint, insertFighterCheckpoint, isFighterGame, parseFighterCheckpoint, saveFighterCheckpoint, type FighterCheckpoint } from '../matchmaking/fighterCheckpoint';
 import { initialRpsCheckpoint, insertRpsCheckpoint, parseRpsCheckpoint, saveRpsCheckpoint, type RpsCheckpoint } from '../matchmaking/rpsCheckpoint';
 
 export const nonceHash = (nonce: string) => createHash('sha256').update(nonce).digest('hex');
@@ -43,10 +44,10 @@ export interface AuthorityRunRecord {
   capTicks: number;
   replayPair: boolean;
   rps?: { checkpoint: RpsCheckpoint; fence: number };
+  fighter?: { checkpoint: FighterCheckpoint; fence: number };
 }
 
-interface RpsRunClaim extends AuthorityRunRecord {
-  rps: NonNullable<AuthorityRunRecord['rps']>;
+interface DurableRunClaim extends AuthorityRunRecord {
   timing: { startAt: number; deadline: number } | null;
   playable: boolean;
 }
@@ -91,7 +92,12 @@ export class AuthorityStore {
     const c = await pool.connect();
     const acquired=performance.now();
     try { await c.query('BEGIN'); const v = await fn(c); await c.query('COMMIT'); return v; }
-    catch(e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); logger.info('[authority] database transaction metrics',JSON.stringify({stage,acquisitionMs:acquired-requested,transactionMs:performance.now()-acquired})); }
+    catch(e) { await c.query('ROLLBACK'); throw e; } finally {
+      c.release();
+      // At 20 frames per second keep slow writes visible without logging every frame.
+      if (stage !== 'fighter_checkpoint' || performance.now() - requested > 100)
+        logger.info('[authority] database transaction metrics',JSON.stringify({stage,acquisitionMs:acquired-requested,transactionMs:performance.now()-acquired}));
+    }
   }
   async lock(c: PoolClient, id: string, requireLease = true, fence?: number) {
     const r = (await c.query(`WITH locked AS MATERIALIZED (SELECT * FROM competition_authority_runs WHERE id=$1 FOR UPDATE)
@@ -143,10 +149,14 @@ export class AuthorityStore {
       }
       const checkpoint = inst.game_id === RPS_GAME_ID ? initialRpsCheckpoint(matchId, sessions[0].userId, sessions[1].userId) : undefined;
       if (checkpoint) await insertRpsCheckpoint(c, checkpoint, id);
+      const fighter = bracket && isFighterGame(inst.game_id)
+        ? initialFighterCheckpoint(inst.game_id, matchId, seed, sessions[0].userId, sessions[1].userId) : undefined;
+      if (fighter) await insertFighterCheckpoint(c, fighter, id);
       const { rows: [leased] } = await c.query(`UPDATE competition_authority_runs SET lease_until=clock_timestamp()+interval '2 seconds' WHERE id=$1 RETURNING fence`, [id]);
       return { id, instanceId, matchId, gameId: inst.game_id as string, version, seed, sessions, bracketMatchId, readyMs, capTicks: runCapTicks,
         replayPair: inst.game_id === 'connect-4' && Number(bracket?.attempt) > 0,
-        rps: checkpoint ? { checkpoint, fence: leased.fence } : undefined };
+        rps: checkpoint ? { checkpoint, fence: leased.fence } : undefined,
+        fighter: fighter ? { checkpoint: fighter, fence: leased.fence } : undefined };
     });
   }
   async expiredRpsRuns(): Promise<string[]> {
@@ -155,7 +165,7 @@ export class AuthorityStore {
       WHERE r.game_id=$1 AND r.terminal_at IS NULL AND r.lease_until<=clock_timestamp()`, [RPS_GAME_ID]);
     return rows.map(r => r.id);
   }
-  async claimRpsRun(id: string): Promise<RpsRunClaim | null> {
+  async claimRpsRun(id: string): Promise<DurableRunClaim | null> {
     return this.transaction(async c => {
       const r = await this.lock(c, id, false);
       if (r.game_id !== RPS_GAME_ID || r.healthy || r.terminal_at) return null;
@@ -190,6 +200,49 @@ export class AuthorityStore {
       if (r.game_id !== RPS_GAME_ID || r.status !== 'ACTIVE' || r.match_id !== checkpoint.matchId) throw Error('RPS_RUN_STATE');
       await saveRpsCheckpoint(c, checkpoint, id);
     }, 'rps_checkpoint');
+  }
+  async expiredFighterRuns(): Promise<string[]> {
+    const { rows } = await pool.query<{ id: string }>(`SELECT r.id FROM competition_authority_runs r
+      JOIN fighter_checkpoints p ON p.run_id=r.id AND p.match_id=r.match_id
+      WHERE r.game_id IN ($1,$2) AND r.bracket_match_id IS NOT NULL
+        AND r.terminal_at IS NULL AND r.lease_until<=clock_timestamp()`, [ENERGY_GAME_ID, DUSK_GAME_ID]);
+    return rows.map(r => r.id);
+  }
+  async claimFighterRun(id: string): Promise<DurableRunClaim | null> {
+    return this.transaction(async c => {
+      const r = await this.lock(c, id, false);
+      if (!isFighterGame(r.game_id) || !r.bracket_match_id || r.healthy || r.terminal_at) return null;
+      const { rows: [saved] } = await c.query(`SELECT p.data,p.revision,m.player1_id,m.player2_id,
+        t.state AS tournament_state,t.terms,b.state AS bracket_state,b.attempt
+        FROM fighter_checkpoints p JOIN matches_history m ON m.id=p.match_id
+        JOIN competition_tournaments t ON t.instance_id=$3
+        JOIN competition_bracket_matches b ON b.id=$4 AND b.instance_id=t.instance_id
+        WHERE p.run_id=$1 AND p.match_id=$2`, [id, r.match_id, r.instance_id, r.bracket_match_id]);
+      if (!saved) return null;
+      const checkpoint = parseFighterCheckpoint(saved.data, r.game_id, r.match_id, r.seed, saved.player1_id, saved.player2_id);
+      if (Number(saved.revision) !== checkpoint.revision) throw Error('FIGHTER_CHECKPOINT_REVISION');
+      const { rows } = await c.query<{ sessionId: string; userId: string }>(`SELECT id AS "sessionId",user_id AS "userId" FROM competition_authority_sessions WHERE run_id=$1`, [id]);
+      const p1 = rows.find(s => s.userId === saved.player1_id);
+      const p2 = rows.find(s => s.userId === saved.player2_id);
+      if (rows.length !== 2 || !p1 || !p2 || !['CREATED', 'ACTIVE'].includes(r.status)) throw Error('FIGHTER_RUN_STATE');
+      if (r.status === 'ACTIVE' && (!r.start_at || !r.deadline) || r.status === 'CREATED' && checkpoint.revision !== 0) throw Error('FIGHTER_RUN_STATE');
+      const { rows: [leased] } = await c.query<{ fence: number }>(`UPDATE competition_authority_runs
+        SET owner_id=$2,fence=fence+1,lease_until=clock_timestamp()+interval '2 seconds' WHERE id=$1 RETURNING fence`, [id, this.ownerId]);
+      return {
+        id, instanceId: r.instance_id, matchId: r.match_id, gameId: r.game_id, version: r.version, seed: r.seed,
+        sessions: [p1, p2], bracketMatchId: r.bracket_match_id, readyMs: saved.terms.config.readyMs, capTicks: r.cap_ticks, replayPair: false,
+        fighter: { checkpoint, fence: leased.fence },
+        timing: r.status === 'ACTIVE' ? { startAt: new Date(r.start_at).getTime(), deadline: new Date(r.deadline).getTime() } : null,
+        playable: saved.tournament_state === 'PLAYING' && saved.bracket_state === 'ACTIVE' && saved.attempt === r.bracket_attempt,
+      };
+    }, 'fighter_claim');
+  }
+  async saveFighterRun(id: string, fence: number, checkpoint: FighterCheckpoint) {
+    await this.transaction(async c => {
+      const r = await this.lock(c, id, true, fence);
+      if (r.game_id !== checkpoint.gameId || r.status !== 'ACTIVE' || r.match_id !== checkpoint.matchId) throw Error('FIGHTER_RUN_STATE');
+      await saveFighterCheckpoint(c, checkpoint, id);
+    }, 'fighter_checkpoint');
   }
   async renew(ids: string[]) {
     if(!ids.length)return new Set<string>();
@@ -260,15 +313,15 @@ export class AuthorityStore {
     if (!t) throw Error('ILLEGAL_START');
     return { startAt: new Date(t.start_at).getTime(), deadline: new Date(t.deadline).getTime() };
   }
-  async result(id: string, sessionId: string, score: number, ticks: number, reason: string, points = score, rpsFence?: number) {
-    if (rpsFence === undefined) return this.writeResult(pool, id, sessionId, score, ticks, reason, points);
+  async result(id: string, sessionId: string, score: number, ticks: number, reason: string, points = score, fence?: number) {
+    if (fence === undefined) return this.writeResult(pool, id, sessionId, score, ticks, reason, points);
     await this.transaction(async c => {
-      await this.lock(c, id, true, rpsFence);
+      const run = await this.lock(c, id, true, fence);
       const { rows: [saved] } = await c.query(`SELECT v.score,v.ticks,v.reason FROM competition_authority_results v
         JOIN competition_authority_sessions s ON s.id=v.session_id WHERE s.run_id=$1 AND s.id=$2`, [id, sessionId]);
       if (!saved) await this.writeResult(c, id, sessionId, score, ticks, reason, points);
-      else if (saved.score !== score || saved.ticks !== ticks || saved.reason !== reason) throw Error('RPS_RECEIPT_MISMATCH');
-    }, 'rps_receipt');
+      else if (saved.score !== score || saved.ticks !== ticks || saved.reason !== reason) throw Error(run.game_id === RPS_GAME_ID ? 'RPS_RECEIPT_MISMATCH' : 'FIGHTER_RECEIPT_MISMATCH');
+    }, 'checkpoint_receipt');
   }
   private async writeResult(c: Pool | PoolClient, id: string, sessionId: string, score: number, ticks: number, reason: string, points: number) {
       const result = await c.query(`WITH leased AS (SELECT id,instance_id,bracket_match_id FROM competition_authority_runs WHERE id=$2 AND owner_id=$7 AND lease_until>clock_timestamp() AND terminal_at IS NULL FOR UPDATE), session AS (
@@ -291,10 +344,10 @@ export class AuthorityStore {
       }
     });
   }
-  async decide(id: string, reason: string, forfeitUser?: string, systemVoid = false, recovery = false, administrativeVoid = false, rpsFence?: number) {
+  async decide(id: string, reason: string, forfeitUser?: string, systemVoid = false, recovery = false, administrativeVoid = false, fence?: number) {
     const began=performance.now();
     await this.transaction(async c => {
-      const r = await this.lock(c,id,rpsFence !== undefined,rpsFence);
+      const r = await this.lock(c,id,fence !== undefined,fence);
       if ((await c.query('SELECT 1 FROM competition_authority_decisions WHERE run_id=$1', [id])).rowCount) return;
       if (!(administrativeVoid && systemVoid) && (recovery ? r.healthy : (r.owner_id !== this.ownerId || !r.healthy))) throw Error('AUTHORITY_FENCED');
       const s = (await c.query<SessionResult>(`SELECT s.user_id,v.id AS result_id,v.score,v.ticks,v.reason FROM competition_authority_sessions s LEFT JOIN competition_authority_results v ON v.session_id=s.id WHERE run_id=$1 ORDER BY s.id`, [id])).rows;
@@ -326,6 +379,7 @@ export class AuthorityStore {
       await c.query(`UPDATE competition_authority_runs SET status=$2,terminal_at=clock_timestamp(),fence=fence+1 WHERE id=$1`, [id,kind==='VOID'?'VOIDED':'COMPLETED']);
       await c.query(`UPDATE competition_authority_sessions SET status=CASE WHEN $3='READY_EXPIRED' THEN 'EXPIRED' WHEN user_id=$2 THEN 'FORFEITED' ELSE 'VOIDED' END,terminal_at=clock_timestamp() WHERE run_id=$1 AND status NOT IN ('COMPLETED','FORFEITED','VOIDED','EXPIRED')`, [id,loser??null,terminalReason]);
       if (r.game_id === RPS_GAME_ID && !recovery) await c.query('DELETE FROM rps_checkpoints WHERE run_id=$1', [id]);
+      if (isFighterGame(r.game_id) && r.bracket_match_id) await c.query('DELETE FROM fighter_checkpoints WHERE run_id=$1', [id]);
     },'terminal_decision');
     logger.info('[authority] terminal persistence metrics',JSON.stringify({terminalWriteMs:performance.now()-began}));
     return this.apply(id);
@@ -367,7 +421,8 @@ export class AuthorityStore {
   async recover() {
     const runs = (await pool.query(`SELECT r.id,d.run_id AS decision FROM competition_authority_runs r LEFT JOIN competition_authority_decisions d ON d.run_id=r.id
       WHERE (d.run_id IS NOT NULL AND d.applied_at IS NULL) OR (r.terminal_at IS NULL AND r.lease_until<=clock_timestamp()
-        AND NOT EXISTS(SELECT 1 FROM rps_checkpoints p WHERE p.run_id=r.id))`)).rows;
+        AND NOT EXISTS(SELECT 1 FROM rps_checkpoints p WHERE p.run_id=r.id)
+        AND NOT EXISTS(SELECT 1 FROM fighter_checkpoints p WHERE p.run_id=r.id))`)).rows;
     for (const r of runs) {
       if (r.decision) await this.apply(r.id);
       else await this.decide(r.id,'OWNER_STATE_LOST',undefined,false,true);
@@ -377,8 +432,10 @@ export class AuthorityStore {
     const r=(await pool.query(`SELECT r.id,r.match_id,r.game_id,v.score FROM competition_authority_runs r JOIN competition_authority_sessions s ON s.run_id=r.id JOIN competition_authority_decisions d ON d.run_id=r.id LEFT JOIN competition_authority_results v ON v.session_id=s.id
       WHERE r.instance_id=$1 AND s.user_id=$2 AND NOT EXISTS (
         SELECT 1 FROM competition_authority_runs live
-        JOIN rps_checkpoints p ON p.run_id=live.id JOIN competition_authority_sessions seat ON seat.run_id=live.id
-        WHERE live.instance_id=$1 AND seat.user_id=$2 AND live.terminal_at IS NULL)
+        JOIN competition_authority_sessions seat ON seat.run_id=live.id
+        WHERE live.instance_id=$1 AND seat.user_id=$2 AND live.terminal_at IS NULL
+          AND (EXISTS(SELECT 1 FROM rps_checkpoints p WHERE p.run_id=live.id)
+            OR EXISTS(SELECT 1 FROM fighter_checkpoints p WHERE p.run_id=live.id)))
       ORDER BY r.created_at DESC LIMIT 1`,[instanceId,userId])).rows[0];
     return r?{...await this.apply(r.id),matchId:r.match_id,yourScore:displayGameScore(r.game_id,r.score,'receipt')??undefined}:null;
   }

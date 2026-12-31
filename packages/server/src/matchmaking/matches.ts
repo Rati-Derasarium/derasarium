@@ -11,7 +11,7 @@ import type { FriendMatchRules, MatchAbortCode, MatchLookupResponse, PlayerResul
 import { and, asc, eq, or, sql } from "drizzle-orm";
 import { determineDisconnectOutcome, determineMatchOutcome, type SidedSubmission } from "../validation/matchOutcome";
 import { db } from "../db/client";
-import { matchesHistory,rpsCheckpoints } from "../db/schema";
+import { matchesHistory,rpsCheckpoints,fighterCheckpoints } from "../db/schema";
 import {
   ensureMatchSettlementsTable,
   escrowMatchStakes,
@@ -28,7 +28,8 @@ import { energyPvpRuntime } from "./energyPvp";
 import { duskPvpRuntime } from "./duskPvp";
 import type { RealtimeMatchCompletion } from "./realtimeDuel";
 import { initialRpsCheckpoint, parseRpsCheckpoint, type RpsCheckpoint } from "./rpsCheckpoint";
-import { claimCasualRps, insertCasualRps, saveCasualRps, removeCasualRps, parseContext } from "./rpsCasual";
+import { initialFighterCheckpoint, parseFighterCheckpoint, isFighterGame, type FighterCheckpoint } from "./fighterCheckpoint";
+import { claimCasualOwner, insertCasualCheckpoint, saveCasualCheckpoint, removeCasualCheckpoint, parseContext } from "./casualCheckpoints";
 import { rpsPvpRuntime, type RpsMatchCompletion } from "./rpsPvp";
 import { supportsHeist, memoryHeistPvpRuntime, type MemoryHeistMatchCompletion } from "./memoryHeistPvp";
 import { supportsConnect, supportsCheckers, supportsChess, turnBasedPvpRuntime } from "./turnBasedPvp";
@@ -174,9 +175,9 @@ export type LiveActiveMatchRecord = {
   elapsedSeconds: number;
 };
 
-let casualRpsOwner:string | undefined;
+let casualOwner:string | undefined;
 type MatchState = {
-  rpsOwner?:string;
+  checkpointOwner?:string;
   prism?: PrismDuel | TowerDuel | BlitzDuel | SnakeDuel | SudokuDuel;
   prismTimer?: ReturnType<typeof setInterval>;
   id: string;
@@ -403,7 +404,7 @@ export function markMatchPlayerPresent(matchId: string, userId: string): boolean
   const player = playerForUserId(match, userId);
   if (!player) return false;
   match.joinedUserIds.add(userId);
-  if (match.rpsOwner && match.presenceGated) rpsPvpRuntime.markQueueReady(matchId, userId);
+  if (rpsPvpRuntime.isSupported(match.gameId) && match.presenceGated) rpsPvpRuntime.markQueueReady(matchId, userId);
   if (match.noShowTimer && match.joinedUserIds.size >= 2) {
     clearTimeout(match.noShowTimer);
     match.noShowTimer = null;
@@ -555,7 +556,7 @@ async function emitResolved(
       if (!row?.id) throw new Error(`Durable match ${match.id} does not exist.`);
       if (row.status !== "ACTIVE" && row.status !== "CREATED") return null;
 
-      if(match.rpsOwner) await removeCasualRps(tx,match.rpsOwner,match.id);
+      if(match.checkpointOwner) await removeCasualCheckpoint(tx,match.checkpointOwner,match.id,isFighterGame(match.gameId));
       let p1Balances = null;
       let p2Balances = null;
       if (match.stake > 0) {
@@ -741,8 +742,13 @@ async function emitResolved(
     }
   } catch (err) {
     match.resolutionInFlight = false;
-    const retryable = isRetryableTerminalResolutionError(err);
-    const exhausted = match.resolutionAttempts >= MAX_TERMINAL_RESOLUTION_ATTEMPTS;
+    if (matches.get(match.id) !== match) return;
+    const fenced = err instanceof Error && ["RPS_OWNER_FENCED", "CASUAL_CHECKPOINT_MISSING"].includes(err.message);
+    const retryable = !fenced && isRetryableTerminalResolutionError(err);
+    // The same owner must keep settling a durable fighter result during a
+    // prolonged outage. Each retry locks the owner again and delays at most 4s.
+    const durableFighter = match.checkpointOwner && isFighterGame(match.gameId);
+    const exhausted = !durableFighter && match.resolutionAttempts >= MAX_TERMINAL_RESOLUTION_ATTEMPTS;
     if (!retryable || exhausted) {
       logger.error(
         `[matches] Durable resolution stopped for match ${match.id} after ${match.resolutionAttempts} attempt(s): ${sanitizedError(err)}`,
@@ -756,7 +762,7 @@ async function emitResolved(
       `[matches] Durable resolution attempt ${match.resolutionAttempts} failed for match ${match.id}; ` +
         `retrying in ${delayMs}ms: ${sanitizedError(err)}`,
     );
-    if (matches.has(match.id)) {
+    if (matches.get(match.id) === match) {
       if (match.resolutionRetryTimer) clearTimeout(match.resolutionRetryTimer);
       match.resolutionRetryTimer = setTimeout(() => {
         match.resolutionRetryTimer = null;
@@ -858,14 +864,16 @@ async function createMatchInternal(
 
   const matchId = requestedMatchId ?? randomUUID();
   const startedAtMs = Date.now();
+  const fighter = isFighterGame(gameId) ? initialFighterCheckpoint(gameId,matchId,seed,a.userId,b.userId) : null;
   const checkpoint = rpsPvpRuntime.isSupported(gameId) ? initialRpsCheckpoint(matchId,a.userId,b.userId) : null;
-  if (checkpoint && presenceGated) checkpoint.queueReady = [joinedUserIds.has(a.userId), joinedUserIds.has(b.userId)];
+  const admission = checkpoint ?? fighter;
+  if (admission && presenceGated) admission.queueReady = [joinedUserIds.has(a.userId), joinedUserIds.has(b.userId)];
   const match: MatchState = {
     id: matchId,
     gameId,
     mode,
     startedAt: startedAtMs,
-    rpsOwner:checkpoint ? casualRpsOwner : undefined,
+    checkpointOwner:admission ? casualOwner : undefined,
     seed,
     currency,
     stake,
@@ -908,9 +916,9 @@ async function createMatchInternal(
         .returning({ id: matchesHistory.id });
 
       if (inserted.length === 0) return false;
-      if(checkpoint){
-        if(!match.rpsOwner)throw Error('RPS_NOT_READY')
-        await insertCasualRps(tx,match.rpsOwner,checkpoint,{
+      if(admission){
+        if(!match.checkpointOwner)throw Error('CASUAL_NOT_READY')
+        await insertCasualCheckpoint(tx,match.checkpointOwner,admission,{
           mode,customRules:match.customRules,rematchOfMatchId:match.rematchOfMatchId,
           players:[{username:a.username,isGuest:!!a.socket.data.isGuest},{username:b.username,isGuest:!!b.socket.data.isGuest}],
         })
@@ -1274,7 +1282,21 @@ async function resolveRpsMatch(matchId: string, completion: RpsMatchCompletion):
   await resolveDirectScoreMatch(matchId, completion);
 }
 
-function startRealtimeDuel(match: MatchState): void {
+async function persistCasual(match: MatchState, row: FighterCheckpoint | RpsCheckpoint) {
+  if (!match.checkpointOwner) throw Error("MISSING_CASUAL_OWNER");
+  try {
+    await saveCasualCheckpoint(match.checkpointOwner, row);
+  } catch (err) {
+    if (err instanceof Error && ["RPS_OWNER_FENCED", "RPS_CHECKPOINT_FENCED", "FIGHTER_CHECKPOINT_FENCED"].includes(err.message)
+        && matches.get(match.id) === match) {
+      endMatch(match.id);
+      for (const p of match.players) if (p.socket.connected) p.socket.conn?.close();
+    }
+    throw err;
+  }
+}
+
+function startRealtimeDuel(match: MatchState, saved?: FighterCheckpoint): void {
   if (match.resolutionAttempts || matches.get(match.id) !== match) return;
   const [a, b] = match.players;
   const runtime = realtimeDuel(match.gameId);
@@ -1283,17 +1305,18 @@ function startRealtimeDuel(match: MatchState): void {
   runtime.startSession({
     matchId: match.id,
     seed: match.seed,
-    p1: { userId: a.userId, socket: a.socket },
-    p2: { userId: b.userId, socket: b.socket },
+    p1: { userId: a.userId, socket: saved ? undefined : a.socket },
+    p2: { userId: b.userId, socket: saved ? undefined : b.socket },
+    checkpoint: saved ?? initialFighterCheckpoint(match.gameId, match.id, match.seed, a.userId, b.userId),
+    recovering: !!saved,
+    save: row => persistCasual(match, row),
     onComplete: completion => resolveRealtimeMatch(match.id, completion),
-    ...(dusk ? {
-      readyTimeoutMs: effectiveNoShowAbortMs(),
-      onNoShow: () => emitResolved(match, undefined, {
-        abortCode: "no_show",
-        reason: "Match cancelled — a player failed to get ready in time. Your stake has been refunded.",
-        statusReason: "Aborted: Dusk Clash readiness timeout",
-      }),
-    } : {}),
+    readyTimeoutMs: dusk ? effectiveNoShowAbortMs() : undefined,
+    onNoShow: () => emitResolved(match, undefined, {
+      abortCode: "no_show",
+      reason: "Match cancelled — a player failed to get ready in time. Your stake has been refunded.",
+      statusReason: "Aborted: " + (dusk ? "Dusk Clash" : "Energy Fight") + " readiness timeout",
+    }),
   });
 }
 
@@ -1487,7 +1510,7 @@ export async function handleDisconnect(socket: MatchmakingSocket, graceMs?: numb
   const disconnected = playerFor(match, socket);
   if (!disconnected) return;
 
-  if (disconnected.result || match.resolutionAttempts > 0 || rpsPvpRuntime.isRecovering(matchId)) return;
+  if (disconnected.result || match.resolutionAttempts > 0 || rpsPvpRuntime.isRecovering(matchId) || realtimeDuel(match.gameId)?.isRecovering(matchId)) return;
 
   const timerKey = `${matchId}:${disconnected.userId}`;
   if (disconnectTimers.has(timerKey)) return;
@@ -1555,7 +1578,7 @@ export function handleReconnect(userId: string, newSocket: MatchmakingSocket): b
         gameId: match.gameId,
         seed: match.seed,
         opponentUsername: opponent.username,
-      ...((match.rpsOwner || realtimeDuel(match.gameId))
+      ...((match.checkpointOwner || realtimeDuel(match.gameId))
         ? { currency: match.currency, stake: match.stake, rules: match.customRules }
         : {}),
       });
@@ -1671,7 +1694,7 @@ export function handleMatchJoin(socket: MatchmakingSocket, payload: { matchId?: 
       gameId: match.gameId,
       seed: match.seed,
       opponentUsername: opponent.username,
-      ...((match.rpsOwner || realtimeDuel(match.gameId))
+      ...((match.checkpointOwner || realtimeDuel(match.gameId))
         ? { currency: match.currency, stake: match.stake, rules: match.customRules }
         : {}),
       ...(player.result && !match.prism ? { submittedScore: player.result.score } : {}),
@@ -1716,35 +1739,26 @@ export function getActiveMatchesLive(nowMs = Date.now()): LiveActiveMatchRecord[
 }
 
 function startCasualRps(match:MatchState, checkpoint:RpsCheckpoint, recovering=false) {
-  const token=match.rpsOwner
+  const token=match.checkpointOwner
   if(!token)throw Error('MISSING_RPS_OWNER')
   const [p1,p2]=match.players
   rpsPvpRuntime.startSession({
     matchId:match.id, checkpoint,recovering,
     p1:{userId:p1.userId,socket:recovering?undefined:p1.socket},
     p2:{userId:p2.userId,socket:recovering?undefined:p2.socket},
-    save: async row => {
-      try {
-        await saveCasualRps(token, row)
-      } catch (err) {
-        if (err instanceof Error && ['RPS_OWNER_FENCED', 'RPS_CHECKPOINT_FENCED'].includes(err.message)
-            && matches.get(match.id) === match) {
-          endMatch(match.id)
-          for (const p of match.players) if (p.socket.connected) p.socket.conn?.close()
-        }
-        throw err
-      }
-    },
+    save: row => persistCasual(match, row),
     onComplete:completion=>resolveRpsMatch(match.id,completion),
   })
 }
 
 // No real transport exists at boot. These disconnected seat records never
 // enter socketToMatch; only authenticated participant rebinds can replace them.
-function restoreCasualRps(m:typeof matchesHistory.$inferSelect, saved:typeof rpsCheckpoints.$inferSelect,token:string){
-  if(saved.runId!==null||m.status!=='ACTIVE'||m.currency!=='COINS'||!m.startedAt)throw Error('INVALID_RPS_MATCH')
-  const checkpoint=parseRpsCheckpoint(saved.data,m.id,m.player1Id,m.player2Id)
-  if(checkpoint.revision!==saved.revision)throw Error('INVALID_RPS_REVISION')
+function restoreCasualMatch(m:typeof matchesHistory.$inferSelect, saved:typeof rpsCheckpoints.$inferSelect,token:string){
+  if(saved.runId!==null||m.status!=='ACTIVE'||m.currency!=='COINS'||!m.startedAt)throw Error('INVALID_CASUAL_MATCH')
+  const checkpoint = isFighterGame(m.gameId)
+    ? parseFighterCheckpoint(saved.data,m.gameId,m.id,m.seed,m.player1Id,m.player2Id)
+    : parseRpsCheckpoint(saved.data,m.id,m.player1Id,m.player2Id)
+  if(checkpoint.revision!==saved.revision)throw Error('INVALID_CASUAL_REVISION')
   const context=parseContext(saved.context,m.stake)
   function seat(userId:string,index:0|1):MatchPlayer {
     const {username,isGuest}=context.players[index]
@@ -1753,27 +1767,28 @@ function restoreCasualRps(m:typeof matchesHistory.$inferSelect, saved:typeof rps
   }
   const match:MatchState={
     id:m.id,gameId:m.gameId,mode:context.mode,seed:m.seed,stake:m.stake,currency:'COINS',
-    players:[seat(m.player1Id,0),seat(m.player2Id,1)],rpsOwner:token,startedAt:m.startedAt.getTime(),
+    players:[seat(m.player1Id,0),seat(m.player2Id,1)],checkpointOwner:token,startedAt:m.startedAt.getTime(),
     customRules:context.customRules,rematchOfMatchId:context.rematchOfMatchId,
-    presenceGated: checkpoint.queueReady !== undefined,
+    presenceGated: !("gameId" in checkpoint) && checkpoint.queueReady !== undefined,
     joinedUserIds: new Set([m.player1Id, m.player2Id].filter((_, i) => checkpoint.queueReady?.[i])),
     noShowTimer:null,watchdogTimer:null,forfeitTimer:null,
     resolutionInFlight:false,resolutionAttempts:0,resolutionRetryTimer:null,
   }
   endMatch(m.id)
   matches.set(m.id,match)
-  startCasualRps(match,checkpoint,true)
+  if ("gameId" in checkpoint) startRealtimeDuel(match,checkpoint)
+  else startCasualRps(match,checkpoint,true)
 }
 
-export function clearRestartedRpsMatches(){
-  for(const m of matches.values())if(m.rpsOwner)endMatch(m.id)
+export function clearCheckpointedMatches(){
+  for(const m of matches.values())if(m.checkpointOwner)endMatch(m.id)
 }
 
 export async function recoverOrphanMatches(): Promise<number> {
   await ensureMatchSettlementsTable();
   await ensureMatchesHistoryTable();
-  const owner=await claimCasualRps();
-  casualRpsOwner=owner;
+  const owner=await claimCasualOwner();
+  casualOwner=owner;
   const activeMatches = await db.query.matchesHistory.findMany({
     where: or(eq(matchesHistory.status, "ACTIVE"), eq(matchesHistory.status, "CREATED")),
     orderBy: asc(matchesHistory.createdAt),
@@ -1786,14 +1801,16 @@ export async function recoverOrphanMatches(): Promise<number> {
   let recoveredCount = 0;
   for (const m of activeMatches) {
     if (m.competitionInstanceId) continue; // Competition accounting has its own recovery owner.
-    if(rpsPvpRuntime.isSupported(m.gameId)){
-      const saved=await db.query.rpsCheckpoints.findFirst({where:eq(rpsCheckpoints.matchId,m.id)})
+    if(isFighterGame(m.gameId) || rpsPvpRuntime.isSupported(m.gameId)){
+      const saved = isFighterGame(m.gameId)
+        ? await db.query.fighterCheckpoints.findFirst({where:eq(fighterCheckpoints.matchId,m.id)})
+        : await db.query.rpsCheckpoints.findFirst({where:eq(rpsCheckpoints.matchId,m.id)})
       if(saved){
-        restoreCasualRps(m,saved,owner)
+        restoreCasualMatch(m,saved,owner)
         recoveredCount++
         continue
       }
-      // Legacy matches created before 0026 have no locked choices to restore.
+      // Legacy matches created before their checkpoint migration have no game state to restore.
     }
     try {
       const now = new Date();

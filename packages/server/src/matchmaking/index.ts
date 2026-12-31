@@ -30,7 +30,7 @@ import {
   handleMatchJoin,
   handleMatchReady,
   handleReconnect,
-  clearRestartedRpsMatches,
+  clearCheckpointedMatches,
   handleRequestRematch,
   isSocketInMatch,
   isUserInActiveOrInFlightMatch,
@@ -82,8 +82,10 @@ export async function waitForMatchmakingStartup(): Promise<void> {
 // outside this file reaches into queue.ts/matches.ts directly.
 export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin?: string; authorityOptions?: AuthorityOptions; competitionAccounting?:CompetitionAccountingPort }): MatchmakingServer {
   // Trigger crash recovery for any uncompleted active matches from a prior server run
-  rpsPvpRuntime.setListening(httpServer.listening)
-  if(!httpServer.listening)httpServer.once('listening',()=>rpsPvpRuntime.setListening(true))
+  for (const runtime of [rpsPvpRuntime,energyPvpRuntime,duskPvpRuntime]) {
+    runtime.setListening(httpServer.listening);
+    if (!httpServer.listening) httpServer.once("listening", () => runtime.setListening(true));
+  }
   const startup = recoverOrphanMatches().then(() => lifecycleEngine.recoverOrphanCompetitions());
 
 
@@ -121,7 +123,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     if (closed) return;
     closed = true;
     clearInterval(ninesTimer);
-    matchmakingStartup = Promise.all([matchmakingStartup, jokerTables.close(),rpsPvpRuntime.flush()]).then(() => undefined);
+    matchmakingStartup = Promise.all([matchmakingStartup, jokerTables.close(),rpsPvpRuntime.flush(),energyPvpRuntime.flush(),duskPvpRuntime.flush()]).then(() => undefined);
   };
   const closeSockets = io.close.bind(io);
   io.close = (...args: Parameters<typeof io.close>) => {
@@ -137,7 +139,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     memoryHeistPvpRuntime.close();
     clearAllSeeks();
     clearAllActiveMatchTimers();
-    clearRestartedRpsMatches();
+    clearCheckpointedMatches();
     return closeSockets(...args);
   };
   io.engine.on('close', () => {
@@ -152,7 +154,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     rpsPvpRuntime.close();
     memoryHeistPvpRuntime.close();
     clearAllActiveMatchTimers();
-    clearRestartedRpsMatches();
+    clearCheckpointedMatches();
   });
   httpServer.once('close', () => {
     closeJoker();
@@ -165,7 +167,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     duskPvpRuntime.close();
     rpsPvpRuntime.close();
     clearAllActiveMatchTimers();
-    clearRestartedRpsMatches();
+    clearCheckpointedMatches();
   });
   io.use((socket, next) => isOriginAllowed(socket.handshake.headers.origin) ? next() : next(new Error("unauthorized")));
   io.use((_socket, next) => { void matchmakingStartup.then(() => next(), () => next(new Error("Table recovery unavailable"))); });

@@ -72,7 +72,7 @@ export type DuskFighter = {
 export type DuskState = { tick: number; done: boolean; arena: number; fighters: [DuskFighter, DuskFighter] }
 export type DuskSyncPayload = { matchId: string }
 export type DuskInputPayload = DuskSyncPayload & { seq: number; input: DuskInput }
-export type DuskStatePayload = DuskSyncPayload & { seq: number; seat: Seat; state: DuskState }
+export type DuskStatePayload = DuskSyncPayload & { recovering?: boolean; seq: number; seat: Seat; state: DuskState }
 export type DuskEndedPayload = DuskStatePayload & {
   outcome: 'win' | 'loss' | 'tie'
   reason: 'completed' | 'forfeit' | 'disconnect' | 'inactivity'

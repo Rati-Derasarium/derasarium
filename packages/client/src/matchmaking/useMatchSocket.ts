@@ -268,7 +268,7 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
     const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io(API_URL, {
       withCredentials: true,
       reconnection: true,
-      reconnectionAttempts: gameId === 'rock-paper-scissors' ? 40 : 8,
+      reconnectionAttempts: ['rock-paper-scissors', 'energy-fight', 'dusk-clash'].includes(gameId) ? 40 : 8,
       reconnectionDelay: 500,
       reconnectionDelayMax: 4_000,
       autoConnect: false,

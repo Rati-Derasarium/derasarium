@@ -67,6 +67,17 @@ export const rpsCheckpoints = pgTable("rps_checkpoints", {
   scopeCheck: check("rps_checkpoints_scope_check", sql`(${t.runId} IS NULL) = (${t.context} IS NOT NULL)`),
 })).enableRLS();
 
+export const fighterCheckpoints = pgTable("fighter_checkpoints", {
+  matchId: text("match_id").primaryKey(),
+  runId: text("run_id").unique(),
+  revision: bigint("revision", {mode: "number"}).notNull(),
+  data: jsonb("data").notNull(),
+  context: jsonb("context"),
+}, (t) => ({
+  revisionCheck: check("fighter_checkpoints_revision_check", sql`${t.revision} BETWEEN 0 AND 9007199254740991`),
+  scopeCheck: check("fighter_checkpoints_scope_check", sql`(${t.runId} IS NULL) = (${t.context} IS NOT NULL)`),
+})).enableRLS();
+
 export const emailVerificationTokens = pgTable("email_verification_tokens", {
   id: text("id").primaryKey(),
   userId: text("user_id")

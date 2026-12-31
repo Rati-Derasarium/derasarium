@@ -54,7 +54,7 @@ export type EnergyState = {
 }
 export type EnergySyncPayload = { matchId: string }
 export type EnergyInputPayload = EnergySyncPayload & { seq: number; input: EnergyInput }
-export type EnergyStatePayload = EnergySyncPayload & { seq: number; seat: Seat; state: EnergyState }
+export type EnergyStatePayload = EnergySyncPayload & { recovering?: boolean; seq: number; seat: Seat; state: EnergyState }
 export type EnergyEndedPayload = EnergyStatePayload & {
   outcome: 'win' | 'loss' | 'tie'
   reason: 'completed' | 'forfeit' | 'disconnect' | 'inactivity'

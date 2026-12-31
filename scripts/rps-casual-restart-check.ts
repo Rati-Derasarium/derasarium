@@ -7,12 +7,12 @@ import { RPS_GAME_ID,type RpsStatePayload, type RpsSign } from '@derasarium/shar
 import {pool} from '../packages/server/src/db/client'
 import {ensureSignupGrant,getBalances} from '../packages/server/src/wallet/ledger'
 import {
-  clearRestartedRpsMatches, createMatch, createMatchForQueue, handleMatchReady, getMatchDebugStateForTests, getLiveMatchForParticipant, handleReconnect,
+  clearCheckpointedMatches, createMatch, createMatchForQueue, handleMatchReady, getMatchDebugStateForTests, getLiveMatchForParticipant, handleReconnect,
   recoverOrphanMatches,configureTerminalResolutionRetryForTests
 } from '../packages/server/src/matchmaking/matches'
 import type {MatchmakingSocket} from '../packages/server/src/matchmaking/socketAuth'
 import {rpsPvpRuntime as runtime} from '../packages/server/src/matchmaking/rpsPvp'
-import {saveCasualRps} from '../packages/server/src/matchmaking/rpsCasual'
+import {saveCasualCheckpoint} from '../packages/server/src/matchmaking/casualCheckpoints'
 
 function check(name:string, ok:unknown) {assert.ok(ok,name);console.log('PASS '+name)}
 async function until(predicate:()=>boolean|Promise<boolean>){
@@ -47,10 +47,10 @@ async function main(){
  await until(()=>!!b.view()?.opponentLocked)
  const row=await saved()
  check('Acknowledged lock, score and last throw durable',row.p1.sign==='scissors'&&row.p1.score===1&&row.lastRound.p1.opponentSign==='rock')
- runtime.close();clearRestartedRpsMatches()
+ runtime.close();clearCheckpointedMatches()
  await recoverOrphanMatches()
  check('Restart does not refund or capture twice',String(await balances())==='975,975')
- await assert.rejects(saveCasualRps(owner,{...row,revision:row.revision+1}),/RPS_OWNER_FENCED/)
+ await assert.rejects(saveCasualCheckpoint(owner,{...row,revision:row.revision+1}),/RPS_OWNER_FENCED/)
  check('Old owner cannot advance after takeover',(await saved()).revision===row.revision)
  const a2=player(a.userId),b2=player(b.userId),other=player(user())
  check('An unrelated identity cannot restore a seat',!handleReconnect(other.userId,other.socket)&&!getLiveMatchForParticipant(id,other.userId))
@@ -69,7 +69,7 @@ async function main(){
  play(a2,'rock',3);play(b2,'scissors',3)
  await until(()=>interrupted)
  check('Final decision durable before payout',(await saved()).completion.scoreP1===3&&String(await balances())==='975,975')
- runtime.close();clearRestartedRpsMatches()
+ runtime.close();clearCheckpointedMatches()
  configureTerminalResolutionRetryForTests({failureInjector:null,retryDelayMs:null})
  await recoverOrphanMatches()
  await until(async()=>!(await saved()))
@@ -91,7 +91,7 @@ async function main(){
  check('Queue requires both acknowledgements and holds both stakes',String((await queuedData()).queueReady)==='false,false'&&String(await balances())==='1000,950')
  handleMatchReady(qa.socket,{matchId:queueId})
  await until(async()=>String((await queuedData())?.queueReady)==='true,false')
- runtime.close();clearRestartedRpsMatches()
+ runtime.close();clearCheckpointedMatches()
  mock.timers.enable({apis:['setTimeout']})
  try{
    await recoverOrphanMatches()
@@ -107,5 +107,5 @@ async function main(){
  check('A recovered no-show has no rating effects',(await ratings())===previousRatings&&(await pool.query('SELECT 1 FROM player_rating_events WHERE match_id=$1',[queueId])).rowCount===0)
 }
 main().catch(e=>{console.error('FAIL RPS restart',e);process.exitCode=1}).finally(async()=>{
- runtime.close();clearRestartedRpsMatches();await pool.end()
+ runtime.close();clearCheckpointedMatches();await pool.end()
 })

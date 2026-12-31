@@ -23,6 +23,8 @@ Queued players who advertise readiness support must acknowledge their seats befo
 
 The [combat simulation](../packages/shared/src/games/energyFight.ts) runs at 60 ticks per second. The [server](../packages/server/src/matchmaking/energyPvp.ts) accepts sequenced controls from the current seat only. It owns hits, remaining health, forfeits and results. Stored tournament results and Coin settlements use the existing bracket system. No client score submission is accepted.
 
-Reconnect to the running server within the normal grace period to reclaim your fighter. The clock continues online. A dropped connection clears held controls. This version uses the standard server interruption and tournament recovery paths, with no mid-fight checkpoint across a process restart.
+Reconnect to the running server within the normal grace period to reclaim your fighter. The clock continues online. A dropped connection clears held controls.
+
+After a server restart, the fight pauses at the latest saved frame. Both players have 60 seconds to reconnect once the match is available. The same seats, health, movement, attacks and remaining time return. Controls from the old connection expire. If only one player returns to a started fight, the other loses by disconnect. If neither returns, or the fight never started, the usual cancellation or tournament retry rules apply. The server can finish a recorded result after a restart without charging another entry fee or awarding a second prize.
 
 Run `scripts/energy-fight-check.ts` and `scripts/energy-authority-check.ts` for simulation and control checks. The guarded database suite covers real sockets, result recovery and tournament settlement.

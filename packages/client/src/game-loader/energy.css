@@ -70,6 +70,13 @@
   font-weight: 800;
   text-align: center;
 }
+.ef .ef-panel:not(:has(*)) {
+  padding: 1rem;
+  color: #f4f9ff;
+  background: #060b1199;
+  text-shadow: 0 1px 4px #050810;
+  text-wrap: balance;
+}
 .ef-panel:has(.ef-head) {
   justify-content: space-between;
   background: linear-gradient(180deg, #07112277, transparent 30%, transparent 55%, #070c16ee 99%);

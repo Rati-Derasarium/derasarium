@@ -38,7 +38,7 @@ export function DuskMatch({
   const seq = useRef(0)
   const [confirm, setConfirm] = useState(false)
   const frame = ended?.matchId === matchId ? ended : state?.matchId === matchId ? state : null
-  const playing = connected && !locked && !ended && !!frame && frame.state.tick > 0
+  const playing = connected && !locked && !ended && !!frame && !frame.recovering && frame.state.tick > 0
   const live = useRef(false)
   useLayoutEffect(() => {
     let last = 0,
@@ -79,7 +79,7 @@ export function DuskMatch({
       view.show(frame.state, frame.seat, opponentUsername)
     }
     if (!playing)
-      view.panel.textContent = ended ? 'Duel complete' : connected ? 'Waiting for both fighters…' : 'Reconnecting…'
+      view.panel.textContent = ended ? 'Duel complete' : !connected ? 'Reconnecting…' : frame?.recovering ? 'Fight paused. Waiting for your opponent to reconnect…' : 'Waiting for both fighters…'
   }, [frame, opponentUsername, playing, ended, connected])
   return (
     <div className="ef-stage">

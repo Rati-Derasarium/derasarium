@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { FighterCheckpoint } from '../packages/server/src/matchmaking/fighterCheckpoint';
 import type { PoolClient } from 'pg';
 import { DUSK_GAME_ID, ENERGY_GAME_ID, LEXIDUEL_PROTOCOL, type AuthorityOutcome, type LexiDuelStatePayload, type MatchResolvedPayload } from '@derasarium/shared';
 import type { MatchmakingSocket } from '../packages/server/src/matchmaking/socketAuth';
@@ -11,7 +12,7 @@ async function main() {
   const { AuthorityStore, defaultAuthorityCapTicks } = await import('../packages/server/src/competitions/authorityStore');
   const { TournamentService } = await import('../packages/server/src/competitions/tournamentService');
   const { db, pool } = await import('../packages/server/src/db/client');
-  const { createMatch, resolveTideglassMatch, clearAllActiveMatchTimers } =
+  const { createMatch, recoverOrphanMatches, resolveTideglassMatch, clearAllActiveMatchTimers } =
     await import('../packages/server/src/matchmaking/matches');
   const { lexiduelPvpRuntime } = await import('../packages/server/src/matchmaking/lexiduelPvp');
   const { energyPvpRuntime } = await import('../packages/server/src/matchmaking/energyPvp');
@@ -39,6 +40,8 @@ async function main() {
   const player1 = 'first-user', player2 = 'second-user';
   const store = new AuthorityStore();
   const originalQuery = pool.query;
+  const originalConnect = pool.connect;
+  const originalFind = db.query.matchesHistory.findMany;
   const originalExecute = db.execute;
   const originalTransaction = db.transaction;
   const response = (rows: object[]) => ({ rows, rowCount: rows.length });
@@ -281,14 +284,46 @@ async function main() {
 
     let savedMatch: Record<string, unknown> | undefined;
     db.execute = (async () => response([])) as unknown as typeof db.execute;
+    // Exercise the real boot and publication path without a database connection.
+    let owner: unknown;
+    let savedFrame: FighterCheckpoint | undefined;
+    let settledFrame: FighterCheckpoint | undefined;
+    pool.connect = (async () => ({
+      release() {},
+      async query(sql: string, params: unknown[]) {
+        if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) return response([]);
+        if (sql.startsWith('INSERT INTO rps_checkpoint_owner')) {
+          owner = params[0];
+          return response([]);
+        }
+        if (sql.startsWith('SELECT singleton FROM rps_checkpoint_owner')) {
+          assert.ok(owner && params[0] === owner);
+          return response([{}]);
+        }
+        if (sql.startsWith('UPDATE fighter_checkpoints')) {
+          assert.equal(params[0], savedFrame?.matchId);
+          assert.equal(params[2], savedFrame!.revision + 1);
+          savedFrame = params[3] as FighterCheckpoint;
+          return response([{}]);
+        }
+        throw Error('Unexpected checkpoint query');
+      },
+    })) as unknown as typeof pool.connect;
+    db.query.matchesHistory.findMany = (async () => []) as unknown as typeof originalFind;
+    await recoverOrphanMatches();
     db.transaction = (async (fn: (tx: unknown) => Promise<unknown>) => fn({
       insert: () => ({ values: (match: Record<string, unknown>) => {
+        if ('data' in match) {
+          savedFrame = match.data as FighterCheckpoint;
+          return;
+        }
+        savedFrame = settledFrame = undefined;
         savedMatch = match;
         return { onConflictDoNothing: () => ({ returning: async () => [match] }) };
       } }),
       execute: async () => response(savedMatch ? [savedMatch] : []),
       update: () => ({ set: (values: Record<string, unknown>) => ({
-        where: async () => { Object.assign(savedMatch!, values); },
+        where: async () => { settledFrame = savedFrame; Object.assign(savedMatch!, values); },
       }) }),
     })) as typeof db.transaction;
     for (const game of ['lexiduel', 'tideglass', ENERGY_GAME_ID, DUSK_GAME_ID] as const) {
@@ -330,6 +365,9 @@ async function main() {
               duel.handleForfeit(loser.socket, { matchId: id });
             }
             await new Promise<void>(resolve => setImmediate(resolve));
+            check(game + ' casual ' + reason + ' ' + winnerSeat + ' persists before settlement',
+              [settledFrame?.matchId, settledFrame?.completion?.reason, settledFrame?.completion?.winnerSeat],
+              [id, reason, winnerSeat]);
             check(game + ' casual ' + reason + ' ' + winnerSeat + ' records both health totals',
               [savedMatch?.scoreP1, savedMatch?.scoreP2, winner.result()?.you.score], [100, 100, 100]);
           }
@@ -354,6 +392,8 @@ async function main() {
     db.execute = originalExecute;
     db.transaction = originalTransaction;
     pool.query = originalQuery;
+    pool.connect = originalConnect;
+    db.query.matchesHistory.findMany = originalFind;
     await store.close();
     await pool.end();
   }

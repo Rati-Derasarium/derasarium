@@ -26,6 +26,8 @@ Each fighter starts with 100 health. A knockout ends the fight. At 90 seconds th
 
 The [shared simulation](../packages/shared/src/games/duskClash.ts) runs at 60 ticks per second. Online, [the server](../packages/server/src/matchmaking/duskPvp.ts) accepts sequenced controls from each seat's current socket. It waits for both players to sync before starting. A missed casual readiness deadline cancels play and refunds both stakes. The server computes outcomes and records results through the existing settlement and bracket services.
 
-Solo fights can be paused. The online clock continues through a brief disconnection. Rejoin the running match during the reconnect window to reclaim your fighter. Disconnecting clears held controls and buffered attacks. A full server restart uses the platform's interruption and tournament recovery rules. The current exchange is held in memory.
+Solo fights can be paused. The online clock continues through a brief disconnection. Rejoin the running match during the reconnect window to reclaim your fighter. Disconnecting clears held controls and buffered attacks.
+
+After a server restart, the fight pauses at the latest saved frame. Both players have 60 seconds to reconnect once the match is available. The same seats, health, movement, attacks and remaining time return. Controls from the old connection expire. If only one player returns to a started fight, the other loses by disconnect. If neither returns, or the fight never started, the usual cancellation or tournament retry rules apply. The server can finish a recorded result after a restart without charging another entry fee or awarding a second prize.
 
 The regression suite covers combat and authority in `scripts/dusk-clash-check.ts` and `scripts/dusk-authority-check.ts`. The isolated database checks cover socket ownership, no-shows, invites, rematches, settlement and bracket results.

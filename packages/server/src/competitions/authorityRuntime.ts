@@ -166,7 +166,7 @@ function resolveDirectPvpKind(gameId: string): DirectPvpKind {
 interface Run {
   id:string; instanceId:string; matchId:string; gameId:string; version:string; seed:number; pvpMode:boolean; pvpKind:DirectPvpKind; plugin:ServerGamePlugin<any>; players:Player[]; created:number; createdWallMs:number;
   bracketMatchId?:string; readyMs:number; capTicks:number;
-  rpsFence?:number;
+  checkpointFence?:number;
   startAt:number|null; deadline:number|null; startMono:number|null; ticks:number; snapshot:number;
   stopped:boolean; starting:boolean; leaseConfirmed:number; lastSnapshot:number; lastSnapshotPublished?:number;
   delivery:{generated:number;emitAttempts:number;backpressure:number;bytes:number;maxBytes:number;maxCreationToEmitMs:number;transports:Record<string,number>};
@@ -213,7 +213,7 @@ export class AuthorityRuntime {
   private leaseTimer:ReturnType<typeof setInterval>;
   private renewing=false;
   private recovering=false;
-  private rpsRestoring?:Promise<void>;
+  private restoringCheckpoints?:Promise<void>;
   private recoveryFailed=false;
   private catalogAt=0;
   private coinCatalogAt=0;
@@ -245,24 +245,33 @@ export class AuthorityRuntime {
     },1000);
     this.recoveryTimer.unref();
   }
+  /** Restore checkpointed PvP runs before generic recovery decides expired leases. */
   restoreRpsRuns(): Promise<void> {
-    if (this.closed || typeof this.store.expiredRpsRuns !== 'function') return Promise.resolve();
-    this.rpsRestoring ??= this.restoreExpiredRpsRuns().finally(() => { this.rpsRestoring = undefined; });
-    return this.rpsRestoring;
+    if (this.closed) return Promise.resolve();
+    this.restoringCheckpoints ??= this.restoreCheckpointedRuns().finally(() => { this.restoringCheckpoints = undefined; });
+    return this.restoringCheckpoints;
   }
-  private async restoreExpiredRpsRuns() {
-    for (const id of await this.store.expiredRpsRuns()) {
+  private async restoreCheckpointedRuns() {
+    if (typeof this.store.expiredRpsRuns === 'function') {
+      await this.restoreExpiredRuns(await this.store.expiredRpsRuns(), id => this.store.claimRpsRun(id));
+    }
+    if (typeof this.store.expiredFighterRuns === 'function') {
+      await this.restoreExpiredRuns(await this.store.expiredFighterRuns(), id => this.store.claimFighterRun(id));
+    }
+  }
+  private async restoreExpiredRuns(ids: string[], claim: AuthorityStore['claimRpsRun']) {
+    for (const id of ids) {
       if (this.closed) return;
       try {
-        const record = await this.store.claimRpsRun(id);
+        const record = await claim(id);
         if (!record || this.closed) continue;
         const previous = this.runs.get(record.bracketMatchId ? record.matchId : record.instanceId);
-        if (previous) this.retireRpsRun(previous);
+        if (previous) this.retireCheckpointedRun(previous);
         const run = this.installRun(record);
-        if (record.playable) await this.startRpsRun(run, record, true, record.timing);
+        if (record.playable) await this.startCheckpointedRun(run, record, true, record.timing);
         else await this.finish(run, 'TOURNAMENT_VOIDED', undefined, true);
       } catch (err) {
-        logger.warn('[authority] RPS run recovery delayed', err instanceof Error ? err.message : String(err));
+        logger.warn('[authority] Checkpointed run recovery delayed', err instanceof Error ? err.message : String(err));
       }
     }
   }
@@ -270,7 +279,7 @@ export class AuthorityRuntime {
     const key = r.bracketMatchId ? r.matchId : r.instanceId;
     if (this.runs.get(key) === r) this.runs.delete(key);
   }
-  private retireRpsRun(r: Run) {
+  private retireCheckpointedRun(r: Run) {
     r.stopped = true;
     clearInterval(r.timer);
     this.cleanupDirectPvp(r);
@@ -278,9 +287,9 @@ export class AuthorityRuntime {
   }
   private loseLease(r: Run, reason: 'LEASE_LOST' | 'LEASE_UNCERTAIN') {
     if (r.stopped) return;
-    if (r.rpsFence === undefined) void this.finish(r, reason, undefined, true);
+    if (r.checkpointFence === undefined) void this.finish(r, reason, undefined, true);
     else {
-      this.retireRpsRun(r);
+      this.retireCheckpointedRun(r);
       for (const p of r.players) p.socket?.emit('authority:error', { code: 'RESULT_PENDING_RECOVERY' });
     }
   }
@@ -580,31 +589,32 @@ export class AuthorityRuntime {
       p.state=isLoserForfeit?'FORFEITED':'COMPLETED';
       const score=p.pvpScore??0;
       const resultReason=isLoserForfeit?'FORFEIT':forfeiter?'OPPONENT_FORFEIT':reason.toUpperCase();
-      p.pending=p.pending.then(()=>this.store.result(r.id,p.sessionId,score,1,resultReason,playerPoints(r.gameId,score),r.rpsFence));
+      p.pending=p.pending.then(()=>this.store.result(r.id,p.sessionId,score,1,resultReason,playerPoints(r.gameId,score),r.checkpointFence));
     }
     await this.finish(r,`PVP_${reason.toUpperCase()}`,forfeiter,false);
   }
-  private installRun({ rps, ...record }: AuthorityRunRecord): Run {
+  private installRun({ rps, fighter, ...record }: AuthorityRunRecord): Run {
     const plugin=getServerGamePlugin(record.gameId);
-    if(!plugin || rps && plugin.authorityVersion !== record.version)throw Error('AUTHORITY_UNSUPPORTED');
+    if(!plugin || (rps || fighter) && plugin.authorityVersion !== record.version)throw Error('AUTHORITY_UNSUPPORTED');
     const pvpKind=resolveDirectPvpKind(record.gameId);
     const pvpMode=pvpKind!=='none';
     const now=performance.now();
     // Match history carries the public seed. Generate the clues from an
     // independent server-only seed for each attempt, including draw replays.
     const gameSeed=record.gameId==='competitive-sudoku'?randomInt(1,2147483647):record.seed;
-    const r:Run={...record,capTicks:record.capTicks??this.options.capTicks??defaultAuthorityCapTicks(record.gameId),gameId:record.gameId,version:record.version,seed:record.seed,pvpMode,pvpKind,plugin,rpsFence:rps?.fence,players:record.sessions.map(s=>{
+    const r:Run={...record,capTicks:record.capTicks??this.options.capTicks??defaultAuthorityCapTicks(record.gameId),gameId:record.gameId,version:record.version,seed:record.seed,pvpMode,pvpKind,plugin,checkpointFence:(rps ?? fighter)?.fence,players:record.sessions.map(s=>{
       const sock=this.resolvePlayerSocket(record.instanceId,s.userId);
       return { ...s,username:sock?.data.username??s.userId,state:'CREATED',gameState:pvpMode?null:plugin.createState(gameSeed),disconnectedAt:now,snapshots:new Map(),snapshotSeq:0,pending:Promise.resolve() };
     }),created:now,createdWallMs:Date.now(),startAt:null,deadline:null,startMono:null,ticks:0,snapshot:0,stopped:false,starting:false,leaseConfirmed:now,lastSnapshot:now,delivery:{generated:0,emitAttempts:0,backpressure:0,bytes:0,maxBytes:0,maxCreationToEmitMs:0,transports:{}},metrics:{activeLeaseMaxMs:0,waitingLeaseMaxMs:0,finalizingLeaseMaxMs:0,maxSnapshotGapMs:0,controls:0,maxTickMs:0,startMs:0,snapshotMs:0,maxSnapshotMs:0,snapshots:0,bindMaxMs:0,resultWriteMaxMs:0},timer:null!};
     this.runs.set(record.bracketMatchId?record.matchId:record.instanceId,r);
     return r;
   }
-  private async startRpsRun(r: Run, record: AuthorityRunRecord, recovering = false, timing?: { startAt: number; deadline: number } | null) {
-    const data = record.rps;
-    if (!data) throw Error('RPS_CHECKPOINT_MISSING');
+  private async startCheckpointedRun(r: Run, record: AuthorityRunRecord, recovering = false, timing?: { startAt: number; deadline: number } | null) {
+    const data = record.rps ?? record.fighter;
+    if (!data) throw Error('AUTHORITY_CHECKPOINT_MISSING');
+    const durationMs = record.rps ? RPS_MAX_DURATION_MS : r.gameId === DUSK_GAME_ID ? DUSK_DURATION_MS : ENERGY_DURATION_MS;
     try {
-      const active = timing ?? await this.store.activateDirectRun(r.id, RPS_MAX_DURATION_MS + 60_000, data.fence);
+      const active = timing ?? await this.store.activateDirectRun(r.id, durationMs + 60_000, data.fence);
       await this.resolvePlayerUsernames(r);
       if (r.stopped || this.closed) return r;
       Object.assign(r, active);
@@ -624,25 +634,8 @@ export class AuthorityRuntime {
       }
       r.timer = setInterval(() => this.tick(r), 250);
       r.timer.unref();
-      rpsPvpRuntime.startSession({
-        matchId: r.matchId,
-        p1: { userId: p1.userId, socket: p1.socket },
-        p2: { userId: p2.userId, socket: p2.socket },
-        checkpoint: data.checkpoint,
-        recovering,
-        save: async checkpoint => {
-          try { await this.store.saveRpsRun(r.id, data.fence, checkpoint); }
-          catch (err) {
-            if (err instanceof Error && ['AUTHORITY_FENCED', 'RPS_CHECKPOINT_FENCED', 'RPS_RUN_STATE'].includes(err.message)) this.loseLease(r, 'LEASE_LOST');
-            throw err;
-          }
-        },
-        onComplete: ({ winnerSeat, scoreP1, scoreP2, reason }) => {
-          if (reason === 'inactivity') return this.finish(r, 'RPS_BOTH_INACTIVE', undefined, true);
-          if (reason === 'disconnect' && !winnerSeat) return this.finish(r, 'BOTH_DISCONNECTED', undefined, true);
-          return this.finishDirectPvpScore(r, winnerSeat, scoreP1, scoreP2, reason);
-        },
-      });
+      if (record.fighter) this.startFighterSession(r, record.fighter, recovering);
+      else if (record.rps) this.startRpsSession(r, record.rps, recovering);
     } catch (err) {
       if (err instanceof Error && err.message === 'CAPTURE_FAILED') {
         await this.finish(r, 'START_FAILED', undefined, true);
@@ -653,12 +646,61 @@ export class AuthorityRuntime {
     }
     return r;
   }
+  private startRpsSession(r: Run, data: NonNullable<AuthorityRunRecord['rps']>, recovering: boolean) {
+    const [p1, p2] = r.players;
+    rpsPvpRuntime.startSession({
+      matchId: r.matchId,
+      p1: { userId: p1.userId, socket: p1.socket },
+      p2: { userId: p2.userId, socket: p2.socket },
+      checkpoint: data.checkpoint,
+      recovering,
+      save: async checkpoint => {
+        try { await this.store.saveRpsRun(r.id, data.fence, checkpoint); }
+        catch (err) {
+          if (err instanceof Error && ['AUTHORITY_FENCED', 'RPS_CHECKPOINT_FENCED', 'RPS_RUN_STATE'].includes(err.message)) this.loseLease(r, 'LEASE_LOST');
+          throw err;
+        }
+      },
+      onComplete: ({ winnerSeat, scoreP1, scoreP2, reason }) => {
+        if (reason === 'inactivity') return this.finish(r, 'RPS_BOTH_INACTIVE', undefined, true);
+        if (reason === 'disconnect' && !winnerSeat) return this.finish(r, 'BOTH_DISCONNECTED', undefined, true);
+        return this.finishDirectPvpScore(r, winnerSeat, scoreP1, scoreP2, reason);
+      },
+    });
+  }
+  private startFighterSession(r: Run, data?: AuthorityRunRecord['fighter'], recovering = false) {
+    const dusk = r.gameId === DUSK_GAME_ID;
+    const runtime = dusk ? duskPvpRuntime : energyPvpRuntime;
+    const [p1, p2] = r.players;
+    runtime.startSession({
+      matchId: r.matchId,
+      seed: r.seed,
+      p1: { userId: p1.userId, socket: p1.socket },
+      p2: { userId: p2.userId, socket: p2.socket },
+      ...(dusk ? { readyTimeoutMs: r.bracketMatchId ? r.readyMs : this.options.readyMs ?? r.readyMs } : {}),
+      onNoShow: () => this.finish(r, dusk ? 'DUSK_READY_EXPIRED' : 'ENERGY_READY_EXPIRED', undefined, true),
+      checkpoint: data?.checkpoint,
+      recovering,
+      save: data && (async checkpoint => {
+        try { await this.store.saveFighterRun(r.id, data.fence, checkpoint); }
+        catch (err) {
+          if (err instanceof Error && ['AUTHORITY_FENCED', 'FIGHTER_CHECKPOINT_FENCED', 'FIGHTER_RUN_STATE'].includes(err.message)) this.loseLease(r, 'LEASE_LOST');
+          throw err;
+        }
+      }),
+      onComplete: ({ winnerSeat, scoreP1, scoreP2, reason }) => {
+        if (reason === 'inactivity') return this.finish(r, dusk ? 'DUSK_BOTH_INACTIVE' : 'ENERGY_BOTH_INACTIVE', undefined, true);
+        if (reason === 'disconnect' && !winnerSeat) return this.finish(r, 'BOTH_DISCONNECTED', undefined, true);
+        return this.finishDirectPvpScore(r, winnerSeat, scoreP1, scoreP2, reason);
+      },
+    });
+  }
   async create(instanceId:string,bracketMatchId?:string) {
     const record=await this.store.create(instanceId,this.options.capTicks,this.options.seedFactory?.(),bracketMatchId);
     if(this.closed)throw Error('AUTHORITY_CLOSED'); // The durable lease expires to the next owner.
     const r=this.installRun(record);
     const {pvpMode,pvpKind}=r;
-    if(pvpKind===RPS_GAME_ID)return this.startRpsRun(r,record);
+    if(pvpKind===RPS_GAME_ID || record.fighter)return this.startCheckpointedRun(r,record);
     if(pvpMode){
       await this.resolvePlayerUsernames(r);
       for(const p of r.players){
@@ -757,21 +799,7 @@ export class AuthorityRuntime {
           onUnavailable:()=>this.finish(r,'TIDEGLASS_CHART_UNAVAILABLE',undefined,true),
         });
       }else if(realtime){
-        realtime.startSession({
-          matchId:r.matchId,
-          seed:record.seed,
-          p1:{userId:p1.userId,socket:p1.socket},
-          p2:{userId:p2.userId,socket:p2.socket},
-          ...(pvpKind === DUSK_GAME_ID ? {
-            readyTimeoutMs: r.bracketMatchId ? r.readyMs : this.options.readyMs ?? r.readyMs,
-            onNoShow: () => this.finish(r, 'DUSK_READY_EXPIRED', undefined, true),
-          } : {}),
-          onComplete:({winnerSeat,scoreP1,scoreP2,reason})=>{
-            if(reason==='inactivity')return this.finish(r,pvpKind===DUSK_GAME_ID?'DUSK_BOTH_INACTIVE':'ENERGY_BOTH_INACTIVE',undefined,true);
-            if(reason==='disconnect'&&!winnerSeat)return this.finish(r,'BOTH_DISCONNECTED',undefined,true);
-            return this.finishDirectPvpScore(r,winnerSeat,scoreP1,scoreP2,reason);
-          },
-        });
+        this.startFighterSession(r);
       }else if(pvpKind==='memory-heist'){
         memoryHeistPvpRuntime.startSession({
           suddenDeath:Boolean(r.bracketMatchId),
@@ -823,6 +851,8 @@ export class AuthorityRuntime {
     if(now-r.leaseConfirmed>1900) { logger.warn('[authority] lease acknowledgement age ms',Math.round(now-r.leaseConfirmed)); this.loseLease(r,'LEASE_UNCERTAIN'); return; }
     if(r.pvpMode){
       if (r.pvpKind === RPS_GAME_ID && rpsPvpRuntime.isRecovering(r.matchId)) return;
+      if (r.pvpKind === ENERGY_GAME_ID && energyPvpRuntime.isRecovering(r.matchId)) return;
+      if (r.pvpKind === DUSK_GAME_ID && duskPvpRuntime.isRecovering(r.matchId)) return;
       const graceMs=this.options.reconnectMs??15000;
       const disconnected=r.players.filter(p=>!p.socket?.connected);
       if(disconnected.length===2&&disconnected.every(p=>p.disconnectedAt!==null&&now-p.disconnectedAt>graceMs)){
@@ -914,7 +944,7 @@ export class AuthorityRuntime {
       await Promise.all(r.players.map(p=>p.pending));
       receiptWaitMs=performance.now()-receiptsStarted;
       const decisionStarted=performance.now();
-      const outcome=await this.store.decide(r.id,reason,forfeitUser,systemVoid,false,false,r.rpsFence);
+      const outcome=await this.store.decide(r.id,reason,forfeitUser,systemVoid,false,false,r.checkpointFence);
       resolvedOutcomeStatus=outcome.status;
       decisionAndApplyMs=performance.now()-decisionStarted;
       const notificationStarted=performance.now();

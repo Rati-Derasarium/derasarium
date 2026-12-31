@@ -1,8 +1,10 @@
 import { performance } from "node:perf_hooks";
+import { parseFighterCheckpoint, type FighterCheckpoint } from "./fighterCheckpoint";
 import type { MatchResolvedPayload } from "@derasarium/shared";
 import { logger } from "../utils/safeLogger";
 import type { MatchmakingSocket } from "./socketAuth";
 
+const RECOVERY_MS = 60_000;
 const START_GRACE_MS = 2_400;
 const INPUT_TTL_MS = 500;
 const RECEIPT_TTL_MS = 5 * 60_000;
@@ -13,8 +15,8 @@ type SeatIndex = 0 | 1;
 type Reason = "completed" | "forfeit" | "disconnect" | "inactivity";
 type DuelInputPayload<Input> = DuelSyncPayload & { seq: number; input: Input };
 type DuelSyncPayload = { matchId: string };
-type DuelState = { tick: number; done: boolean; fighters: [{ hp: number }, { hp: number }] };
-type DuelStatePayload<State> = DuelSyncPayload & { seq: number; seat: SeatIndex; state: State };
+type DuelState = FighterCheckpoint["state"];
+type DuelStatePayload<State> = DuelSyncPayload & { recovering?: boolean; seq: number; seat: SeatIndex; state: State };
 type DuelEndedPayload<State> = DuelStatePayload<State> & {
   outcome: "win" | "loss" | "tie";
   winnerId: string | null;
@@ -56,7 +58,23 @@ export type RealtimeMatchCompletion = {
   scoreP2: number;
   reason: Reason;
 };
+type SavedFrame = {
+  row: FighterCheckpoint;
+  controllers: (MatchmakingSocket | undefined)[];
+  sequences: number[];
+};
+type Persistence = {
+  save: (row: FighterCheckpoint) => Promise<void>;
+  committed: SavedFrame;
+  pending?: SavedFrame;
+  writing?: Promise<void>;
+  draining?: boolean;
+  stalledAt?: number;
+};
 type Session<Input, State> = {
+  storage?: Persistence;
+  returning: boolean;
+  terminal: boolean;
   matchId: string;
   seats: [Seat<Input>, Seat<Input>];
   state: State;
@@ -84,6 +102,7 @@ function bufferButton(queue: boolean[], applied: boolean, next: boolean): void {
 export class RealtimeDuelRuntime<Input extends object, State extends DuelState> {
   private readonly sessions = new Map<string, Session<Input, State>>();
   private readonly receipts = new Map<string, Map<string, Receipt<State>>>();
+  private listening = true;
   private readonly tickMs: number;
   private readonly finalTick: number;
 
@@ -113,6 +132,17 @@ export class RealtimeDuelRuntime<Input extends object, State extends DuelState> 
     return gameId === this.game.gameId;
   }
 
+  public setListening(value: boolean): void {
+    this.listening = value;
+    for (const session of this.sessions.values()) {
+      if (session.returning) session.readyDeadline = value ? this.clock() + RECOVERY_MS : Infinity;
+    }
+  }
+
+  public isRecovering(matchId: string) {
+    return !!this.sessions.get(matchId)?.returning;
+  }
+
   public startSession(params: {
     matchId: string;
     seed: number;
@@ -121,22 +151,42 @@ export class RealtimeDuelRuntime<Input extends object, State extends DuelState> 
     onComplete: Session<Input, State>["onComplete"];
     onNoShow?: Session<Input, State>["onNoShow"];
     readyTimeoutMs?: number;
+    checkpoint?: FighterCheckpoint;
+    recovering?: boolean;
+    save?: Persistence["save"];
   }): boolean {
     if (this.sessions.has(params.matchId)) return false;
 
     const now = this.clock();
     const readyTimeoutMs = params.readyTimeoutMs ?? this.game.readyTimeoutMs;
+    const row = params.checkpoint && parseFighterCheckpoint(
+      params.checkpoint, this.game.gameId, params.matchId, params.seed, params.p1.userId, params.p2.userId,
+    );
+    if (Boolean(row) !== Boolean(params.save) || (params.recovering && !row)) throw Error("FIGHTER_STORAGE_REQUIRED");
+    const returning = !!params.recovering;
+    if (returning) this.receipts.delete(params.matchId);
     const session: Session<Input, State> = {
+      storage: row && params.save ? {
+        save: params.save, committed: { row, controllers: [], sequences: [] },
+      } : undefined,
+      returning,
+      terminal: false,
       matchId: params.matchId,
       seats: [this.makeSeat(params.p1, 0), this.makeSeat(params.p2, 1)],
-      state: this.game.create(params.seed),
-      startsAt: readyTimeoutMs === undefined ? now + START_GRACE_MS : null,
-      readyDeadline: now + (readyTimeoutMs ?? START_GRACE_MS),
+      state: row ? structuredClone(row.state) as State : this.game.create(params.seed),
+      startsAt: !returning && readyTimeoutMs === undefined ? now + START_GRACE_MS : null,
+      readyDeadline: returning ? (this.listening ? now + RECOVERY_MS : Infinity) : now + (readyTimeoutMs ?? START_GRACE_MS),
       onNoShow: params.onNoShow,
-      lastBroadcastTick: 0,
+      lastBroadcastTick: row?.state.tick ?? 0,
       onComplete: params.onComplete,
     };
     this.sessions.set(session.matchId, session);
+    if (row) for (const seat of session.seats) seat.acted = row.acted[seat.index];
+    if (row?.completion || row?.noShow) {
+      session.terminal = true;
+      this.publishTerminal(session, row.completion);
+      return true;
+    }
     session.timer = setInterval(() => this.advance(session, this.clock()), this.tickMs);
     session.timer.unref();
     this.broadcast(session, true);
@@ -166,8 +216,35 @@ export class RealtimeDuelRuntime<Input extends object, State extends DuelState> 
     return seat.applied;
   }
 
+  // A booted session waits for fresh, authenticated controllers. Neither
+  // socket attachment alone nor wall time while the API is down counts.
+  private expireRecovery(session: Session<Input, State>, now: number) {
+    // Both players checked in before the deadline. Wait for the durable
+    // start to finish, even if the database stalls across that deadline.
+    if (now < session.readyDeadline || !this.listening || session.storage?.writing) return;
+    if (!session.storage?.committed.row.started) return this.noShow(session);
+    const present = session.seats.filter(seat => seat.ready && seat.socket?.connected);
+    this.finish(session, present.length === 1 ? present[0] : null, "disconnect", now);
+  }
+
+  private resumeIfReady(session: Session<Input, State>): boolean {
+    if (!this.listening || !session.seats.every(player => player.ready && player.socket?.connected)) return false;
+    const store = session.storage!;
+    if (!store.committed.row.started) {
+      // Stay paused, including controls and forfeits, until the first start
+      // commits. Repeated syncs must not enqueue additional starts.
+      if (!store.writing) this.enqueue(session);
+      return false;
+    }
+    session.returning = false;
+    session.startsAt = this.clock() - session.state.tick * this.tickMs;
+    this.broadcast(session, true);
+    return true;
+  }
+
   private advance(session: Session<Input, State>, now: number): void {
-    if (this.sessions.get(session.matchId) !== session) return;
+    if (this.sessions.get(session.matchId) !== session || session.terminal || session.storage?.stalledAt !== undefined) return;
+    if (session.returning) return this.expireRecovery(session, now);
     const { startsAt } = session;
     if (startsAt === null) {
       if (now >= session.readyDeadline) this.noShow(session);
@@ -189,17 +266,98 @@ export class RealtimeDuelRuntime<Input extends object, State extends DuelState> 
       this.finish(session, winner, inactive ? "inactivity" : "completed", now);
     } else if (session.state.tick - session.lastBroadcastTick >= 3) {
       session.lastBroadcastTick = session.state.tick;
-      this.broadcast(session, false);
+      if (session.storage) this.enqueue(session);
+      else this.broadcast(session, false);
     }
   }
 
+  // At most one transaction in flight and one pending frame per duel. We
+  // can skip intermediate frames, never an already published state or result.
+  private enqueue(session: Session<Input, State>, completion: RealtimeMatchCompletion | null = null) {
+    const store = session.storage!;
+    const [a, b] = session.seats;
+    store.pending = {
+      row: {
+        ...store.committed.row,
+        state: structuredClone(session.state),
+        acted: [a.acted, b.acted],
+        started: !session.terminal || !!completion,
+        queueReady: [true, true],
+        noShow: session.terminal && !completion,
+        completion,
+      },
+      controllers: [a.socket, b.socket],
+      sequences: [a.seq, b.seq],
+    };
+    if (store.writing) return;
+    store.writing = this.writeFrames(session, store);
+  }
+
+  private async writeFrames(session: Session<Input, State>, store: Persistence) {
+    const live = () => this.sessions.get(session.matchId) === session;
+    try {
+      while (store.pending && (live() || store.draining)) {
+        const frame = store.pending;
+        store.pending = undefined;
+        frame.row.revision = store.committed.row.revision + 1;
+        for (;;) {
+          try {
+            await store.save(frame.row);
+            break;
+          } catch {
+            if (!live() || store.draining) return;
+            // Retry this exact revision even if the connection failed after COMMIT.
+            store.stalledAt ??= this.clock();
+            logger.warn("[" + this.game.gameId + "] Checkpoint pending, holding publication");
+            await new Promise<void>(resolve => setTimeout(resolve, 1000).unref());
+            if (!live() && !store.draining) return;
+          }
+        }
+        store.committed = frame;
+        if (!live()) continue;
+        if (store.stalledAt !== undefined) {
+          if (session.startsAt !== null) session.startsAt += this.clock() - store.stalledAt;
+          store.stalledAt = undefined;
+        }
+        if (frame.row.completion || frame.row.noShow) this.publishTerminal(session, frame.row.completion);
+        else if (session.returning) {
+          // No controls were accepted during the write. A replacement
+          // controller still needs a fresh sync before play can resume.
+          frame.controllers = [];
+          this.resumeIfReady(session);
+        } else if (!session.terminal) this.broadcast(session, false);
+      }
+    } finally {
+      store.writing = undefined;
+    }
+  }
+
+  public async flush() {
+    await Promise.all([...this.sessions.values()].map(async session => {
+      const store = session.storage;
+      if (!store?.writing) return;
+      store.draining = true;
+      try { await store.writing; }
+      finally { store.draining = false; }
+    }));
+  }
+
   private snapshot(session: Session<Input, State>, seat: Seat<Input>): DuelStatePayload<State> {
-    return { matchId: session.matchId, seat: seat.index, state: structuredClone(session.state), seq: seat.seq };
+    const frame = session.storage?.committed;
+    return {
+      matchId: session.matchId, seat: seat.index,
+      state: structuredClone(frame?.row.state ?? session.state) as State,
+      seq: frame ? (frame.controllers[seat.index] === seat.socket ? frame.sequences[seat.index] ?? -1 : -1) : seat.seq,
+      ...(session.returning ? { recovering: true } : {}),
+    };
   }
 
   private emitState(session: Session<Input, State>, seat: Seat<Input>, reliable: boolean): void {
     const socket = seat.socket;
-    if (!socket?.connected) return;
+    if (!socket?.connected || session.terminal) return;
+    // Wait for a new controller's first committed frame after a live handover.
+    const frame = session.storage?.committed;
+    if (frame?.controllers.length && frame.controllers[seat.index] !== socket) return;
     const transport = reliable ? socket : socket.volatile;
     this.game.emitState(transport, this.snapshot(session, seat));
   }
@@ -230,7 +388,7 @@ export class RealtimeDuelRuntime<Input extends object, State extends DuelState> 
     if (payload.seq <= seat.seq) return false;
     const now = this.clock();
     this.advance(session, now);
-    if (session.startsAt === null || !this.sessions.has(session.matchId)) return false;
+    if (session.terminal || session.storage?.stalledAt !== undefined || session.startsAt === null || !this.sessions.has(session.matchId)) return false;
 
     seat.seq = payload.seq;
     seat.inputAt = now;
@@ -248,13 +406,25 @@ export class RealtimeDuelRuntime<Input extends object, State extends DuelState> 
     }
     const { session, seat } = controller;
     const now = this.clock();
+    if (session.terminal) return false;
+    if (session.returning) {
+      if (!this.listening || now >= session.readyDeadline) {
+        this.expireRecovery(session, now);
+        return false;
+      }
+      seat.ready = true;
+      if (!this.resumeIfReady(session)) this.emitState(session, seat, true);
+      return true;
+    }
     if (session.startsAt === null && now >= session.readyDeadline) {
       this.noShow(session);
       return false;
     }
     seat.ready = true;
     if (session.seats.every(player => player.ready && player.socket?.connected)) {
+      const starting = session.startsAt === null || session.startsAt > now;
       session.startsAt = Math.min(session.startsAt ?? now, now);
+      if (session.storage && starting) this.enqueue(session);
     }
     this.advance(session, now);
     if (this.sessions.has(session.matchId)) this.emitState(session, seat, true);
@@ -267,7 +437,7 @@ export class RealtimeDuelRuntime<Input extends object, State extends DuelState> 
     const { session, seat } = controller;
     const now = this.clock();
     this.advance(session, now);
-    if (session.startsAt === null) return;
+    if (session.terminal || session.startsAt === null) return;
     this.finish(session, session.seats[1 - seat.index], "forfeit", now);
   }
 
@@ -302,7 +472,7 @@ export class RealtimeDuelRuntime<Input extends object, State extends DuelState> 
   public forfeitByDisconnect(matchId: string, userId: string): boolean {
     const session = this.sessions.get(matchId);
     const seat = session?.seats.find(player => player.userId === userId);
-    if (!session || !seat || seat.socket?.connected) return false;
+    if (!session || !seat || seat.socket?.connected || session.returning || session.terminal) return false;
 
     if (session.startsAt === null) {
       this.noShow(session);
@@ -339,9 +509,28 @@ export class RealtimeDuelRuntime<Input extends object, State extends DuelState> 
   }
 
   private finish(session: Session<Input, State>, winner: Seat<Input> | null, reason: Reason, now: number): void {
-    if (this.sessions.get(session.matchId) !== session) return;
-    this.cleanupSession(session.matchId);
+    if (this.sessions.get(session.matchId) !== session || session.terminal) return;
+    session.terminal = true;
+    session.returning = false;
     session.state.done = true;
+    const [p1, p2] = session.state.fighters;
+    const completion: RealtimeMatchCompletion = {
+      winnerSeat: winner === null ? null : winner.index === 0 ? "p1" : "p2",
+      scoreP1: p1.hp, scoreP2: p2.hp, reason,
+    };
+    if (session.storage) this.enqueue(session, completion);
+    else this.publishTerminal(session, completion, now);
+  }
+
+  private publishTerminal(session: Session<Input, State>, completion: RealtimeMatchCompletion | null, now = this.clock()) {
+    this.cleanupSession(session.matchId);
+    if (!completion) {
+      if (session.onNoShow) this.notify(session.onNoShow);
+      return;
+    }
+    session.returning = false;
+    const { winnerSeat, reason } = completion;
+    const winner = winnerSeat === null ? null : session.seats[winnerSeat === "p1" ? 0 : 1];
     if (this.receipts.size >= MAX_RECEIPTS) {
       const oldest = this.receipts.keys().next();
       if (!oldest.done) this.receipts.delete(oldest.value);
@@ -359,20 +548,14 @@ export class RealtimeDuelRuntime<Input extends object, State extends DuelState> 
       reports.set(seat.userId, { ended, expiresAt: now + RECEIPT_TTL_MS });
       if (seat.socket?.connected) this.game.emitEnded(seat.socket, ended);
     }
-    const [p1, p2] = session.state.fighters;
-    const completion: RealtimeMatchCompletion = {
-      winnerSeat: winner === null ? null : winner.index === 0 ? "p1" : "p2",
-      scoreP1: p1.hp,
-      scoreP2: p2.hp,
-      reason,
-    };
     this.notify(() => session.onComplete(completion));
   }
 
   private noShow(session: Session<Input, State>): void {
-    if (this.sessions.get(session.matchId) !== session) return;
-    this.cleanupSession(session.matchId);
-    if (session.onNoShow) this.notify(session.onNoShow);
+    if (this.sessions.get(session.matchId) !== session || session.terminal) return;
+    session.terminal = true;
+    if (session.storage) this.enqueue(session);
+    else this.publishTerminal(session, null);
   }
 
   private notify(callback: () => void | Promise<void>): void {

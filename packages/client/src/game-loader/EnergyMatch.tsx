@@ -37,7 +37,7 @@ export function EnergyMatch({
   const seq = useRef(0)
   const [confirm, setConfirm] = useState(false)
   const frame = ended?.matchId === matchId ? ended : state?.matchId === matchId ? state : null
-  const playing = connected && !locked && !ended && !!frame
+  const playing = connected && !locked && !ended && !!frame && !frame.recovering
   const live = useRef(false)
   useLayoutEffect(() => {
     let last = 0,
@@ -65,6 +65,10 @@ export function EnergyMatch({
   useLayoutEffect(() => {
     if (!connected || locked || ended) return
     onSync(matchId)
+    const timer = window.setInterval(() => {
+      if (!live.current) onSync(matchId)
+    }, 1800)
+    return () => window.clearInterval(timer)
   }, [matchId, connected, locked, ended, onSync])
   useLayoutEffect(() => {
     const view = arena.current!
@@ -74,7 +78,7 @@ export function EnergyMatch({
       seq.current = Math.max(seq.current, frame.seq)
       view.show(frame.state, frame.seat, opponentUsername)
     }
-    if (!playing) view.panel.textContent = ended ? 'Duel complete' : connected ? 'Waiting for both fighters…' : 'Reconnecting…'
+    if (!playing) view.panel.textContent = ended ? 'Duel complete' : !connected ? 'Reconnecting…' : frame?.recovering ? 'Fight paused. Waiting for your opponent to reconnect…' : 'Waiting for both fighters…'
   }, [frame, opponentUsername, playing, ended, connected])
   return (
     <div className="ef-stage">
