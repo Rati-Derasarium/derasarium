@@ -187,11 +187,12 @@ const missingMigrations = migrations
   .map((m) => `packages/server/drizzle/${m.tag}.sql`)
   .filter((p) => !existsSync(path.join(root, p)));
 check(
-  "Historical migrations 0000-0024 remain intact (count=26, head=0025_joker_checkpoints)",
-  migrations.length === 26 &&
+  "Historical migrations 0000-0025 remain intact (count=27, head=0026_rps_checkpoints)",
+  migrations.length === 27 &&
     migrations[23]?.tag === "0023_partner_referrals_and_commissions" &&
     migrations[24]?.tag === "0024_social_identities" &&
-    expectedHead === "0025_joker_checkpoints" &&
+    migrations[25]?.tag === "0025_joker_checkpoints" &&
+    expectedHead === "0026_rps_checkpoints" &&
     missingMigrations.length === 0,
   `count=${migrations.length}, head=${expectedHead}, missing=${missingMigrations.length}`,
 );

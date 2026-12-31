@@ -356,7 +356,12 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
     flushRevealRef.current=()=>{const kind=pendingRevealRef.current;if(kind)commitReveal(kind)}
     socket.on('competition:matched',p=>{
       if(complete||exitedRef.current)return
-      if((p.gameId==='tideglass'||p.gameId==='rock-paper-scissors')&&p.matchId===pvpMatchIdRef.current)return
+      if(p.gameId==='rock-paper-scissors'&&p.matchId===pvpMatchIdRef.current){
+        pendingRecovery=false
+        if(!pendingRevealRef.current)setActive(true)
+        return
+      }
+      if(p.gameId==='tideglass'&&p.matchId===pvpMatchIdRef.current)return
       clearRevealHold()
       pvpActiveRef.current=true
       pvpMatchIdRef.current=p.matchId
@@ -597,7 +602,12 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
         if(ctx&&(!towerFrame||!paintTower(ctx,{...towerFrame,score:p.yourScore}))) renderer.render(ctx)
       }
     })
-    socket.on('disconnect',()=>{if(isSudoku)snapshot=null;setSocketConnected(false);neutral();setPrismPlaying(false);setActive(false);if(!complete)say('reconnecting')})
+    socket.on('disconnect',()=>{
+      if(gameId==='rock-paper-scissors'&&pvpMatchIdRef.current&&!complete){
+        setRpsState(null)
+        pendingRecovery=true
+      }
+      if(isSudoku)snapshot=null;setSocketConnected(false);neutral();setPrismPlaying(false);setActive(false);if(!complete)say('reconnecting')})
     socket.on('connect_error',error=>say(authFailure??(error.message==='unauthorized'?`errors.${resolveCompetitionErrorReason('signIn',currencyRef.current)}`:'connectionError')))
     sendSudoku.current = isSudoku ? (frame, cell, digit) => {
       if (complete || exitedRef.current || !socket.connected || document.hidden || !binding.current
@@ -733,7 +743,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
     }
     triggerSend.current = sendControls
     const send=setInterval(sendControls,isSudoku?250:prismRenderer?20:50)
-    const retry=setInterval(()=>{if(pendingRecovery&&!binding.current&&!pvpActiveRef.current&&!complete&&socket.connected&&instanceId)socket.emit('authority:resume',{instanceId})},1500)
+    const retry=setInterval(()=>{if(pendingRecovery&&!binding.current&&(!pvpActiveRef.current||gameId==='rock-paper-scissors')&&!complete&&socket.connected&&instanceId)socket.emit('authority:resume',{instanceId})},1500)
     const neutral=()=>{movePulses.current={moveUp:false,moveDown:false,moveLeft:false,moveRight:false};prismUi?.clear();pendingChessMove.current={};pendingC4Move.current={};pendingChkMove.current={};dropPulse.current=false}
     const visibility=()=>{
       if (isSudoku) setSudokuHidden(document.hidden)

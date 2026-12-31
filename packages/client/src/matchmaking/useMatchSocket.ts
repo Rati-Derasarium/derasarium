@@ -242,7 +242,7 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
     const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io(API_URL, {
       withCredentials: true,
       reconnection: true,
-      reconnectionAttempts: 8,
+      reconnectionAttempts: gameId === 'rock-paper-scissors' ? 40 : 8,
       reconnectionDelay: 500,
       reconnectionDelayMax: 4_000,
       autoConnect: false,
@@ -797,6 +797,7 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
     socket.on('disconnect', (reason) => {
       matchBound = false
       restoringMatchId = null
+      if (gameId === 'rock-paper-scissors') setRpsState(null)
       if (intentionalDisconnectRef.current || reason === 'io client disconnect') {
         setConnectionState('closed')
         return

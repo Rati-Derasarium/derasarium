@@ -13,7 +13,7 @@ Follow the [Command Center cutover and recovery procedure](COMMAND_CENTER.md) be
 - **Vercel Production Auto-Deploy is OFF:** `packages/client/vercel.json` sets `"git": { "deploymentEnabled": { "main": false } }`. Pushing to `main` does **not** auto-deploy Production.
 - **Render staging** currently has automatic deployment enabled on the connected service. The blueprint sets `autoDeploy: false` for future provisioning. Check the actual staging service and matching commit before triggering a build.
 - **Real Money Hard-Disabled:** All `REAL_MONEY_*` switches must remain `false` (or unset) until external legal, payment-provider, and Production-isolation gates in [`LEGAL_REVIEW_REQUIRED.md`](LEGAL_REVIEW_REQUIRED.md) are formally closed.
-- **Startup Migration Identity Guard:** The server refuses to start if `drizzle.__drizzle_migrations` does not match all **26** expected migrations (`0000_early_marrow` → `0025_joker_checkpoints`) by exact SHA-256 hash.
+- **Startup Migration Identity Guard:** The server refuses to start if `drizzle.__drizzle_migrations` does not match all **27** expected migrations (`0000_early_marrow` → `0026_rps_checkpoints`) by exact SHA-256 hash.
 
 ---
 
@@ -65,7 +65,9 @@ Follow the [Command Center cutover and recovery procedure](COMMAND_CENTER.md) be
 
 For the first deployment of `0025_joker_checkpoints`, drain existing Joker games before restarting the API. Older servers hold deals only in memory. Run one API instance and keep the signing key stable across restarts so guest tickets and sessions remain valid. Treat both checkpoint tables as private server data. Never grant browser roles access to saved hands.
 
-Before deploying any schema change (including `0025_joker_checkpoints`) to staging or Production:
+Drain any live Rock Paper Scissors matches before the first 0026 rollout. Old processes cannot checkpoint their rounds. Keep a single casual server owner, stable guest signing keys and server-only access to both RPS tables.
+
+Before deploying any schema change (including `0026_rps_checkpoints`) to staging or Production:
 
 1. **Take a verified database backup** (provider snapshot + `pg_dump` verified against an isolated restore).
 2. **Confirm zero active authority runs or open reservations** through **Command Center → Infrastructure → Service health** and the database reservation check.
@@ -75,7 +77,7 @@ Before deploying any schema change (including `0025_joker_checkpoints`) to stagi
    ```
 4. **Verify migration identity & health** immediately after deploy:
    - `GET /api/health` returns `ok: true`, `database: "connected"`, `migrations: "match"`, and `commercial.moneyEnabled: false`.
-   - `GET /api/admin/operations` confirms `expectedCount: 26`, `appliedCount: 26`, `expectedHead: "0025_joker_checkpoints"`.
+   - `GET /api/admin/operations` confirms `expectedCount: 27`, `appliedCount: 27`, `expectedHead: "0026_rps_checkpoints"`.
 
 ---
 

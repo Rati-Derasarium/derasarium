@@ -15,11 +15,16 @@ Choose a sign by tapping its button or pressing 1, 2 or 3 for rock, paper or sci
 
 [Shared rules](../packages/shared/src/games/rockPaperScissors.ts) define the signs, outcome matrix, limits and socket payloads. The [server session](../packages/server/src/matchmaking/rpsPvp.ts) accepts submissions only from the socket currently controlling a seat. Each submission names the match and current round. The server keeps each player's pending choice private, sends the opponent a lock indicator and publishes both signs once the round resolves.
 
-The same session drives casual matches and tournament authority. A reconnect during the grace period restores the player's pending choice and the server deadline. Active throws live in server memory. A process restart follows the usual duel interruption and competition recovery rules. Completed matches and Coin ledger entries persist through the existing settlement paths.
+From migration 0026, new friend, matchmaking and tournament sessions save each lock, resolved round and final outcome before publication. A reconnect to a running server retains its deadline. After a restart the server restores the same seats, score, previous round, locked choice and remaining time. Only acknowledged moves are guaranteed. The server samples running clocks about once per second and flushes on graceful shutdown, so a hard crash can give back roughly one sample interval.
+
+The round stays paused for up to 60 seconds once the server is listening and has reclaimed the match. Both players returning resumes the clock immediately. One returning player wins by disconnect at expiry if the match had both players ready. A queued match still missing a required acknowledgement is cancelled and refunded as a no-show. If neither returns, the server follows the existing double-disconnect cancellation rules. Sessions started before the upgrade have no saved throws and retain the old interruption rules.
+
+A new casual owner or tournament lease fences off stale writes. Restoring a tournament keeps its run, bracket attempt and entry captures. Settlement can replay a saved finish after a crash and reuse existing receipts. The settlement transaction removes the checkpoint with the durable result.
 
 ## Verification
 
 - `scripts/rps-authority-check.ts` covers the resolver, deadlines, locked choices, socket ownership and final receipts.
+- `scripts/rps-casual-restart-check.ts` and `scripts/rps-tournament-restart-check.ts` verify recovery, ownership, privacy and interrupted payouts in an isolated database.
 - `scripts/pvp-match-lookup-db-check.ts` plays a tied round and a 3–0 match over sockets, verifies privacy and checks both persisted results.
 - `scripts/tournament-forfeit-check.ts` exercises both seats and recovery from recorded forfeits. `scripts/tournament-matrix-check.ts` verifies the certified bracket catalog.
 - `packages/mobile/play-library.mjs` checks pause, touch, input lock and progression offline. Use the guarded local regression runner for database tests.

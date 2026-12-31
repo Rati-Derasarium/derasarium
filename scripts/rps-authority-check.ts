@@ -1,3 +1,4 @@
+import { initialRpsCheckpoint, parseRpsCheckpoint } from "../packages/server/src/matchmaking/rpsCheckpoint";
 import assert from "node:assert/strict";
 import { test as nodeTest, type TestContext } from "node:test";
 import {
@@ -216,4 +217,92 @@ test("cleanup prevents later callbacks and discards old receipts on shutdown", (
   assert.equal(sync(), true);
   runtime.close();
   assert.equal(sync(), false);
+});
+
+test("a pending write gates lock acknowledgement, sync, duplicate input and final publication", async (t) => {
+  const runtime = new RpsPvpRuntime();
+  t.after(() => runtime.close());
+  const a = makePlayer("a"), b = makePlayer("b");
+  const results: RpsMatchCompletion[] = [];
+  const releases: Array<() => void> = [];
+  runtime.startSession({
+    matchId, p1: { userId: "a", socket: a.socket }, p2: { userId: "b", socket: b.socket },
+    save: (row) => {
+      parseRpsCheckpoint(row, matchId, "a", "b");
+      return new Promise<void>(resolve => releases.push(resolve));
+    },
+    onComplete: result => { results.push(result); },
+  });
+  runtime.handleSubmit(a.socket, { matchId, round: 1, sign: "paper" });
+  runtime.handleSync(b.socket, { matchId });
+  runtime.handleSubmit(a.socket, { matchId, round: 1, sign: "rock" });
+  runtime.handleForfeit(b.socket, { matchId });
+  const drain = () => new Promise<void>(resolve => setImmediate(resolve));
+  await drain();
+  assert.equal(a.state().yourSign, null);
+  assert.equal(b.state().opponentLocked, false);
+  assert.equal(releases.length, 1);
+  releases.shift()!();
+  await drain();
+  assert.equal(a.state().yourSign, "paper");
+  assert.equal(a.error().code, "ALREADY_LOCKED");
+  assert.equal(b.state().opponentLocked, true);
+  assert.equal(JSON.stringify(b.state()).includes("paper"), false);
+  assert.equal(b.ended(), undefined);
+  assert.equal(results.length, 0);
+  releases.shift()!();
+  await drain();
+  assert.equal(results.length, 1);
+  assert.equal(b.ended().winnerId, "a");
+});
+
+test("recovery rejects mismatched seats, conflicting secrets and impossible clocks", () => {
+  const row = initialRpsCheckpoint(matchId, "a", "b");
+  const parse = (data: unknown) => parseRpsCheckpoint(data, matchId, "a", "b");
+  assert.throws(() => parseRpsCheckpoint(row, matchId, "b", "a"));
+  assert.throws(() => parse({ ...row, hardRemainingMs: 1 }));
+  assert.throws(() => parse({ ...row, p1: { ...row.p1, sign: "paper" }, p2: { ...row.p2, sign: "rock" } }));
+});
+
+test("a returning queue player can complete the saved ready gate without resetting the round", (t) => {
+  const runtime = new RpsPvpRuntime();
+  t.after(() => runtime.close());
+  const a = makePlayer("a"), b = makePlayer("b");
+  const row = initialRpsCheckpoint(matchId, "a", "b");
+  row.queueReady = [true, false];
+  row.p1.sign = "paper";
+  runtime.startSession({
+    matchId, p1: { userId: "a" }, p2: { userId: "b" }, checkpoint: row,
+    recovering: true, onComplete: () => assert.fail("unexpected finish"),
+  });
+  runtime.rebindSocket(matchId, "a", a.socket);
+  runtime.rebindSocket(matchId, "b", b.socket);
+  assert.ok(b.state().resumeBy);
+  runtime.markQueueReady(matchId, "b");
+  assert.equal(b.state().resumeBy, undefined);
+  assert.equal(b.state().opponentLocked, true);
+  assert.equal(a.state().yourSign, "paper");
+});
+
+test("the return window starts at listen and awards only a player who came back", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const returned of [false, true]) {
+    const runtime = new RpsPvpRuntime();
+    const results: RpsMatchCompletion[] = [];
+    runtime.setListening(false);
+    runtime.startSession({
+      matchId, p1: { userId: "a" }, p2: { userId: "b" },
+      recovering: true, checkpoint: initialRpsCheckpoint(matchId, "a", "b"),
+      onComplete: result => { results.push(result); },
+    });
+    t.mock.timers.tick(90_000);
+    assert.equal(results.length, 0);
+    runtime.setListening(true);
+    if (returned) runtime.rebindSocket(matchId, "b", makePlayer("b").socket);
+    t.mock.timers.tick(59_999);
+    assert.equal(results.length, 0);
+    t.mock.timers.tick(1);
+    assert.deepEqual(results, [{ winnerSeat: returned ? "p2" : null, scoreP1: 0, scoreP2: 0, reason: "disconnect" }]);
+    runtime.close();
+  }
 });

@@ -1,6 +1,5 @@
 import {
   RPS_GAME_ID,
-  RPS_MAX_DURATION_MS,
   RPS_MAX_ROUNDS,
   RPS_ROUND_DURATION_MS,
   RPS_TARGET_WINS,
@@ -17,6 +16,7 @@ import {
   type RpsSubmitPayload,
   type RpsSyncPayload,
 } from "@derasarium/shared";
+import { initialRpsCheckpoint, parseRpsCheckpoint, type RpsCheckpoint } from "./rpsCheckpoint";
 import { logger } from "../utils/safeLogger";
 import type { MatchmakingSocket } from "./socketAuth";
 
@@ -27,6 +27,13 @@ type SeatId = (typeof seatIds)[number];
 type SeatPlayer = { userId: string; socket?: MatchmakingSocket };
 type Seat = SeatPlayer & { sign: RpsSign | null; score: number };
 type Session = {
+  revision: number;
+  queueReady?: [boolean, boolean];
+  save?: (row: RpsCheckpoint) => Promise<void>;
+  queue: Array<() => void>;
+  busy: boolean;
+  paused?: RpsCheckpoint;
+  returnBy?: number;
   matchId: string;
   seats: Record<SeatId, Seat>;
   round: number;
@@ -46,7 +53,7 @@ export type RpsMatchCompletion = {
   reason: RpsEndReason;
 };
 
-const opponentOf = (seat: SeatId): SeatId => seat === "p1" ? "p2" : "p1";
+const opponentOf = (seat: SeatId): SeatId => (seat === "p1" ? "p2" : "p1");
 
 export class RpsPvpRuntime {
   private readonly sessions = new Map<string, Session>();
@@ -58,41 +65,182 @@ export class RpsPvpRuntime {
     return gameId === RPS_GAME_ID;
   }
 
+  private listening = true;
+  private readonly writes = new Set<Promise<void>>();
+
+  // Boot recovery may begin before HTTP accepts a single connection.
+  setListening(value: boolean) {
+    this.listening = value;
+    if (value) for (const s of this.sessions.values()) if (s.paused) this.waitForPlayers(s);
+  }
+
+  isRecovering(matchId: string) {
+    return !!this.sessions.get(matchId)?.paused;
+  }
+
   public startSession(args: {
     matchId: string;
     p1: SeatPlayer;
     p2: SeatPlayer;
     onComplete: Session["onComplete"];
+    checkpoint?: RpsCheckpoint;
+    save?: (row: RpsCheckpoint) => Promise<void>;
+    recovering?: boolean;
   }): void {
+    if (args.recovering) this.receipts.delete(args.matchId);
     if (this.sessions.has(args.matchId) || this.receipts.has(args.matchId)) return;
     const now = this.clock();
+    const row = args.checkpoint
+      ? parseRpsCheckpoint(args.checkpoint, args.matchId, args.p1.userId, args.p2.userId)
+      : initialRpsCheckpoint(args.matchId, args.p1.userId, args.p2.userId);
     const session: Session = {
       matchId: args.matchId,
-      seats: {
-        p1: { ...args.p1, sign: null, score: 0 },
-        p2: { ...args.p2, sign: null, score: 0 },
-      },
-      round: 1,
-      deadlineAt: now + RPS_ROUND_DURATION_MS,
-      hardDeadlineAt: now + RPS_MAX_DURATION_MS,
-      lastRound: null,
+      revision: row.revision,
+      queueReady: row.queueReady,
+      save: args.save,
+      queue: [],
+      busy: false,
+      seats: { p1: { ...row.p1, ...args.p1 }, p2: { ...row.p2, ...args.p2 } },
+      round: row.round,
+      deadlineAt: now + row.remainingMs,
+      hardDeadlineAt: now + row.hardRemainingMs,
+      lastRound: row.lastRound,
       onComplete: args.onComplete,
+      paused: args.recovering && !row.completion ? row : undefined,
     };
     this.sessions.set(session.matchId, session);
-    this.schedule(session);
-    this.broadcast(session, now);
+    if (row.completion) {
+      this.publishFinish(session, row.completion.winnerSeat, row.completion.reason, now);
+    } else if (session.paused) {
+      if (this.listening) this.waitForPlayers(session);
+    } else {
+      this.schedule(session);
+      this.broadcast(session, now);
+    }
   }
 
-  private schedule(session: Session): void {
-    clearTimeout(session.timer);
-    const timer = setTimeout(() => {
-      const now = this.clock();
-      if (!this.advance(session, now) && this.sessions.get(session.matchId) === session) {
-        this.schedule(session);
+  markQueueReady(matchId: string, userId: string) {
+    const s = this.sessions.get(matchId);
+    if (!s?.queueReady) return;
+    const index = seatIds.findIndex(id => s.seats[id].userId === userId);
+    if (index < 0 || s.queueReady[index]) return;
+    if (this.defer(s, () => this.markQueueReady(matchId, userId))) return;
+    s.queueReady = index === 0 ? [true, s.queueReady[1]] : [s.queueReady[0], true];
+    this.commit(s, this.clock(), false);
+  }
+
+  private waitForPlayers(s: Session) {
+    if (!s.paused || s.timer) return;
+    s.returnBy ??= this.clock() + 60_000;
+    s.timer = setTimeout(() => {
+      if (!s.paused || this.sessions.get(s.matchId) !== s) return;
+      const a = s.seats.p1.socket?.connected,
+        b = s.seats.p2.socket?.connected;
+      if (this.resume(s)) return;
+      // Unacknowledged queue seats are no-shows. Never create a winner receipt for them.
+      const winner = s.queueReady?.includes(false) ? null : a ? "p1" : b ? "p2" : null;
+      this.finish(s, winner, "disconnect", this.clock());
+    }, Math.max(0, Math.ceil(s.returnBy - this.clock())));
+    s.timer.unref();
+    if (!this.resume(s)) this.broadcast(s, this.clock());
+  }
+
+  private resume(s: Session) {
+    if (!this.listening || !s.paused || s.queueReady?.includes(false) || !s.seats.p1.socket?.connected || !s.seats.p2.socket?.connected) return false;
+    const now = this.clock();
+    s.deadlineAt = now + s.paused.remainingMs;
+    s.hardDeadlineAt = now + s.paused.hardRemainingMs;
+    s.paused = undefined;
+    this.schedule(s);
+    this.broadcast(s, now);
+    return true;
+  }
+
+  private schedule(s: Session) {
+    clearTimeout(s.timer);
+    const left = Math.max(0, Math.ceil(s.deadlineAt - this.clock()));
+    // A bounded clock sample also protects an abrupt kill with no shutdown hook.
+    s.timer = setTimeout(
+      () => {
+        if (this.sessions.get(s.matchId) !== s || s.busy) return;
+        const now = this.clock();
+        if (!this.advance(s, now)) this.commit(s, now, false);
+      },
+      s.save ? Math.min(1000, left) : left,
+    );
+    s.timer.unref();
+  }
+
+  private snapshot(s: Session, now: number, completion: RpsMatchCompletion | null): RpsCheckpoint {
+    const seat = ({ userId, sign, score }: Seat) => ({ userId, sign, score });
+    return {
+      version: 1,
+      matchId: s.matchId,
+      revision: ++s.revision,
+      ...(s.queueReady ? { queueReady: s.queueReady } : {}),
+      round: s.round,
+      p1: seat(s.seats.p1),
+      p2: seat(s.seats.p2),
+      lastRound: s.lastRound,
+      completion,
+      remainingMs: s.paused?.remainingMs ?? Math.max(0, Math.ceil(s.deadlineAt - now)),
+      hardRemainingMs: s.paused?.hardRemainingMs ?? Math.max(0, Math.ceil(s.hardDeadlineAt - now)),
+    };
+  }
+
+  // Serialize transitions per duel. Pending state must never reach either socket
+  // or the settlement callback before the matching database commit.
+  private defer(s: Session, action: () => void) {
+    if (!s.busy) return false;
+    if (s.queue.length < 96) s.queue.push(action);
+    return true;
+  }
+  private commit(s: Session, now: number, notify: boolean, completion: RpsMatchCompletion | null = null) {
+    const publish = () => {
+      if (this.sessions.get(s.matchId) !== s) return;
+      s.busy = false;
+      if (completion) {
+        this.publishFinish(s, completion.winnerSeat, completion.reason, this.clock());
+        return;
       }
-    }, Math.max(0, Math.ceil(session.deadlineAt - this.clock())));
-    timer.unref();
-    session.timer = timer;
+      if (s.paused) {
+        s.timer = undefined;
+        if (this.listening) this.waitForPlayers(s);
+      } else this.schedule(s);
+      if (notify) this.broadcast(s, this.clock());
+      while (!s.busy && s.queue.length && this.sessions.get(s.matchId) === s) s.queue.shift()!();
+    };
+    if (!s.save) {
+      publish();
+      return;
+    }
+    clearTimeout(s.timer);
+    s.busy = true;
+    const row = this.snapshot(s, now, completion);
+    const save = s.save;
+    const attempt = () => {
+      const write = Promise.resolve()
+        .then(() => save(row))
+        .then(publish, () => {
+          if (this.sessions.get(s.matchId) !== s) return;
+          logger.warn("[rps] Checkpoint pending; holding publication");
+          s.timer = setTimeout(attempt, 1000);
+          s.timer.unref();
+        });
+      this.writes.add(write);
+      void write.finally(() => this.writes.delete(write));
+    };
+    attempt();
+  }
+
+  // Snapshot the final running clock before socket teardown. In-flight writes
+  // already include the accepted input and are drained by the shutdown guard.
+  flush(): Promise<void> {
+    for (const s of this.sessions.values()) {
+      if (!s.save || s.busy || s.paused) continue;
+      this.commit(s, this.clock(), false);
+    }
+    return Promise.all([...this.writes]).then(() => undefined);
   }
 
   private state(session: Session, id: SeatId, now: number): RpsStatePayload {
@@ -102,7 +250,8 @@ export class RpsPvpRuntime {
       matchId: session.matchId,
       round: session.round,
       serverTime: now,
-      deadlineAt: session.deadlineAt,
+      deadlineAt: session.paused ? now + session.paused.remainingMs : session.deadlineAt,
+      ...(session.paused ? { resumeBy: session.returnBy } : {}),
       yourSign: seat.sign,
       opponentLocked: opponent.sign !== null,
       yourScore: seat.score,
@@ -135,17 +284,25 @@ export class RpsPvpRuntime {
     this.error(socket, session.matchId, "NOT_A_PARTICIPANT", "This socket does not control a seat in the match.");
   }
 
-  public handleSubmit(socket: MatchmakingSocket, payload: RpsSubmitPayload): boolean {
+  public handleSubmit(socket: MatchmakingSocket, payload: RpsSubmitPayload, receivedAt = this.clock()): boolean {
     const controller = this.controller(socket, payload);
     if (!controller) {
-      if (socket.connected && typeof payload?.matchId === "string" && this.hasCompletedReport(payload.matchId, socket.data.userId)) {
+      if (
+        socket.connected &&
+        typeof payload?.matchId === "string" &&
+        this.hasCompletedReport(payload.matchId, socket.data.userId)
+      ) {
         return this.error(socket, payload.matchId, "MATCH_ENDED", "The match has ended.");
       }
       return false;
     }
     const { session, id } = controller;
-    const now = this.clock();
+    if (session.paused)
+      return this.error(socket, session.matchId, "WRONG_ROUND", "Waiting for both players to resume.");
+    if (this.defer(session, () => this.handleSubmit(socket, payload, receivedAt))) return true;
+    const now = receivedAt;
     this.advance(session, now);
+    if (session.busy) return this.error(socket, session.matchId, "WRONG_ROUND", "That round has ended.");
     if (!this.sessions.has(session.matchId)) {
       return this.error(socket, session.matchId, "MATCH_ENDED", "The match has ended.");
     }
@@ -166,7 +323,7 @@ export class RpsPvpRuntime {
       const outcome = rpsOutcome(p1.sign, p2.sign);
       this.resolveRound(session, outcome === "tie" ? null : outcome === "win" ? "p1" : "p2", "choices", now);
     } else {
-      this.broadcast(session, now);
+      this.commit(session, now, true);
     }
     return true;
   }
@@ -176,7 +333,9 @@ export class RpsPvpRuntime {
     if (!controller) return;
     const { session, id } = controller;
     const now = this.clock();
+    if (this.defer(session, () => this.handleForfeit(socket, payload))) return;
     this.advance(session, now);
+    if (this.defer(session, () => this.handleForfeit(socket, payload))) return;
     this.finish(session, opponentOf(id), "forfeit", now);
   }
 
@@ -187,6 +346,8 @@ export class RpsPvpRuntime {
     }
     const { session, id } = controller;
     const now = this.clock();
+    if (this.defer(session, () => this.handleSync(socket, payload))) return true;
+    if (session.paused && this.resume(session)) return true;
     if (!this.advance(session, now)) socket.emit("rps:state", this.state(session, id, now));
     return true;
   }
@@ -207,26 +368,23 @@ export class RpsPvpRuntime {
     const id = seatIds.find((seatId) => session.seats[seatId].userId === userId);
     if (!id || session.seats[id].socket?.connected) return false;
     const now = this.clock();
+    if (session.paused || this.defer(session, () => this.forfeitByDisconnect(matchId, userId))) return true;
     this.advance(session, now);
+    if (this.defer(session, () => this.forfeitByDisconnect(matchId, userId))) return true;
     const opponent = opponentOf(id);
     this.finish(session, session.seats[opponent].socket?.connected ? opponent : null, "disconnect", now);
     return true;
   }
 
   private advance(session: Session, now: number): boolean {
-    if (this.sessions.get(session.matchId) !== session || now < session.deadlineAt) return false;
+    if (session.paused || this.sessions.get(session.matchId) !== session || now < session.deadlineAt) return false;
     const { p1, p2 } = session.seats;
     const winner = p1.sign !== null ? "p1" : p2.sign !== null ? "p2" : null;
     this.resolveRound(session, winner, "timeout", now);
     return true;
   }
 
-  private resolveRound(
-    session: Session,
-    winner: SeatId | null,
-    reason: RpsRoundResult["reason"],
-    now: number,
-  ): void {
+  private resolveRound(session: Session, winner: SeatId | null, reason: RpsRoundResult["reason"], now: number): void {
     const roundResult = (id: SeatId): RpsRoundResult => ({
       round: session.round,
       yourSign: session.seats[id].sign,
@@ -247,12 +405,21 @@ export class RpsPvpRuntime {
     } else {
       session.round += 1;
       session.deadlineAt = Math.min(now + RPS_ROUND_DURATION_MS, session.hardDeadlineAt);
-      this.schedule(session);
-      this.broadcast(session, now);
+      this.commit(session, now, true);
     }
   }
 
-  private finish(session: Session, winnerSeat: SeatId | null, reason: RpsEndReason, now: number): void {
+  private finish(session: Session, winnerSeat: SeatId | null, reason: RpsEndReason, now: number) {
+    if (this.sessions.get(session.matchId) !== session) return;
+    this.commit(session, now, false, {
+      winnerSeat,
+      reason,
+      scoreP1: session.seats.p1.score,
+      scoreP2: session.seats.p2.score,
+    });
+  }
+
+  private publishFinish(session: Session, winnerSeat: SeatId | null, reason: RpsEndReason, now: number): void {
     if (this.sessions.get(session.matchId) !== session) return;
     this.cleanupSession(session.matchId);
     const winnerId = winnerSeat === null ? null : session.seats[winnerSeat].userId;
@@ -274,10 +441,15 @@ export class RpsPvpRuntime {
       if (socket?.connected) socket.emit("rps:ended", ended);
     }
     const completion: RpsMatchCompletion = {
-      winnerSeat, scoreP1: session.seats.p1.score, scoreP2: session.seats.p2.score, reason,
+      winnerSeat,
+      scoreP1: session.seats.p1.score,
+      scoreP2: session.seats.p2.score,
+      reason,
     };
     try {
-      void Promise.resolve(session.onComplete(completion)).catch((err) => logger.error("[rps] Completion failed", err));
+      void Promise.resolve(session.onComplete(completion)).catch((err) =>
+        logger.error("[rps] Completion failed", err),
+      );
     } catch (err) {
       logger.error("[rps] Completion failed", err);
     }

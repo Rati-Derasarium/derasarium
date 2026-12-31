@@ -41,6 +41,8 @@ export type RpsStatePayload = {
   round: number;
   serverTime: number;
   deadlineAt: number;
+  /** Server time by which both players must reconnect after a restart. */
+  resumeBy?: number;
   yourSign: RpsSign | null;
   opponentLocked: boolean;
   yourScore: number;

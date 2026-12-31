@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { RpsArena } from '@derasarium/games/rock-paper-scissors'
-import { RPS_MAX_ROUNDS } from '@derasarium/shared'
+import { RPS_MAX_ROUNDS, RPS_ROUND_DURATION_MS } from '@derasarium/shared'
 import type { RpsStatePayload, RpsSubmitPayload, RpsEndedPayload, RpsErrorPayload } from '@derasarium/shared'
 import './rps.css'
 
@@ -39,7 +39,7 @@ export function RpsMatch(props: Props) {
   useLayoutEffect(() => {
     const view = new RpsArena(host.current!, opponentUsername, (sign) => {
       const p = current.current
-      if (p.connected && !p.locked && !p.ended && p.state?.matchId === matchId && !p.state.yourSign) {
+      if (p.connected && !p.locked && !p.ended && p.state?.matchId === matchId && p.state.resumeBy === undefined && !p.state.yourSign) {
         p.onSubmit({ matchId, round: p.state.round, sign })
       }
     })
@@ -53,15 +53,19 @@ export function RpsMatch(props: Props) {
     if (connected && !locked && !ended) onSync(matchId)
   }, [matchId, connected, onSync, locked, ended])
   useLayoutEffect(() => {
-    if (state) expires.current = performance.now() + state.deadlineAt - state.serverTime
+    if (state) expires.current = performance.now() + (state.resumeBy ?? state.deadlineAt) - state.serverTime
   }, [state])
   // Keep the last completed throw visible briefly, even if the rival locks in again immediately.
   const last = state?.lastRound?.round ?? 0
+  // A reconnect near the deadline must not replay a full reveal over the controls.
+  const revealMs = state && !state.yourSign && state.resumeBy === undefined
+    ? Math.max(0, 1300 - (RPS_ROUND_DURATION_MS - (state.deadlineAt - state.serverTime)))
+    : 0
   useLayoutEffect(() => {
-    if (!last || ended) return
-    const timer = window.setTimeout(() => setRevealed(last), 1300)
+    if (!last || ended || !revealMs) return
+    const timer = window.setTimeout(() => setRevealed(last), revealMs)
     return () => window.clearTimeout(timer)
-  }, [last, ended])
+  }, [last, ended, revealMs])
   useLayoutEffect(() => {
     const view = arena.current!
     const frame = ended ?? state
@@ -75,9 +79,10 @@ export function RpsMatch(props: Props) {
       })
       return
     }
+    const waiting = connected && !ended && frame.resumeBy !== undefined
     const aborted = ended?.reason === 'inactivity' || (ended?.reason === 'disconnect' && !ended.winnerId)
     const interrupted = ended?.reason === 'forfeit' || ended?.reason === 'disconnect'
-    const result = !interrupted && (ended || last > revealed) ? frame.lastRound : null
+    const result = !waiting && !interrupted && (ended || (revealMs > 0 && last > revealed)) ? frame.lastRound : null
     const caption =
       ended?.reason === 'round-limit'
         ? 'Round limit reached'
@@ -108,10 +113,10 @@ export function RpsMatch(props: Props) {
       you: frame.yourScore,
       rival: frame.opponentScore,
       result,
-      message: aborted ? 'Match cancelled' : message,
-      caption,
+      message: waiting ? 'Waiting for your opponent' : aborted ? 'Match cancelled' : message,
+      caption: waiting ? (frame.yourSign ? 'Your throw is locked. The round clock is paused.' : 'Round saved. The clock resumes when both players return.') : caption,
       picked: frame.yourSign,
-      disabled: locked || !connected,
+      disabled: locked || !connected || waiting,
       finished: !!ended,
     })
     if (ended || !connected || locked) {
@@ -127,7 +132,7 @@ export function RpsMatch(props: Props) {
     update()
     const timer = window.setInterval(update, 200)
     return () => window.clearInterval(timer)
-  }, [state, ended, last, revealed, connected, locked, error, opponentUsername])
+  }, [state, ended, last, revealed, revealMs, connected, locked, error, opponentUsername])
   return (
     <div className="rps-stage">
       <div className="rps-board" ref={host} />

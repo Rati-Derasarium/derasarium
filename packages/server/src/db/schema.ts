@@ -49,6 +49,24 @@ export const jokerCheckpoints = pgTable("joker_checkpoints", {
   revisionCheck: check("joker_checkpoints_revision_check", sql`${t.revision} BETWEEN 0 AND 9007199254740991`),
 })).enableRLS();
 
+export const rpsCheckpointOwner = pgTable("rps_checkpoint_owner", {
+  singleton: boolean("singleton").primaryKey().default(true),
+  token: uuid("token").notNull(),
+}, (t) => ({
+  singletonCheck: check("rps_checkpoint_owner_singleton_check", sql`${t.singleton}`),
+})).enableRLS();
+
+export const rpsCheckpoints = pgTable("rps_checkpoints", {
+  matchId: text("match_id").primaryKey(),
+  runId: text("run_id").unique(),
+  revision: bigint("revision", {mode: "number"}).notNull(),
+  data: jsonb("data").notNull(),
+  context: jsonb("context"),
+}, (t) => ({
+  revisionCheck: check("rps_checkpoints_revision_check", sql`${t.revision} BETWEEN 0 AND 9007199254740991`),
+  scopeCheck: check("rps_checkpoints_scope_check", sql`(${t.runId} IS NULL) = (${t.context} IS NOT NULL)`),
+})).enableRLS();
+
 export const emailVerificationTokens = pgTable("email_verification_tokens", {
   id: text("id").primaryKey(),
   userId: text("user_id")

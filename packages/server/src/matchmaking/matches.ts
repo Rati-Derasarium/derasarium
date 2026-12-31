@@ -8,10 +8,10 @@ import type { AuthorityControls, MatchResolvedPayload, TideglassEndedPayload } f
 import { logger } from '../utils/safeLogger';
 import { randomUUID } from "node:crypto";
 import type { FriendMatchRules, MatchAbortCode, MatchLookupResponse, PlayerResult, SubmitScorePayload, TurnMatchEndReason, TurnMatchSeat } from "@derasarium/shared";
-import { asc, eq, or, sql } from "drizzle-orm";
+import { and, asc, eq, or, sql } from "drizzle-orm";
 import { determineDisconnectOutcome, determineMatchOutcome, type SidedSubmission } from "../validation/matchOutcome";
 import { db } from "../db/client";
-import { matchesHistory } from "../db/schema";
+import { matchesHistory,rpsCheckpoints } from "../db/schema";
 import {
   ensureMatchSettlementsTable,
   escrowMatchStakes,
@@ -24,6 +24,8 @@ import { generateSeed, isValidGameId, removeFromQueue, type QueueEntry } from ".
 import { supportsLexi, lexiduelPvpRuntime, type LexiDuelMatchCompletion } from "./lexiduelPvp";
 import { spotPvpRuntime, type SpotMatchCompletion } from "./spotPvp";
 import { tideglassPvpRuntime } from "./tideglassPvp";
+import { initialRpsCheckpoint, parseRpsCheckpoint, type RpsCheckpoint } from "./rpsCheckpoint";
+import { claimCasualRps, insertCasualRps, saveCasualRps, removeCasualRps, parseContext } from "./rpsCasual";
 import { rpsPvpRuntime, type RpsMatchCompletion } from "./rpsPvp";
 import { supportsHeist, memoryHeistPvpRuntime, type MemoryHeistMatchCompletion } from "./memoryHeistPvp";
 import { supportsConnect, supportsCheckers, supportsChess, turnBasedPvpRuntime } from "./turnBasedPvp";
@@ -147,6 +149,7 @@ type SubmittedResult = {
 };
 
 type MatchPlayer = {
+  awaitingTransport?: boolean;
   controllerId?: string;
   socket: MatchmakingSocket;
   userId: string;
@@ -168,7 +171,9 @@ export type LiveActiveMatchRecord = {
   elapsedSeconds: number;
 };
 
+let casualRpsOwner:string | undefined;
 type MatchState = {
+  rpsOwner?:string;
   prism?: PrismDuel | TowerDuel | BlitzDuel | SnakeDuel | SudokuDuel;
   prismTimer?: ReturnType<typeof setInterval>;
   id: string;
@@ -389,6 +394,7 @@ export function markMatchPlayerPresent(matchId: string, userId: string): boolean
   const player = playerForUserId(match, userId);
   if (!player) return false;
   match.joinedUserIds.add(userId);
+  if (match.rpsOwner && match.presenceGated) rpsPvpRuntime.markQueueReady(matchId, userId);
   if (match.noShowTimer && match.joinedUserIds.size >= 2) {
     clearTimeout(match.noShowTimer);
     match.noShowTimer = null;
@@ -538,6 +544,7 @@ async function emitResolved(
       if (!row?.id) throw new Error(`Durable match ${match.id} does not exist.`);
       if (row.status !== "ACTIVE" && row.status !== "CREATED") return null;
 
+      if(match.rpsOwner) await removeCasualRps(tx,match.rpsOwner,match.id);
       let p1Balances = null;
       let p2Balances = null;
       if (match.stake > 0) {
@@ -838,11 +845,14 @@ async function createMatchInternal(
 
   const matchId = requestedMatchId ?? randomUUID();
   const startedAtMs = Date.now();
+  const checkpoint = rpsPvpRuntime.isSupported(gameId) ? initialRpsCheckpoint(matchId,a.userId,b.userId) : null;
+  if (checkpoint && presenceGated) checkpoint.queueReady = [joinedUserIds.has(a.userId), joinedUserIds.has(b.userId)];
   const match: MatchState = {
     id: matchId,
     gameId,
     mode,
     startedAt: startedAtMs,
+    rpsOwner:checkpoint ? casualRpsOwner : undefined,
     seed,
     currency,
     stake,
@@ -885,6 +895,13 @@ async function createMatchInternal(
         .returning({ id: matchesHistory.id });
 
       if (inserted.length === 0) return false;
+      if(checkpoint){
+        if(!match.rpsOwner)throw Error('RPS_NOT_READY')
+        await insertCasualRps(tx,match.rpsOwner,checkpoint,{
+          mode,customRules:match.customRules,rematchOfMatchId:match.rematchOfMatchId,
+          players:[{username:a.username,isGuest:!!a.socket.data.isGuest},{username:b.username,isGuest:!!b.socket.data.isGuest}],
+        })
+      }
       if (stake > 0) {
         await escrowMatchStakes(tx, a.userId, b.userId, currency, stake, matchId);
       }
@@ -1027,12 +1044,7 @@ async function createMatchInternal(
         }),
       });
     } else if (isRps) {
-      rpsPvpRuntime.startSession({
-        matchId,
-        p1: { userId: a.userId, socket: a.socket },
-        p2: { userId: b.userId, socket: b.socket },
-        onComplete: (completion) => resolveRpsMatch(matchId, completion),
-      });
+      startCasualRps(match,checkpoint!);
     } else if (isMemoryHeist) {
       memoryHeistPvpRuntime.startSession({
         matchId,
@@ -1227,6 +1239,9 @@ async function resolveRpsMatch(matchId: string, completion: RpsMatchCompletion):
   const match = matches.get(matchId);
   if (!match || !rpsPvpRuntime.isSupported(match.gameId) || match.resolutionAttempts > 0) return;
   const { reason, winnerSeat, scoreP1, scoreP2 } = completion;
+  if (reason === "disconnect" && !winnerSeat && match.presenceGated && match.joinedUserIds.size < 2) {
+    return triggerNoShowAbort(matchId);
+  }
   if (reason === "inactivity" || (reason === "disconnect" && winnerSeat === null)) {
     const inactive = reason === "inactivity";
     match.players[0].result = { score: scoreP1, reason };
@@ -1401,7 +1416,7 @@ export async function handleDisconnect(socket: MatchmakingSocket, graceMs?: numb
   const disconnected = playerFor(match, socket);
   if (!disconnected) return;
 
-  if (disconnected.result || match.resolutionAttempts > 0) return;
+  if (disconnected.result || match.resolutionAttempts > 0 || rpsPvpRuntime.isRecovering(matchId)) return;
 
   const timerKey = `${matchId}:${disconnected.userId}`;
   if (disconnectTimers.has(timerKey)) return;
@@ -1424,12 +1439,13 @@ export async function handleDisconnect(socket: MatchmakingSocket, graceMs?: numb
 // fresh page may take over after participant authorization.
 function staleRetry(player: MatchPlayer, socket: MatchmakingSocket) {
   const resume = socket.handshake?.auth?.resumeControllerId;
-  return player.socket !== socket && resume !== undefined && resume !== (player.controllerId ?? player.socket.id);
+  return !player.awaitingTransport && player.socket !== socket && resume !== undefined && resume !== (player.controllerId ?? player.socket.id);
 }
 
 function bindController(matchId: string, player: MatchPlayer, socket: MatchmakingSocket) {
   const previous = player.socket;
   if (previous === socket) return;
+  player.awaitingTransport = false;
   player.controllerId = socket.handshake?.auth?.resumeControllerId ?? socket.id;
   socketToMatch.delete(previous);
   const match = matches.get(matchId);
@@ -1467,6 +1483,7 @@ export function handleReconnect(userId: string, newSocket: MatchmakingSocket): b
         gameId: match.gameId,
         seed: match.seed,
         opponentUsername: opponent.username,
+      ...(match.rpsOwner ? {currency:match.currency,stake:match.stake,rules:match.customRules} : {}),
       });
       turnBasedPvpRuntime.rebindSocket(matchId, userId, newSocket);
       lexiduelPvpRuntime.rebindSocket(matchId, userId, newSocket);
@@ -1577,6 +1594,7 @@ export function handleMatchJoin(socket: MatchmakingSocket, payload: { matchId?: 
       gameId: match.gameId,
       seed: match.seed,
       opponentUsername: opponent.username,
+      ...(match.rpsOwner ? {currency:match.currency,stake:match.stake,rules:match.customRules} : {}),
       ...(player.result && !match.prism ? { submittedScore: player.result.score } : {}),
     });
   }
@@ -1617,9 +1635,65 @@ export function getActiveMatchesLive(nowMs = Date.now()): LiveActiveMatchRecord[
   }));
 }
 
+function startCasualRps(match:MatchState, checkpoint:RpsCheckpoint, recovering=false) {
+  const token=match.rpsOwner
+  if(!token)throw Error('MISSING_RPS_OWNER')
+  const [p1,p2]=match.players
+  rpsPvpRuntime.startSession({
+    matchId:match.id, checkpoint,recovering,
+    p1:{userId:p1.userId,socket:recovering?undefined:p1.socket},
+    p2:{userId:p2.userId,socket:recovering?undefined:p2.socket},
+    save: async row => {
+      try {
+        await saveCasualRps(token, row)
+      } catch (err) {
+        if (err instanceof Error && ['RPS_OWNER_FENCED', 'RPS_CHECKPOINT_FENCED'].includes(err.message)
+            && matches.get(match.id) === match) {
+          endMatch(match.id)
+          for (const p of match.players) if (p.socket.connected) p.socket.conn?.close()
+        }
+        throw err
+      }
+    },
+    onComplete:completion=>resolveRpsMatch(match.id,completion),
+  })
+}
+
+// No real transport exists at boot. These disconnected seat records never
+// enter socketToMatch; only authenticated participant rebinds can replace them.
+function restoreCasualRps(m:typeof matchesHistory.$inferSelect, saved:typeof rpsCheckpoints.$inferSelect,token:string){
+  if(saved.runId!==null||m.status!=='ACTIVE'||m.currency!=='COINS'||!m.startedAt)throw Error('INVALID_RPS_MATCH')
+  const checkpoint=parseRpsCheckpoint(saved.data,m.id,m.player1Id,m.player2Id)
+  if(checkpoint.revision!==saved.revision)throw Error('INVALID_RPS_REVISION')
+  const context=parseContext(saved.context,m.stake)
+  function seat(userId:string,index:0|1):MatchPlayer {
+    const {username,isGuest}=context.players[index]
+    const socket={connected:false,data:{userId,username,isGuest}} as MatchmakingSocket
+    return {userId,username,socket,result:null,awaitingTransport:true}
+  }
+  const match:MatchState={
+    id:m.id,gameId:m.gameId,mode:context.mode,seed:m.seed,stake:m.stake,currency:'COINS',
+    players:[seat(m.player1Id,0),seat(m.player2Id,1)],rpsOwner:token,startedAt:m.startedAt.getTime(),
+    customRules:context.customRules,rematchOfMatchId:context.rematchOfMatchId,
+    presenceGated: checkpoint.queueReady !== undefined,
+    joinedUserIds: new Set([m.player1Id, m.player2Id].filter((_, i) => checkpoint.queueReady?.[i])),
+    noShowTimer:null,watchdogTimer:null,forfeitTimer:null,
+    resolutionInFlight:false,resolutionAttempts:0,resolutionRetryTimer:null,
+  }
+  endMatch(m.id)
+  matches.set(m.id,match)
+  startCasualRps(match,checkpoint,true)
+}
+
+export function clearRestartedRpsMatches(){
+  for(const m of matches.values())if(m.rpsOwner)endMatch(m.id)
+}
+
 export async function recoverOrphanMatches(): Promise<number> {
   await ensureMatchSettlementsTable();
   await ensureMatchesHistoryTable();
+  const owner=await claimCasualRps();
+  casualRpsOwner=owner;
   const activeMatches = await db.query.matchesHistory.findMany({
     where: or(eq(matchesHistory.status, "ACTIVE"), eq(matchesHistory.status, "CREATED")),
     orderBy: asc(matchesHistory.createdAt),
@@ -1632,17 +1706,28 @@ export async function recoverOrphanMatches(): Promise<number> {
   let recoveredCount = 0;
   for (const m of activeMatches) {
     if (m.competitionInstanceId) continue; // Competition accounting has its own recovery owner.
+    if(rpsPvpRuntime.isSupported(m.gameId)){
+      const saved=await db.query.rpsCheckpoints.findFirst({where:eq(rpsCheckpoints.matchId,m.id)})
+      if(saved){
+        restoreCasualRps(m,saved,owner)
+        recoveredCount++
+        continue
+      }
+      // Legacy matches created before 0026 have no locked choices to restore.
+    }
     try {
       const now = new Date();
       await db.transaction(async (tx) => {
-        await tx
+        const updated = await tx
           .update(matchesHistory)
           .set({
             status: "INTERRUPTED",
             statusReason: "Server restarted during active gameplay",
             endedAt: now,
           })
-          .where(eq(matchesHistory.id, m.id));
+          .where(and(eq(matchesHistory.id, m.id), eq(matchesHistory.status, m.status)))
+          .returning({ id: matchesHistory.id });
+        if (!updated.length) return;
 
         if (m.stake > 0) {
           await refundMatchSettlementInTransaction(

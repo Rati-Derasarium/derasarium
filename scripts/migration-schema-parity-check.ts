@@ -50,9 +50,10 @@ async function applyMigrations(pool: Pool): Promise<void> {
     "0023_partner_referrals_and_commissions.sql",
     "0024_social_identities.sql",
     "0025_joker_checkpoints.sql",
+    "0026_rps_checkpoints.sql",
   ];
 
-  console.log("\nPhase 1: Applying migration chain (0000 -> 0025) to disposable database...\n");
+  console.log("\nPhase 1: Applying migration chain (0000 -> 0026) to disposable database...\n");
 
   const client = await pool.connect();
   try {
@@ -97,6 +98,8 @@ async function verifySchema(pool: Pool): Promise<void> {
     "social_identities",
     "joker_checkpoint_owner",
     "joker_checkpoints",
+    "rps_checkpoint_owner",
+    "rps_checkpoints",
     "email_verification_tokens",
     "email_verification_otps",
     "password_reset_tokens",
@@ -144,27 +147,36 @@ async function verifySchema(pool: Pool): Promise<void> {
     check(`Table '${tableName}' exists in public schema`, existingTables.has(tableName));
   }
 
-  const jokerTables = ["joker_checkpoint_owner", "joker_checkpoints"];
-  const jokerColumns = await pool.query(`SELECT table_name, column_name, data_type, is_nullable
-    FROM information_schema.columns WHERE table_schema='public' AND table_name=ANY($1::text[])`, [jokerTables]);
-  const expectedJokerColumns = [
+  const checkpointTables = ["joker_checkpoint_owner", "joker_checkpoints", "rps_checkpoint_owner", "rps_checkpoints"];
+  const checkpointColumns = await pool.query(`SELECT table_name, column_name, data_type, is_nullable
+    FROM information_schema.columns WHERE table_schema='public' AND table_name=ANY($1::text[])`, [checkpointTables]);
+  const requiredCheckpointColumns = [
     ["joker_checkpoint_owner", "singleton", "boolean"],
     ["joker_checkpoint_owner", "token", "uuid"],
     ["joker_checkpoints", "id", "text"],
     ["joker_checkpoints", "revision", "bigint"],
     ["joker_checkpoints", "data", "jsonb"],
+    ["rps_checkpoint_owner", "singleton", "boolean"],
+    ["rps_checkpoint_owner", "token", "uuid"],
+    ["rps_checkpoints", "match_id", "text"],
+    ["rps_checkpoints", "revision", "bigint"],
+    ["rps_checkpoints", "data", "jsonb"],
   ];
-  for (const [table, column, type] of expectedJokerColumns) {
-    check(`${table}.${column} is a required ${type}`, jokerColumns.rows.some(row =>
+  for (const [table, column, type] of requiredCheckpointColumns) {
+    check(`${table}.${column} is a required ${type}`, checkpointColumns.rows.some(row =>
       row.table_name === table && row.column_name === column && row.data_type === type && row.is_nullable === "NO"));
   }
-  const jokerSecurity = await pool.query(`SELECT c.relname, c.relrowsecurity,
+  for (const [column, type] of [["run_id", "text"], ["context", "jsonb"]]) {
+    check("rps_checkpoints." + column + " is nullable", checkpointColumns.rows.some(row =>
+      row.table_name === "rps_checkpoints" && row.column_name === column && row.data_type === type && row.is_nullable === "YES"));
+  }
+  const checkpointSecurity = await pool.query(`SELECT c.relname, c.relrowsecurity,
     EXISTS (SELECT 1 FROM aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) a
       LEFT JOIN pg_roles r ON r.oid=a.grantee WHERE a.grantee=0 OR r.rolname IN ('anon', 'authenticated')) AS browser_grants
     FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-    WHERE n.nspname='public' AND c.relname=ANY($1::text[])`, [jokerTables]);
-  for (const table of jokerTables) {
-    check(`${table} has row-level security and no public or browser grants`, jokerSecurity.rows.some(row =>
+    WHERE n.nspname='public' AND c.relname=ANY($1::text[])`, [checkpointTables]);
+  for (const table of checkpointTables) {
+    check(`${table} has row-level security and no public or browser grants`, checkpointSecurity.rows.some(row =>
       row.relname === table && row.relrowsecurity && !row.browser_grants));
   }
 

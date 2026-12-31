@@ -16,7 +16,7 @@ import { spotPvpRuntime } from '../matchmaking/spotPvp';
 import { tideglassPvpRuntime } from '../matchmaking/tideglassPvp';
 import { rpsPvpRuntime } from '../matchmaking/rpsPvp';
 import { supportsConnect, supportsCheckers, supportsChess, turnBasedPvpRuntime } from '../matchmaking/turnBasedPvp';
-import { AuthorityStore, defaultAuthorityCapTicks } from './authorityStore';
+import { AuthorityStore, defaultAuthorityCapTicks, type AuthorityRunRecord } from './authorityStore';
 import { measureAdmission } from './authorityAdmission';
 import { recordAdmission, recordAuthorityError, recordAuthorityReconnect } from './operationsTelemetry';
 import { pool } from '../db/client';
@@ -161,6 +161,7 @@ function resolveDirectPvpKind(gameId: string): DirectPvpKind {
 interface Run {
   id:string; instanceId:string; matchId:string; gameId:string; version:string; seed:number; pvpMode:boolean; pvpKind:DirectPvpKind; plugin:ServerGamePlugin<any>; players:Player[]; created:number; createdWallMs:number;
   bracketMatchId?:string; readyMs:number; capTicks:number;
+  rpsFence?:number;
   startAt:number|null; deadline:number|null; startMono:number|null; ticks:number; snapshot:number;
   stopped:boolean; starting:boolean; leaseConfirmed:number; lastSnapshot:number; lastSnapshotPublished?:number;
   delivery:{generated:number;emitAttempts:number;backpressure:number;bytes:number;maxBytes:number;maxCreationToEmitMs:number;transports:Record<string,number>};
@@ -207,6 +208,7 @@ export class AuthorityRuntime {
   private leaseTimer:ReturnType<typeof setInterval>;
   private renewing=false;
   private recovering=false;
+  private rpsRestoring?:Promise<void>;
   private recoveryFailed=false;
   private catalogAt=0;
   private coinCatalogAt=0;
@@ -220,23 +222,62 @@ export class AuthorityRuntime {
         const elapsed=performance.now()-sent;
         this.metrics.maxLeaseRoundtripMs=Math.max(this.metrics.maxLeaseRoundtripMs,elapsed);
         runs.forEach((r,i)=>{const key=phases[i];r.metrics[key]=Math.max(r.metrics[key],elapsed);});
-        for(const r of runs){if(ids.has(r.id))r.leaseConfirmed=sent;else if(!r.stopped)void this.finish(r,'LEASE_LOST',undefined,true);}
+        for(const r of runs){if(ids.has(r.id))r.leaseConfirmed=sent;else this.loseLease(r,'LEASE_LOST');}
       }).catch(()=>{
         const elapsed=performance.now()-sent;
         this.metrics.maxLeaseRoundtripMs=Math.max(this.metrics.maxLeaseRoundtripMs,elapsed);
         runs.forEach((r,i)=>{const key=phases[i];r.metrics[key]=Math.max(r.metrics[key],elapsed);});
         logger.warn('[authority] heartbeat failed',JSON.stringify({durationMs:elapsed,runCount:runs.length}));
-        for(const r of runs)void this.finish(r,'LEASE_LOST',undefined,true);
+        for(const r of runs)this.loseLease(r,'LEASE_LOST');
       }).finally(()=>{this.renewing=false});
     },500);this.leaseTimer.unref();
     this.recoveryTimer=setInterval(()=>{
       if(this.recovering)return;this.recovering=true;
-      void store.recover().then(()=>this.pumpTournaments()).then(()=>{this.recoveryFailed=false}).catch(err=>{
+      void this.restoreRpsRuns().then(()=>store.recover()).then(()=>this.pumpTournaments()).then(()=>{this.recoveryFailed=false}).catch(err=>{
         if(!this.recoveryFailed)logger.warn('[authority] Recovery delayed; durable outcomes are preserved and will retry.',err instanceof Error?err.message:String(err));
         this.recoveryFailed=true;
       }).finally(()=>{this.recovering=false;});
     },1000);
     this.recoveryTimer.unref();
+  }
+  restoreRpsRuns(): Promise<void> {
+    if (this.closed || typeof this.store.expiredRpsRuns !== 'function') return Promise.resolve();
+    this.rpsRestoring ??= this.restoreExpiredRpsRuns().finally(() => { this.rpsRestoring = undefined; });
+    return this.rpsRestoring;
+  }
+  private async restoreExpiredRpsRuns() {
+    for (const id of await this.store.expiredRpsRuns()) {
+      if (this.closed) return;
+      try {
+        const record = await this.store.claimRpsRun(id);
+        if (!record || this.closed) continue;
+        const previous = this.runs.get(record.bracketMatchId ? record.matchId : record.instanceId);
+        if (previous) this.retireRpsRun(previous);
+        const run = this.installRun(record);
+        if (record.playable) await this.startRpsRun(run, record, true, record.timing);
+        else await this.finish(run, 'TOURNAMENT_VOIDED', undefined, true);
+      } catch (err) {
+        logger.warn('[authority] RPS run recovery delayed', err instanceof Error ? err.message : String(err));
+      }
+    }
+  }
+  private forgetRun(r: Run) {
+    const key = r.bracketMatchId ? r.matchId : r.instanceId;
+    if (this.runs.get(key) === r) this.runs.delete(key);
+  }
+  private retireRpsRun(r: Run) {
+    r.stopped = true;
+    clearInterval(r.timer);
+    this.cleanupDirectPvp(r);
+    this.forgetRun(r);
+  }
+  private loseLease(r: Run, reason: 'LEASE_LOST' | 'LEASE_UNCERTAIN') {
+    if (r.stopped) return;
+    if (r.rpsFence === undefined) void this.finish(r, reason, undefined, true);
+    else {
+      this.retireRpsRun(r);
+      for (const p of r.players) p.socket?.emit('authority:error', { code: 'RESULT_PENDING_RECOVERY' });
+    }
   }
   /** Records the exact socket participating in a competition so presence-only sockets (e.g. InviteProvider) cannot hijack authority:session delivery. */
   registerCompetitionSocket(userId:string,instanceId:string,socket:MatchmakingSocket) {
@@ -244,10 +285,11 @@ export class AuthorityRuntime {
     this.competitionSockets.set(`${instanceId}:${userId}`,socket);
     this.latestCompetitionSocketByUser.set(userId,socket);
   }
-  private resolvePlayerSocket(instanceId:string,userId:string):MatchmakingSocket|undefined {
+  private resolvePlayerSocket(instanceId:string,userId:string,scopedOnly=false):MatchmakingSocket|undefined {
     const scoped=this.competitionSockets.get(`${instanceId}:${userId}`);
     if(scoped?.connected)return scoped;
     if(scoped)this.competitionSockets.delete(`${instanceId}:${userId}`);
+    if(scopedOnly)return;
     const latest=this.latestCompetitionSocketByUser.get(userId);
     if(latest?.connected)return latest;
     if(latest)this.latestCompetitionSocketByUser.delete(userId);
@@ -527,26 +569,85 @@ export class AuthorityRuntime {
       p.state=isLoserForfeit?'FORFEITED':'COMPLETED';
       const score=p.pvpScore??0;
       const resultReason=isLoserForfeit?'FORFEIT':forfeiter?'OPPONENT_FORFEIT':reason.toUpperCase();
-      p.pending=p.pending.then(()=>this.store.result(r.id,p.sessionId,score,1,resultReason,playerPoints(r.gameId,score)));
+      p.pending=p.pending.then(()=>this.store.result(r.id,p.sessionId,score,1,resultReason,playerPoints(r.gameId,score),r.rpsFence));
     }
     await this.finish(r,`PVP_${reason.toUpperCase()}`,forfeiter,false);
   }
-  async create(instanceId:string,bracketMatchId?:string) {
-    const record=await this.store.create(instanceId,this.options.capTicks,this.options.seedFactory?.(),bracketMatchId);
-    if(this.closed)throw Error('AUTHORITY_CLOSED'); // The durable lease expires to the next owner.
+  private installRun({ rps, ...record }: AuthorityRunRecord): Run {
     const plugin=getServerGamePlugin(record.gameId);
-    if(!plugin)throw Error('AUTHORITY_UNSUPPORTED');
+    if(!plugin || rps && plugin.authorityVersion !== record.version)throw Error('AUTHORITY_UNSUPPORTED');
     const pvpKind=resolveDirectPvpKind(record.gameId);
     const pvpMode=pvpKind!=='none';
     const now=performance.now();
     // Match history carries the public seed. Generate the clues from an
     // independent server-only seed for each attempt, including draw replays.
     const gameSeed=record.gameId==='competitive-sudoku'?randomInt(1,2147483647):record.seed;
-    const r:Run={...record,capTicks:record.capTicks??this.options.capTicks??defaultAuthorityCapTicks(record.gameId),gameId:record.gameId,version:record.version,seed:record.seed,pvpMode,pvpKind,plugin,players:record.sessions.map(s=>{
+    const r:Run={...record,capTicks:record.capTicks??this.options.capTicks??defaultAuthorityCapTicks(record.gameId),gameId:record.gameId,version:record.version,seed:record.seed,pvpMode,pvpKind,plugin,rpsFence:rps?.fence,players:record.sessions.map(s=>{
       const sock=this.resolvePlayerSocket(record.instanceId,s.userId);
       return { ...s,username:sock?.data.username??s.userId,state:'CREATED',gameState:pvpMode?null:plugin.createState(gameSeed),disconnectedAt:now,snapshots:new Map(),snapshotSeq:0,pending:Promise.resolve() };
     }),created:now,createdWallMs:Date.now(),startAt:null,deadline:null,startMono:null,ticks:0,snapshot:0,stopped:false,starting:false,leaseConfirmed:now,lastSnapshot:now,delivery:{generated:0,emitAttempts:0,backpressure:0,bytes:0,maxBytes:0,maxCreationToEmitMs:0,transports:{}},metrics:{activeLeaseMaxMs:0,waitingLeaseMaxMs:0,finalizingLeaseMaxMs:0,maxSnapshotGapMs:0,controls:0,maxTickMs:0,startMs:0,snapshotMs:0,maxSnapshotMs:0,snapshots:0,bindMaxMs:0,resultWriteMaxMs:0},timer:null!};
-    this.runs.set(bracketMatchId?record.matchId:instanceId,r);
+    this.runs.set(record.bracketMatchId?record.matchId:record.instanceId,r);
+    return r;
+  }
+  private async startRpsRun(r: Run, record: AuthorityRunRecord, recovering = false, timing?: { startAt: number; deadline: number } | null) {
+    const data = record.rps;
+    if (!data) throw Error('RPS_CHECKPOINT_MISSING');
+    try {
+      const active = timing ?? await this.store.activateDirectRun(r.id, RPS_MAX_DURATION_MS + 60_000, data.fence);
+      await this.resolvePlayerUsernames(r);
+      if (r.stopped || this.closed) return r;
+      Object.assign(r, active);
+      r.startMono = performance.now() + active.startAt - Date.now();
+      for (const p of r.players) {
+        p.state = 'ACTIVE';
+        const socket = this.resolvePlayerSocket(r.instanceId, p.userId, recovering);
+        if (socket?.connected) {
+          p.socket = socket;
+          p.disconnectedAt = null;
+          if (socket.data.username) p.username = socket.data.username;
+        }
+      }
+      const [p1, p2] = r.players;
+      for (const [seat, opponent] of [[p1, p2], [p2, p1]]) {
+        seat.socket?.emit('competition:matched', { matchId: r.matchId, instanceId: r.instanceId, gameId: r.gameId, seed: r.seed, opponentUsername: opponent.username });
+      }
+      r.timer = setInterval(() => this.tick(r), 250);
+      r.timer.unref();
+      rpsPvpRuntime.startSession({
+        matchId: r.matchId,
+        p1: { userId: p1.userId, socket: p1.socket },
+        p2: { userId: p2.userId, socket: p2.socket },
+        checkpoint: data.checkpoint,
+        recovering,
+        save: async checkpoint => {
+          try { await this.store.saveRpsRun(r.id, data.fence, checkpoint); }
+          catch (err) {
+            if (err instanceof Error && ['AUTHORITY_FENCED', 'RPS_CHECKPOINT_FENCED', 'RPS_RUN_STATE'].includes(err.message)) this.loseLease(r, 'LEASE_LOST');
+            throw err;
+          }
+        },
+        onComplete: ({ winnerSeat, scoreP1, scoreP2, reason }) => {
+          if (reason === 'inactivity') return this.finish(r, 'RPS_BOTH_INACTIVE', undefined, true);
+          if (reason === 'disconnect' && !winnerSeat) return this.finish(r, 'BOTH_DISCONNECTED', undefined, true);
+          return this.finishDirectPvpScore(r, winnerSeat, scoreP1, scoreP2, reason);
+        },
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'CAPTURE_FAILED') {
+        await this.finish(r, 'START_FAILED', undefined, true);
+        return r;
+      }
+      this.loseLease(r, 'LEASE_LOST');
+      throw err;
+    }
+    return r;
+  }
+  async create(instanceId:string,bracketMatchId?:string) {
+    const record=await this.store.create(instanceId,this.options.capTicks,this.options.seedFactory?.(),bracketMatchId);
+    if(this.closed)throw Error('AUTHORITY_CLOSED'); // The durable lease expires to the next owner.
+    const r=this.installRun(record);
+    const {pvpMode,pvpKind}=r;
+    if(pvpKind===RPS_GAME_ID)return this.startRpsRun(r,record);
     if(pvpMode){
       await this.resolvePlayerUsernames(r);
       for(const p of r.players){
@@ -578,8 +679,7 @@ export class AuthorityRuntime {
         }
       }
       try {
-        const durationMs=pvpKind===RPS_GAME_ID ? RPS_MAX_DURATION_MS+60_000
-          : record.gameId==='connect-4' && bracketMatchId ? 300_000 : pvpKind==='turn-based'
+        const durationMs=record.gameId==='connect-4' && bracketMatchId ? 300_000 : pvpKind==='turn-based'
           ? turnBasedPvpRuntime.getInitialClockMs(record.gameId)*2+60_000
           : pvpKind==='lexiduel'
             ? LEXIDUEL_DURATION_MS+60_000
@@ -643,17 +743,6 @@ export class AuthorityRuntime {
               this.finishDirectPvpScore(r,winnerSeat,scoreP1,scoreP2,reason),
           onUnavailable:()=>this.finish(r,'TIDEGLASS_CHART_UNAVAILABLE',undefined,true),
         });
-      }else if(pvpKind===RPS_GAME_ID){
-        rpsPvpRuntime.startSession({
-          matchId:r.matchId,
-          p1:{userId:p1.userId,socket:p1.socket},
-          p2:{userId:p2.userId,socket:p2.socket},
-          onComplete:({winnerSeat,scoreP1,scoreP2,reason})=>{
-            if(reason==='inactivity')return this.finish(r,'RPS_BOTH_INACTIVE',undefined,true);
-            if(reason==='disconnect'&&!winnerSeat)return this.finish(r,'BOTH_DISCONNECTED',undefined,true);
-            return this.finishDirectPvpScore(r,winnerSeat,scoreP1,scoreP2,reason);
-          },
-        });
       }else if(pvpKind==='memory-heist'){
         memoryHeistPvpRuntime.startSession({
           suddenDeath:Boolean(r.bracketMatchId),
@@ -702,15 +791,16 @@ export class AuthorityRuntime {
   tick(r:Run) {
     if(r.stopped)return;
     const now=performance.now();
-    if(now-r.leaseConfirmed>1900) { logger.warn('[authority] lease acknowledgement age ms',Math.round(now-r.leaseConfirmed)); void this.finish(r,'LEASE_UNCERTAIN',undefined,true); return; }
+    if(now-r.leaseConfirmed>1900) { logger.warn('[authority] lease acknowledgement age ms',Math.round(now-r.leaseConfirmed)); this.loseLease(r,'LEASE_UNCERTAIN'); return; }
     if(r.pvpMode){
+      if (r.pvpKind === RPS_GAME_ID && rpsPvpRuntime.isRecovering(r.matchId)) return;
       const graceMs=this.options.reconnectMs??15000;
       const disconnected=r.players.filter(p=>!p.socket?.connected);
       if(disconnected.length===2&&disconnected.every(p=>p.disconnectedAt!==null&&now-p.disconnectedAt>graceMs)){
         if(r.pvpKind==='lexiduel' && lexiduelPvpRuntime.protectCompletedBoard(r.matchId))return;
         if(r.pvpKind==='spot-the-difference' && spotPvpRuntime.protectCompletedBoard(r.matchId))return;
         if(r.pvpKind==='tideglass' && tideglassPvpRuntime.finishIfExpired(r.matchId))return;
-        if(r.pvpKind===RPS_GAME_ID && rpsPvpRuntime.forfeitByDisconnect(r.matchId,disconnected[0].userId))return;
+        if(r.pvpKind===RPS_GAME_ID){rpsPvpRuntime.forfeitByDisconnect(r.matchId,disconnected[0].userId);return;}
         this.cleanupDirectPvp(r);
         void this.finish(r,'BOTH_DISCONNECTED',undefined,true);
         return;
@@ -793,7 +883,7 @@ export class AuthorityRuntime {
       await Promise.all(r.players.map(p=>p.pending));
       receiptWaitMs=performance.now()-receiptsStarted;
       const decisionStarted=performance.now();
-      const outcome=await this.store.decide(r.id,reason,forfeitUser,systemVoid);
+      const outcome=await this.store.decide(r.id,reason,forfeitUser,systemVoid,false,false,r.rpsFence);
       resolvedOutcomeStatus=outcome.status;
       decisionAndApplyMs=performance.now()-decisionStarted;
       const notificationStarted=performance.now();
@@ -810,7 +900,7 @@ export class AuthorityRuntime {
     } finally {
       // Bounded operational evidence; never includes controls, session nonces or account identifiers.
       logger.info('[authority] run metrics',JSON.stringify({instanceId:r.instanceId,reason,ticks:r.ticks,activeMs:r.startMono===null?0:Math.max(0,finished-r.startMono),settlementMs:performance.now()-finished,receiptWaitMs,decisionAndApplyMs,notificationEmitMs,...r.metrics,delivery:r.delivery}));
-      this.runs.delete(r.bracketMatchId?r.matchId:r.instanceId);
+      this.forgetRun(r);
     }
     if(r.bracketMatchId&&resolvedOutcomeStatus==='ROUND_COMPLETE'){
       void this.startReadyBracketMatches(r.instanceId).catch(err=>{
