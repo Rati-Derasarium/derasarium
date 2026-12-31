@@ -19,6 +19,10 @@ import {
   SPOT_AUTHORITY_VERSION,
   TIDEGLASS_AUTHORITY_VERSION,
   TIDEGLASS_DURATION_MS,
+  ENERGY_AUTHORITY_VERSION,
+  ENERGY_DURATION_MS,
+  ENERGY_GAME_ID,
+  ENERGY_HZ,
   RPS_AUTHORITY_VERSION,
   RPS_GAME_ID,
   RPS_MAX_DURATION_MS,
@@ -869,6 +873,11 @@ const rpsServerPlugin = createDirectPvpServerPlugin(
   Math.round(RPS_MAX_DURATION_MS / (FIXED_TIMESTEP_SEC * 1000)),
 );
 const memoryHeistServerPlugin = createDirectPvpServerPlugin("memory-heist", MEMORY_HEIST_AUTHORITY_VERSION, 300 * 60);
+const energyServerPlugin = createDirectPvpServerPlugin(
+  ENERGY_GAME_ID,
+  ENERGY_AUTHORITY_VERSION,
+  Math.round(ENERGY_DURATION_MS * ENERGY_HZ / 1000),
+);
 
 /**
  * Single server-side registry of certified authoritative game plugins.
@@ -888,6 +897,7 @@ export const SERVER_GAME_PLUGINS: Readonly<Record<string, ServerGamePlugin<any>>
   "lexiduel": lexiduelServerPlugin,
   "spot-the-difference": spotServerPlugin,
   [RPS_GAME_ID]: rpsServerPlugin,
+  [ENERGY_GAME_ID]: energyServerPlugin,
 };
 
 export function getServerGamePlugin(gameId: string): ServerGamePlugin<any> | undefined {

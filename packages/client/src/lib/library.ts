@@ -35,6 +35,7 @@ const editorialOrder: readonly LibraryEntry[] = [
   { id: 'blitz-chess', aliases: 'speed chess board game' },
   { id: 'competitive-sudoku', aliases: 'six by six sudoku numbers logic puzzle pencil marks' },
   { id: '2048-blitz', category: 'puzzle', title: '2048 Blitz', aliases: 'number puzzle merge tiles' },
+  { id: 'energy-fight', aliases: 'energy fighter sky duel blink arena blast', category: 'arcade' },
   { id: 'rock-paper-scissors', category: 'arcade', aliases: 'rps roshambo hand signs duel' },
   { id: 'tideglass', category: 'puzzle', aliases: 'lighthouse beacon hex route logic puzzle' },
   { id: 'prism-drop', aliases: 'tetris falling blocks block puzzle tetromino' },

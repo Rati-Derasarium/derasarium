@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { PoolClient } from 'pg';
-import { LEXIDUEL_PROTOCOL, type AuthorityOutcome, type LexiDuelStatePayload, type MatchResolvedPayload } from '@derasarium/shared';
+import { ENERGY_GAME_ID, LEXIDUEL_PROTOCOL, type AuthorityOutcome, type LexiDuelStatePayload, type MatchResolvedPayload } from '@derasarium/shared';
 import type { MatchmakingSocket } from '../packages/server/src/matchmaking/socketAuth';
 import { displayGameScore } from '../packages/server/src/games/playerScores';
 
@@ -14,6 +14,7 @@ async function main() {
   const { createMatch, resolveTideglassMatch, clearAllActiveMatchTimers } =
     await import('../packages/server/src/matchmaking/matches');
   const { lexiduelPvpRuntime } = await import('../packages/server/src/matchmaking/lexiduelPvp');
+  const { energyPvpRuntime } = await import('../packages/server/src/matchmaking/energyPvp');
   let passed = 0, failed = 0;
   function check(name: string, actual: unknown, expected: unknown) {
     try {
@@ -132,7 +133,7 @@ async function main() {
     }
     retiredRoom = undefined;
 
-    for (const game of ['rock-paper-scissors', 'tideglass', 'memory-heist', 'lexiduel', 'spot-the-difference']) {
+    for (const game of ['rock-paper-scissors', 'tideglass', 'memory-heist', 'lexiduel', 'spot-the-difference', ENERGY_GAME_ID]) {
       gameId = game;
       for (const reason of ['forfeit', 'disconnect']) {
         for (const winner of ['p1', 'p2'] as const) {
@@ -162,6 +163,23 @@ async function main() {
     check('Tideglass recovers a forfeit without inventing solved charts for the winner', [
       receipts.map(r => displayGameScore(gameId, r.score, 'receipt')), resultKindAndWinner(),
     ], [[0, 3], ['FORFEIT', player1]]);
+    gameId = ENERGY_GAME_ID;
+    await capture('p1', 'forfeit', 25, 90);
+    decision = undefined;
+    await store.recover();
+    check('Energy Fight preserves both health totals when the player ahead forfeits', [
+      receipts.map(r => displayGameScore(gameId, r.score, 'receipt')), resultKindAndWinner(),
+    ], [[25, 90], ['FORFEIT', player1]]);
+    await capture('p2', 'completed', 25, 90);
+    decision = undefined;
+    await store.recover();
+    check('Energy Fight recovers a completed timeout with the higher health winning', [
+      receipts.map(r => r.score), resultKindAndWinner(),
+    ], [[25, 90], ['WIN', player2]]);
+    await capture(null, 'completed', 75, 75);
+    decision = undefined;
+    await store.recover();
+    check('Energy Fight recovers equal health as a draw', resultKindAndWinner(), ['DRAW', null]);
     for (const reasons of [['FORFEIT'], ['FORFEIT', 'FORFEIT'], ['OPPONENT_FORFEIT', 'OPPONENT_FORFEIT']]) {
       receipts = reasons.map((reason, index) => ({
         result_id: String(index), reason, user_id: [player1, player2][index], score: index + 1, ticks: 1,
@@ -199,10 +217,11 @@ async function main() {
         (game === 'stack-tower' ? 180 : 120) * 60);
     }
 
+    let reconnectGame = 'tideglass';
     const reconnectStore = {
       async create(instanceId: string) {
         return {
-          id: 'reconnect-run', instanceId, matchId: 'reconnect-match', gameId: 'tideglass',
+          id: 'reconnect-run', instanceId, matchId: 'reconnect-match', gameId: reconnectGame,
           version: 'fixture', seed: 127, readyMs: 1_000, capTicks: 10_800,
           sessions: [player1, player2].map(userId => ({ userId, sessionId: userId })),
         };
@@ -215,36 +234,39 @@ async function main() {
       },
       async close() {},
     };
-    const authority = new AuthorityRuntime(reconnectStore as unknown as InstanceType<typeof AuthorityStore>);
-    try {
-      receipts = [];
-      const a = socket('a', player1), b = socket('b', player2), resumed = socket('a-resumed', player1);
-      for (const control of [a.socket, b.socket]) {
-        authority.register(control);
-        authority.registerCompetitionSocket(control.data.userId, 'reconnect-fixture', control);
+    for (const game of ['tideglass', ENERGY_GAME_ID]) {
+      reconnectGame = game;
+      const authority = new AuthorityRuntime(reconnectStore as unknown as InstanceType<typeof AuthorityStore>);
+      try {
+        receipts = [];
+        const a = socket('a', player1), b = socket('b', player2), resumed = socket('a-resumed', player1);
+        for (const control of [a.socket, b.socket]) {
+          authority.register(control);
+          authority.registerCompetitionSocket(control.data.userId, 'reconnect-fixture', control);
+        }
+        const run = await authority.create('reconnect-fixture');
+        a.disconnect();
+        authority.tick(run);
+        authority.register(resumed.socket);
+        resumed.receive('authority:resume', { instanceId: run.instanceId });
+        await Promise.resolve();
+        authority.tick(run);
+        check(game + ' reconnect within grace retains the active seat', [
+          run.players[0].socket?.id, run.players[0].disconnectedAt, receipts.length,
+        ], [resumed.socket.id, null, 0]);
+        resumed.disconnect();
+        run.players[0].disconnectedAt = performance.now() - 16_000;
+        authority.tick(run);
+        await Promise.all(run.players.map(player => player.pending));
+        await Promise.resolve();
+        check(game + ' expired grace after reconnect forfeits that seat once', [
+          forfeiter, receipts.length, receipts.find(receipt => receipt.user_id === player1)?.reason,
+        ], [player1, 2, 'FORFEIT']);
+        authority.tick(run);
+        check(game + ' terminal tournament tick cannot issue more receipts', receipts.length, 2);
+      } finally {
+        authority.close();
       }
-      const run = await authority.create('reconnect-fixture');
-      a.disconnect();
-      authority.tick(run);
-      authority.register(resumed.socket);
-      resumed.receive('authority:resume', { instanceId: run.instanceId });
-      await Promise.resolve();
-      authority.tick(run);
-      check('reconnect within grace retains the active seat', [
-        run.players[0].socket?.id, run.players[0].disconnectedAt, receipts.length,
-      ], [resumed.socket.id, null, 0]);
-      resumed.disconnect();
-      run.players[0].disconnectedAt = performance.now() - 16_000;
-      authority.tick(run);
-      await Promise.all(run.players.map(player => player.pending));
-      await Promise.resolve();
-      check('expired grace after reconnect forfeits that seat once', [
-        forfeiter, receipts.length, receipts.find(receipt => receipt.user_id === player1)?.reason,
-      ], [player1, 2, 'FORFEIT']);
-      authority.tick(run);
-      check('terminal tournament tick cannot issue more receipts', receipts.length, 2);
-    } finally {
-      authority.close();
     }
 
     let savedMatch: Record<string, unknown> | undefined;
@@ -259,7 +281,7 @@ async function main() {
         where: async () => { Object.assign(savedMatch!, values); },
       }) }),
     })) as typeof db.transaction;
-    for (const game of ['lexiduel', 'tideglass'] as const) {
+    for (const game of ['lexiduel', 'tideglass', ENERGY_GAME_ID] as const) {
       for (const reason of ['forfeit', 'disconnect'] as const) {
         for (const winnerSeat of ['p1', 'p2'] as const) {
           const p1 = socket('casual-first', player1, true), p2 = socket('casual-second', player2, true);
@@ -285,8 +307,18 @@ async function main() {
             check('LexiDuel tournament ' + reason + ' ' + winnerSeat + ' recovers the 0:0 forfeit', [
               receipts.map(receipt => receipt.score), resultKindAndWinner(),
             ], [[0, 0], ['FORFEIT', winner.socket.data.userId]]);
-          } else {
+          } else if (game === 'tideglass') {
             await resolveTideglassMatch(id, { matchId: id, reason, winnerSeat, scoreP1: 25, scoreP2: 10 });
+          } else {
+            if (reason === 'disconnect') {
+              loser.disconnect();
+              energyPvpRuntime.forfeitByDisconnect(id, loser.socket.data.userId);
+            } else {
+              energyPvpRuntime.handleForfeit(loser.socket, { matchId: id });
+            }
+            await new Promise<void>(resolve => setImmediate(resolve));
+            check('Energy Fight casual ' + reason + ' ' + winnerSeat + ' records both health totals',
+              [savedMatch?.scoreP1, savedMatch?.scoreP2, winner.result()?.you.score], [100, 100, 100]);
           }
           check(game + ' casual ' + reason + ' ' + winnerSeat, [
             savedMatch?.status, savedMatch?.winnerId, winner.result()?.outcome, winner.result()?.opponent.status,
@@ -303,6 +335,7 @@ async function main() {
       savedMatch?.status, savedMatch?.winnerId, a.result()?.outcome, b.result()?.outcome,
     ], ['ABORTED', null, 'void', 'void']);
   } finally {
+    energyPvpRuntime.close();
     clearAllActiveMatchTimers();
     db.execute = originalExecute;
     db.transaction = originalTransaction;

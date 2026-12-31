@@ -1,10 +1,10 @@
 {
   "locale": "en-US",
   "name": "Derasarium",
-  "appleSubtitle": "14 games, duels and brackets",
+  "appleSubtitle": "15 games, duels and brackets",
   "appleKeywords": "arcade,board,puzzle,sudoku,chess,checkers,word,strategy,memory,offline,multiplayer,tournament",
-  "playShortDescription": "Practice 14 games offline, duel a friend or enter a coin tournament.",
-  "description": "Solve a six-by-six Sudoku, drop another floor onto a tower or play a three-minute game of chess. Derasarium brings fourteen games together in one place.\n\nPractice offline\nChoose a game and start without an account. Try a puzzle at your own pace, sharpen your timing or play against the computer. Pause a practice game and resume it when you’re ready.\n\nPlay a live duel\nSign in to find an opponent or share a friend invitation. Both players compete under the same rules. Live matches need an internet connection and the clock can continue while you’re away.\n\nJoin a tournament\nPick a game and a bracket for 2, 4, 8 or 16 players. Check the rules, entry and prize before you join. Coins are free in-game points. They have no cash value and cannot be withdrawn.\n\nArcade\nStack Tower, Neon Snake, 2048 Blitz, Memory Heist, Prism Drop and Rock Paper Scissors\n\nBoard\nBlitz Chess, Checkers, Connect 4 and Georgian Joker\n\nPuzzle\nCompetitive Sudoku, LexiDuel, Spot the Difference and Tideglass",
+  "playShortDescription": "Practice 15 games offline, duel a friend or enter a coin tournament.",
+  "description": "Solve a six-by-six Sudoku, drop another floor onto a tower or play a three-minute game of chess. Derasarium brings fifteen games together in one place.\n\nPractice offline\nChoose a game and start without an account. Try a puzzle at your own pace, sharpen your timing or play against the computer. Pause a practice game and resume it when you’re ready.\n\nPlay a live duel\nSign in to find an opponent or share a friend invitation. Both players compete under the same rules. Live matches need an internet connection and the clock can continue while you’re away.\n\nJoin a tournament\nPick a game and a bracket for 2, 4, 8 or 16 players. Check the rules, entry and prize before you join. Coins are free in-game points. They have no cash value and cannot be withdrawn.\n\nArcade\nStack Tower, Neon Snake, 2048 Blitz, Memory Heist, Prism Drop, Rock Paper Scissors and Energy Fight\n\nBoard\nBlitz Chess, Checkers, Connect 4 and Georgian Joker\n\nPuzzle\nCompetitive Sudoku, LexiDuel, Spot the Difference and Tideglass",
   "previewPaths": {
     "privacy": "/privacy",
     "support": "/contact",

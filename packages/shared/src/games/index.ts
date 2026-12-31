@@ -53,6 +53,7 @@ export type {
 export * from "./spot";
 export * from "./tideglass";
 export * from "./rockPaperScissors";
+export * from "./energyFight";
 export {
   MEMORY_HEIST_QUESTION_KINDS,
   MEMORY_HEIST_FRIEND_ROUND_COUNTS,

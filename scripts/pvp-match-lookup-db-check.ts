@@ -10,6 +10,7 @@ import { TEST_ARCADE } from "./legacy-arcade-fixture.ts";
 import "./require-disposable-test-database.ts";
 import { BLITZ_CHESS_AUTHORITY_VERSION as chessVersion, TIDEGLASS_GAME_ID, RPS_GAME_ID, type RpsStatePayload, type MatchResolvedPayload, type TideglassEndedPayload, type TideglassStatePayload } from "@derasarium/shared";
 import { neighbors } from "../games/tideglass/rules.ts";
+import { ENERGY_GAME_ID, neutralEnergy, type EnergyEndedPayload, type EnergyStatePayload } from "@derasarium/shared";
 import { getUserSeekKey, makeQueueKey } from "../packages/server/src/matchmaking/queue.ts";
 
 import { randomUUID } from "node:crypto";
@@ -534,6 +535,70 @@ async function main() {
         await waitUntil(() => first.matchResolved.length === 2 && cCarol.matchErrors.some(m => m.matchId === id + "_missing")) &&
         first.matchResolved[1].opponent.score === 1 && first.matchResolved[1].outcome === "win" &&
         !first.matchResolved[1].canRematch && cCarol.matchResolved.length === observerReceipts && !leaked.length);
+    }
+
+    {
+      const a = await createUser("ef1");
+      const b = await createUser("ef2");
+      const first = await connectSocket({ token: a.token }, a.userId);
+      const second = await connectSocket({ token: b.token }, b.userId);
+      const states: EnergyStatePayload[] = [];
+      const rival: EnergyStatePayload[] = [];
+      const leaked: EnergyStatePayload[] = [];
+      first.socket.on("energy:state", state => states.push(state));
+      second.socket.on("energy:state", state => rival.push(state));
+      cCarol.socket.on("energy:state", state => leaked.push(state));
+      await queueInOrder(ENERGY_GAME_ID, first, second);
+      check("Energy Fight opens both participant seats",
+        await waitUntil(() => states.length > 0 && rival.length > 0) &&
+        states[0].seat === 0 && rival[0].seat === 1);
+      const matchId = first.matched[0]?.matchId;
+      if (!matchId) throw new Error("Missing Energy Fight match");
+      first.socket.emit("energy:sync", { matchId });
+      second.socket.emit("energy:sync", { matchId });
+      cCarol.socket.emit("energy:sync", { matchId });
+      cCarol.socket.emit("energy:forfeit", { matchId });
+      first.socket.emit("submitScore", { matchId, score: 999, reason: "spoof" });
+      second.socket.emit("submitScore", { matchId, score: 888, reason: "spoof" });
+      const ready = await waitUntil(() => (rival.at(-1)?.state.tick ?? 0) > 0);
+      const live = await fetchMatch(matchId, { Cookie: b.cookie });
+      check("Energy Fight rejects generic score reports and spectator access",
+        ready && live.json?.match?.status === "ACTIVE" && live.json.match.result === null &&
+        !leaked.length && first.matchResolved.length === 0 && second.matchResolved.length === 0);
+
+      first.socket.emit("energy:input", { matchId, seq: 10, input: { ...neutralEnergy(), fire: true } });
+      const charged = await waitUntil(() => (rival.at(-1)?.state.fighters[0].charge ?? 0) > 0);
+      const before = rival.at(-1)?.state.tick ?? 0;
+      const controllerId = first.socket.id;
+      first.socket.io.engine.close();
+      const resumed = await connectSocket({ token: a.token, resumeControllerId: controllerId }, a.userId);
+      const restored: EnergyStatePayload[] = [];
+      const ended: EnergyEndedPayload[] = [];
+      resumed.socket.on("energy:state", state => restored.push(state));
+      resumed.socket.on("energy:ended", result => ended.push(result));
+      resumed.socket.emit("match:join", { matchId });
+      resumed.socket.emit("energy:sync", { matchId });
+      resumed.socket.emit("energy:input", { matchId, seq: 0, input: neutralEnergy() });
+      check("Energy Fight restores the same seat and world, resets sequence, and clears stale charge",
+        charged && await waitUntil(() => restored.some(s => s.seq === 0)) &&
+        restored.at(-1)?.seat === 0 && (restored.at(-1)?.state.tick ?? 0) >= before &&
+        restored.at(-1)?.state.fighters[0].charge === 0 && restored.at(-1)?.state.bolts.length === 0);
+
+      second.socket.emit("energy:forfeit", { matchId });
+      const settled = await waitUntil(() => resumed.matchResolved.length > 0 && second.matchResolved.length > 0);
+      const won = await fetchMatch(matchId, { Cookie: a.cookie });
+      const lost = await fetchMatch(matchId, { Cookie: b.cookie });
+      check("Energy Fight persists verified health and forfeit outcomes for both seats",
+        settled && ended[0]?.reason === "forfeit" && ended[0].winnerId === a.userId &&
+        resumed.matchResolved.length === 1 && resumed.matchResolved[0].opponent.status === "forfeited" &&
+        second.matchResolved.length === 1 && second.matchResolved[0].outcome === "loss" &&
+        won.json?.match?.result?.yourScore === 100 && lost.json?.match?.result?.yourScore === 100 &&
+        !getActiveMatchesSummary().some(m => m.matchId === matchId));
+      resumed.socket.emit("energy:sync", { matchId });
+      check("Energy Fight replays only the participant's settled receipt",
+        await waitUntil(() => resumed.matchResolved.length === 2) &&
+        resumed.matchResolved[1].outcome === "win" && !resumed.matchResolved[1].canRematch &&
+        ended.length === 2 && !leaked.length);
     }
 
     // -----------------------------------------------------------------------

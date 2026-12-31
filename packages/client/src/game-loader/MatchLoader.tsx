@@ -24,6 +24,7 @@ import {
   MEMORY_HEIST_GAME_ID,
   SPOT_GAME_ID,
   TIDEGLASS_GAME_ID,
+  ENERGY_GAME_ID,
   RPS_GAME_ID,
   TURN_BASED_PVP_GAME_IDS,
   type GameModule,
@@ -69,6 +70,7 @@ import { SpotReport } from './SpotReport'
 import { MemoryHeistMatch, MemoryHeistMatchReport } from './MemoryHeistMatch'
 import { SpotMatch } from './SpotMatch'
 import { TideglassMatch } from './TideglassMatch'
+import { EnergyMatch } from './EnergyMatch'
 import { RpsMatch } from './RpsMatch'
 import { TurnBasedPvpMatch } from './TurnBasedPvpMatch'
 import { RatingBadge, RatingDeltaBadge } from '../components/RatingBadge'
@@ -176,6 +178,9 @@ function LegacyMatchLoader({
     tideglassState,
     tideglassEnded,
     tideglassError,
+    energyState,
+    energyEnded,
+    energyError,
     rpsState,
     rpsEnded,
     rpsError,
@@ -199,6 +204,9 @@ function LegacyMatchLoader({
     submitTideglass,
     forfeitTideglass,
     syncTideglass,
+    submitEnergy,
+    forfeitEnergy,
+    syncEnergy,
     submitRps,
     forfeitRps,
     syncRps,
@@ -301,7 +309,7 @@ function LegacyMatchLoader({
         destroyModule()
         return { kind: 'awaiting-opponent', match, yourScore: submittedScore }
       }
-      if (canStart && (match.gameId === LEXIDUEL_GAME_ID || match.gameId === SPOT_GAME_ID || match.gameId === TIDEGLASS_GAME_ID || match.gameId === RPS_GAME_ID)) return { kind: 'playing', match }
+      if (canStart && (match.gameId === LEXIDUEL_GAME_ID || match.gameId === SPOT_GAME_ID || match.gameId === TIDEGLASS_GAME_ID || match.gameId === ENERGY_GAME_ID || match.gameId === RPS_GAME_ID)) return { kind: 'playing', match }
       return canStart ? { kind: 'countdown', match, count: COUNTDOWN_START } : prev
     })
   }, [match, onMatched])
@@ -354,7 +362,7 @@ function LegacyMatchLoader({
         TURN_BASED_PVP_GAMES.has(gameId) ||
         gameId === LEXIDUEL_GAME_ID ||
         gameId === SPOT_GAME_ID ||
-        gameId === RPS_GAME_ID || gameId === TIDEGLASS_GAME_ID ||
+        gameId === ENERGY_GAME_ID || gameId === RPS_GAME_ID || gameId === TIDEGLASS_GAME_ID ||
         gameId === MEMORY_HEIST_GAME_ID
       ) {
         setPhase({ kind: 'playing', match: matchInfo })
@@ -728,6 +736,20 @@ function LegacyMatchLoader({
             onSubmit={submitTideglass}
             onForfeit={forfeitTideglass}
             onSync={syncTideglass}
+          />
+        )}
+        {(phase.kind === 'playing' || phase.kind === 'revealing') && gameId === ENERGY_GAME_ID && (
+          <EnergyMatch
+            key={phase.match.matchId}
+            match={phase.match}
+            connected={connectionState === 'matched'}
+            state={energyState}
+            ended={energyEnded}
+            error={energyError}
+            locked={phase.kind === 'revealing'}
+            onSubmit={submitEnergy}
+            onForfeit={forfeitEnergy}
+            onSync={syncEnergy}
           />
         )}
         {(phase.kind === 'playing' || phase.kind === 'revealing') && gameId === RPS_GAME_ID && (

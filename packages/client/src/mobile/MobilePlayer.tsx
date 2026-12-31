@@ -206,7 +206,7 @@ function OnlineMenu({ openOnline, offlineState, retryOffline }: {
     {offlineState === 'unsupported' && <p className="mobile-connect-note">This browser can’t save games for offline play.</p>}
     {(!connected || failed) && <p role="status" className="mobile-connect-note">
       {connected ? 'Couldn’t open online play. Check your connection and try again.'
-        : offlineState === 'ready' ? 'You’re offline. All 14 games are ready for practice.'
+        : offlineState === 'ready' ? 'You’re offline. All 15 games are ready for practice.'
           : 'You’re offline. Reconnect to load games.'}
     </p>}
   </>

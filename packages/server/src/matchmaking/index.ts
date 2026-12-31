@@ -54,6 +54,7 @@ import { socketAuthMiddleware, guardSocketSession, type MatchmakingSocket, type 
 import { lexiduelPvpRuntime, supportsLexi } from "./lexiduelPvp";
 import { spotPvpRuntime } from "./spotPvp";
 import { tideglassPvpRuntime } from "./tideglassPvp";
+import { energyPvpRuntime } from "./energyPvp";
 import { rpsPvpRuntime } from "./rpsPvp";
 import { memoryHeistPvpRuntime, supportsHeist } from "./memoryHeistPvp";
 import { supportsConnect, supportsCheckers, supportsChess, turnBasedPvpRuntime } from "./turnBasedPvp";
@@ -129,6 +130,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     lexiduelPvpRuntime.close();
     spotPvpRuntime.close();
     tideglassPvpRuntime.close();
+    energyPvpRuntime.close();
     rpsPvpRuntime.close();
     memoryHeistPvpRuntime.close();
     clearAllSeeks();
@@ -143,6 +145,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     lexiduelPvpRuntime.close();
     spotPvpRuntime.close();
     tideglassPvpRuntime.close();
+    energyPvpRuntime.close();
     rpsPvpRuntime.close();
     memoryHeistPvpRuntime.close();
     clearAllActiveMatchTimers();
@@ -155,6 +158,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     lexiduelPvpRuntime.close();
     spotPvpRuntime.close();
     tideglassPvpRuntime.close();
+    energyPvpRuntime.close();
     rpsPvpRuntime.close();
     clearAllActiveMatchTimers();
     clearRestartedRpsMatches();
@@ -187,12 +191,13 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     // Game runtimes can identify a seat by user ID. Only its current
     // transport may operate that seat, including sync and forfeit actions.
     socket.use(([event, payload], next) => {
-      if (event === "match:ready" || /^(turn_match|lexiduel|spot|tideglass|rps|memory_heist):/.test(event)) {
+      if (event === "match:ready" || /^(turn_match|lexiduel|spot|tideglass|rps|memory_heist|energy):/.test(event)) {
         if (typeof payload?.matchId !== "string") return;
         // A completed report outlives its controller. Only the authenticated
         // participant can request it, and no live input is authorized here.
         if ((event === "lexiduel:sync" && lexiduelPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId)) ||
             (event === "tideglass:sync" && tideglassPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId)) ||
+            (event === "energy:sync" && energyPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId)) ||
             (event === "rps:sync" && rpsPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId)) ||
             (event === "spot:sync" && spotPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId))) {
           next();
@@ -570,6 +575,25 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
       }
     });
 
+    socket.on("energy:input", (payload) => {
+      if (!checkSocketRateLimit(socket.id, "energy:input", 60, 1_000)) return;
+      if (energyPvpRuntime.handleInput(socket, payload)) {
+        markMatchPlayerPresent(payload.matchId, socket.data.userId);
+      }
+    });
+
+    socket.on("energy:forfeit", (payload) => {
+      if (!checkSocketRateLimit(socket.id, "energy:forfeit", 4, 10_000)) return;
+      energyPvpRuntime.handleForfeit(socket, payload);
+    });
+
+    socket.on("energy:sync", (payload) => {
+      if (!checkSocketRateLimit(socket.id, "energy:sync", 10, 10_000)) return;
+      if (energyPvpRuntime.handleSync(socket, payload)) {
+        markMatchPlayerPresent(payload.matchId, socket.data.userId);
+      }
+    });
+
     socket.on("rps:submit", (payload) => {
       if (!checkSocketRateLimit(socket.id, "rps:submit", 24, 5_000)) return;
       if (rpsPvpRuntime.handleSubmit(socket, payload)) {
@@ -618,6 +642,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     });
 
     socket.on("disconnect", () => {
+      energyPvpRuntime.disconnectSocket(socket);
       cancelInvitesForSocket(socket);
       unregisterPresence(socket);
       handleDisconnect(socket);

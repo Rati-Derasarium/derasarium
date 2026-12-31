@@ -39,7 +39,7 @@ The default Classic format follows [Pagat’s Georgian Joker rules](https://www.
 
 ## Scope and verification
 
-The launch target is 16 titles. This is the first of four additions to the original twelve. The remaining concepts are Rock Paper Scissors, an aerial energy duel and a martial arts fighter. The 30-day target is a planning assumption.
+The launch target is 16 titles. This is the first of four additions to the original twelve. Rock Paper Scissors and [Energy Fight](ENERGY_FIGHT.md) followed. The remaining concept is a martial arts fighter. The 30-day target is a planning assumption.
 
 Run `node --import tsx scripts/joker-tables-check.ts` and `node --import tsx scripts/nines-table-check.ts` for server scenarios. Run `node --import tsx scripts/joker-restart-check.ts` for resumption and timeout coverage. The full disposable-database regression suite includes `scripts/joker-store-check.ts` and `scripts/nines-tournament-check.ts` for payment and recovery. With the local API and Vite running on loopback ports 4000 and 5173, run `node scripts/joker-online-browser.mjs` for four separate Chrome guests, private invitations, reconnects and a complete Nines tournament.
 

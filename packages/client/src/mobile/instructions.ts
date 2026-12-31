@@ -14,6 +14,7 @@ export const instructions: Record<Game['id'], string> = {
   'prism-drop': 'Move and rotate the falling pieces to fill rows. Use Hold to save a piece for later or Drop piece to place it immediately.',
   '2048-blitz': 'Swipe or use the arrows to slide all tiles. Equal tiles merge into a bigger one. Build your largest tile in a corner.',
   'memory-heist': 'Study the scene before it disappears. Answer questions about the objects or tap the blueprint to mark the diamond’s location.',
+  'energy-fight': 'Drag the pad to fly. Tap Blast for a shot or a close strike. Hold to charge. Blink dodges attacks. Charge at full meter for Nova. More health wins at 90 seconds.',
   'rock-paper-scissors': 'Pick Rock, Paper or Scissors with a tap or keys 1, 2 and 3. Rock beats scissors, scissors cut paper and paper covers rock. First to three wins. Ties replay.',
   'tideglass': 'Drag or tap neighboring hexes to link matching beacons through their lenses. Light every usable hex without crossing routes or touching reefs.',
 }

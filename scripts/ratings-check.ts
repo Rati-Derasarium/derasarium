@@ -289,7 +289,7 @@ check(
   `tiers=${JSON.stringify(tierIds)}`,
 );
 
-check("All 13 registered games exist in GAME_MANIFESTS", GAME_MANIFESTS.length === 13, `count=${GAME_MANIFESTS.length}`);
+check("All 14 registered games exist in GAME_MANIFESTS", GAME_MANIFESTS.length === 14, `count=${GAME_MANIFESTS.length}`);
 
 // ============================================================================
 // Static Invariant Guards (clearly labeled, not behavioral red->green tests)

@@ -117,6 +117,7 @@ const SANDBOX_COPY = {
 
 const GAME_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'prism-drop': 'Build and clear falling-block combos in two minutes.',
+  'energy-fight': 'Fight an aerial duel in Energy Fight. Blink through attacks, charge a Nova and challenge a friend or a Coin bracket.',
   'rock-paper-scissors': 'Play Rock Paper Scissors against the computer or a friend. Lock in your throw and win three rounds first.',
   'tideglass': 'Link matching beacons, light every usable hex, and race to solve coastal charts in Tideglass.',
   'stack-tower': 'Time your drops and line up blocks to build a taller tower.',

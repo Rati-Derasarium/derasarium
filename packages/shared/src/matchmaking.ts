@@ -28,6 +28,13 @@ import type {
   TideglassSyncPayload,
 } from './games/tideglass';
 import type {
+  EnergyEndedPayload,
+  EnergyErrorPayload,
+  EnergyInputPayload,
+  EnergyStatePayload,
+  EnergySyncPayload,
+} from './games/energyFight';
+import type {
   RpsEndedPayload,
   RpsErrorPayload,
   RpsForfeitPayload,
@@ -491,6 +498,9 @@ export interface ClientToServerEvents {
   "tideglass:submit": (payload: TideglassSubmitPayload) => void;
   "tideglass:forfeit": (payload: TideglassForfeitPayload) => void;
   "tideglass:sync": (payload: TideglassSyncPayload) => void;
+  "energy:input": (payload: EnergyInputPayload) => void;
+  "energy:forfeit": (payload: EnergySyncPayload) => void;
+  "energy:sync": (payload: EnergySyncPayload) => void;
   "rps:submit": (payload: RpsSubmitPayload) => void;
   "rps:forfeit": (payload: RpsForfeitPayload) => void;
   "rps:sync": (payload: RpsSyncPayload) => void;
@@ -553,6 +563,9 @@ export interface ServerToClientEvents {
   "tideglass:state": (payload: TideglassStatePayload) => void;
   "tideglass:ended": (payload: TideglassEndedPayload) => void;
   "tideglass:error": (payload: TideglassErrorPayload) => void;
+  "energy:state": (payload: EnergyStatePayload) => void;
+  "energy:ended": (payload: EnergyEndedPayload) => void;
+  "energy:error": (payload: EnergyErrorPayload) => void;
   "rps:state": (payload: RpsStatePayload) => void;
   "rps:ended": (payload: RpsEndedPayload) => void;
   "rps:error": (payload: RpsErrorPayload) => void;

@@ -11,12 +11,14 @@ import {
   NEON_SNAKE_AUTHORITY_VERSION,
   SPOT_AUTHORITY_VERSION,
   TIDEGLASS_AUTHORITY_VERSION,
+  ENERGY_AUTHORITY_VERSION,
   RPS_AUTHORITY_VERSION,
   PRISM_DROP_AUTHORITY_VERSION,
   STACK_TOWER_AUTHORITY_VERSION,
 } from "../authority";
 import { FIXED_TIMESTEP_SEC } from "../fixedTimestepLoop";
 import { TIDEGLASS_DURATION_MS } from "./tideglass";
+import { ENERGY_GAME_ID, ENERGY_DURATION_MS } from "./energyFight";
 import { RPS_GAME_ID, RPS_MAX_DURATION_MS } from "./rockPaperScissors";
 import type { GameGenre, GameManifest } from "./contract";
 
@@ -252,6 +254,25 @@ export const GAME_MANIFESTS: readonly GameManifest[] = [
     matchConfig: {
       defaultDurationSec: 300,
       tieBreaker: "faster-completion",
+      minPlayers: 2,
+      maxPlayers: 2,
+    },
+  },
+  {
+    id: ENERGY_GAME_ID,
+    title: "Energy Fight",
+    tagline: "Blink past blasts and win the aerial duel",
+    genre: "reflex-timing",
+    certified: true,
+    modes: ["practice", "casual", "tournament"],
+    i18nKeyPrefix: "games.energyFight",
+    thumbnail: ENERGY_GAME_ID,
+    modulePath: "./energy-fight/index.ts",
+    authorityVersion: ENERGY_AUTHORITY_VERSION,
+    certificationScope: "LEVEL_3_CERTIFIED",
+    matchConfig: {
+      defaultDurationSec: ENERGY_DURATION_MS / 1000,
+      tieBreaker: "draw",
       minPlayers: 2,
       maxPlayers: 2,
     },

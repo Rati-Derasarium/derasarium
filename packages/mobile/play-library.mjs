@@ -5,7 +5,7 @@ export async function playLibrary(page, check, screenshot) {
   const button = name => page.getByRole('button', { name, exact: true })
   const library = find('[data-mobile-library]')
   await library.waitFor()
-  for (const [name, size] of [['Board', 4], ['Puzzle', 4], ['Arcade', 6], ['All', 14]]) {
+  for (const [name, size] of [['Board', 4], ['Puzzle', 4], ['Arcade', 7], ['All', 15]]) {
     await button(name).tap()
     check(name + ' filter', await find('[data-game-id]').count() === size)
   }
@@ -19,6 +19,7 @@ export async function playLibrary(page, check, screenshot) {
     '2048-blitz': '[aria-label="2048 board"]',
     'neon-snake': '.arcade-snake-stage button',
     'memory-heist': '.arcade-heist-stage button',
+    'energy-fight': '[data-energy="start"]',
     'rock-paper-scissors': '[data-throw="rock"]',
     'tideglass': '[data-tide="voyage"]',
     'georgian-joker': '.gj-lobby .gj-primary',
@@ -111,6 +112,12 @@ export async function playLibrary(page, check, screenshot) {
       await button('Bid 1').tap()
       await find('.gj-hand button:enabled').first().waitFor()
       check('Bid passes around the table', await find('.gj-hand button:enabled').count() === 5)
+    } else if (id === 'energy-fight') {
+      await find(selector).tap()
+      await find('[data-energy="blast"]:enabled').waitFor()
+      await find('[data-energy="blink"]').tap()
+      await find('[data-energy="blast"]').tap()
+      check('Energy Fight touch controls', await find('[data-energy="pad"]').isVisible())
     } else if (id === 'rock-paper-scissors') {
       await find(selector).tap()
       check('Rock locks the round', await find(selector).isDisabled())

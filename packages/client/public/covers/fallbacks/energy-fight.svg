@@ -1,0 +1,18 @@
+<svg viewBox="0 0 720 450" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <linearGradient id="e" x2="0" y2="1"><stop stop-color="#17223e"/><stop offset=".65" stop-color="#ffad59"/><stop offset="1" stop-color="#432438"/></linearGradient>
+  <g id="helm" stroke="#060d19" stroke-width="9" stroke-linejoin="round">
+    <path fill="currentColor" d="M160 272Q55 159-122 212L50 269 4 313Q70 338 160 308"/>
+    <path fill="#23314a" d="M108 134L189 89 260 118 307 178 291 245 232 303 135 270 98 209Z"/>
+    <path fill="#070d1a" d="M148 157 296 164 304 199 240 251 121 211Z"/>
+    <path fill="currentColor" d="M33 74 225 166 311 146 293 194 230 228 129 179Z"/>
+    <path fill="#fff8d7" stroke="none" d="M137 150 222 182 293 163 233 204Z"/>
+    <path fill="currentColor" d="M127 222 227 256 298 214 276 270 224 310 131 278Z"/>
+  </g>
+ </defs>
+ <path fill="url(#e)" d="M0 0H720V450H0Z"/>
+ <circle cx="360" cy="205" r="108" fill="#ffedb0"/>
+ <path fill="#18192c" d="M0 231 216 360 294 312 369 365 549 308 720 231V450H0Z"/>
+ <use href="#helm" color="#25f5c7"/><use href="#helm" color="#ff8037" transform="translate(720) scale(-1 1)"/>
+ <path fill="#fff" stroke="#ffa817" stroke-width="5" d="M388 92 309 246H354L322 349 421 194H368Z"/>
+</svg>

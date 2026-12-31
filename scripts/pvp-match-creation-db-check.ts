@@ -111,11 +111,11 @@ async function main() {
   const port = (httpServer.address() as { port: number }).port;
   const serverUrl = `http://127.0.0.1:${port}`;
 
-  async function connectUser(user: { userId: string; username: string; token: string }): Promise<TrackedClient> {
+  async function connectUser(user: { userId: string; username: string; token: string }, readyAck = false): Promise<TrackedClient> {
     const socket = ioClient(serverUrl, {
       transports: ["websocket"],
       reconnection: false,
-      auth: { token: user.token, chessVersion },
+      auth: { token: user.token, chessVersion, readyAck },
       extraHeaders: { origin: "http://127.0.0.1:5173" },
     });
     const tracked: TrackedClient = {
@@ -151,6 +151,44 @@ async function main() {
 
   try {
     // -----------------------------------------------------------------------
+    // A connected but unacknowledged seat must never take damage. Keep sending
+    // an attack long enough to KO a stationary fighter on an ungated server.
+    {
+      const a = await connectUser(await createUserWithCoins("efA", 100), true);
+      const b = await connectUser(await createUserWithCoins("efB", 100), true);
+      const request = { gameId: "energy-fight", currency: "COINS", stake: 25 };
+      let frames = 0;
+      let winners = 0;
+      a.socket.on("energy:state", (s) => { if (s.state.tick > 0) frames++; });
+      a.socket.on("energy:ended", (s) => { if (s.winnerId) winners++; });
+      a.socket.emit("joinQueue", request);
+      await waitUntil(() => queue.getPublicQueueState().some(e => e.userId === a.userId));
+      b.socket.emit("joinQueue", request);
+      if (!await waitUntil(() => a.matched.length === 1 && b.matched.length === 1)) throw Error("Energy queue setup");
+      const matchId = a.matched[0].matchId;
+      const balances = async () => Promise.all([a,b].map(async p => (await getBalances(p.userId)).coins));
+      const history = async () => (await db.select().from(matchesHistory).where(eq(matchesHistory.id, matchId)))[0];
+      check("Energy queue holds both stakes", String(await balances()) === "75,75");
+      a.socket.emit("match:ready", { matchId });
+      a.socket.emit("energy:sync", { matchId });
+      let seq = 0;
+      const hold = setInterval(() => a.socket.emit("energy:input", {
+        matchId, seq: ++seq, input: { x: 0, y: 0, fire: true, blink: false },
+      }), 110);
+      try {
+        await sleep(11_000);
+        check("No attacks, combat clock or KO before both seats are ready",
+          seq > 40 && !frames && !winners && (await history()).status === "ACTIVE");
+        a.socket.emit("energy:forfeit", { matchId });
+        await sleep(10_000);
+      } finally { clearInterval(hold); }
+      const row = await history();
+      const settlement = (await db.select().from(matchSettlements).where(eq(matchSettlements.matchId, matchId)))[0];
+      check("Unready duel cancels without a winner or rating", row.status === "ABORTED" && !row.winnerId && !winners &&
+        (await pool.query("SELECT 1 FROM player_rating_events WHERE match_id=$1", [matchId])).rowCount === 0);
+      check("Both Energy no-show stakes refunded exactly once", settlement.status === "VOIDED" && String(await balances()) === "100,100");
+    }
+
     // T3: Two matching funded players -> 1 DB match record, both removed from queue
     // -----------------------------------------------------------------------
     console.log("\nT3: Two matching players -> 1 DB match record, both removed from queue");
