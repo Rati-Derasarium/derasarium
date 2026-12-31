@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { PlayIcon } from '../components/icons'
-import { categories, games, type Category, type Game } from './catalog'
+import { categories, games, type Category, type Game } from './practiceCatalog'
 import type { PracticePreferences } from './preferences'
 
 export type PracticeFilter = Category | 'Favorites'

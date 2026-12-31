@@ -1,0 +1,397 @@
+.gj-network .gj-bar a,
+.gj-switch {
+  font: 600 14px var(--font-sans, system-ui);
+  color: var(--ink);
+  text-decoration: none;
+  padding: 12px;
+}
+.gj-network .gj-bar a:hover,
+.gj-switch:hover {
+  color: var(--gold);
+}
+.gj-switch {
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.gj-network .gj-lobby {
+  padding-block: 16px 32px;
+}
+.gj-network h1 {
+  font-size: clamp(64px, min(7vw, 10.5vh), 104px);
+}
+.gj-tabs {
+  display: flex;
+  gap: 4px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--edge);
+  margin-bottom: 20px;
+}
+.gj-tabs button {
+  font-size: 15px;
+  font-weight: 600;
+  padding: 8px 0;
+  border-radius: 0;
+  color: #c1d3cc;
+  border-bottom: 2px solid transparent;
+}
+.gj-tabs [aria-pressed='true'] {
+  border-bottom-color: var(--gold);
+  color: var(--gold);
+}
+.gj-network .gj-modes {
+  margin-top: 8px;
+}
+.gj-network .gj-detail {
+  min-height: 0 !important;
+  margin-bottom: 18px !important;
+}
+.gj-network .gj-outline,
+.gj-code input,
+.gj-invite button,
+.gj-invite input {
+  background: #03221b77;
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  font: 600 15px var(--font-sans, system-ui);
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 8px;
+}
+.gj .gj-code {
+  display: flex;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+.gj-code input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  letter-spacing: 0.035em;
+}
+.gj-code input::placeholder {
+  color: #bdd1c8;
+  font-weight: 500;
+}
+.gj-network button:disabled {
+  opacity: 0.52;
+}
+.gj-intro > p.gj-fine {
+  margin-top: 18px;
+  max-width: none;
+  font-size: 13px;
+  color: var(--faint);
+}
+.gj .gj-resume {
+  padding: 5px 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-size: 14px;
+  color: var(--gold);
+}
+.gj-stakes {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: #00181255;
+}
+.gj-stakes button {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 650;
+  min-height: 36px;
+}
+.gj-stakes button[aria-pressed='true'] {
+  background: #f4d492;
+  color: #172b22 !important;
+  border-radius: 8px;
+}
+.gj .gj-fee {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  font-size: 14px;
+}
+.gj-fee input {
+  margin-left: auto;
+  background: #04261f;
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  font: inherit;
+  padding: 9px;
+  width: 78px;
+  text-align: right;
+}
+.gj .gj-confirm {
+  color: var(--ink);
+}
+.gj-terms {
+  margin: 18px 0;
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+}
+.gj-terms span {
+  color: var(--faint);
+  font-size: 14px;
+}
+.gj-terms b {
+  display: block;
+  font: 23px var(--paper);
+  margin-top: 4px;
+  color: var(--gold);
+}
+.gj .gj-pot,
+.gj-pot a {
+  color: var(--gold);
+  margin-block: 10px;
+}
+.gj .gj-intro a.gj-resume {
+  display: inline-block;
+  margin-right: 16px;
+}
+.gj-cup {
+  margin: 15px 0 20px;
+}
+.gj-cup strong {
+  font: 23px var(--paper);
+  color: var(--gold);
+}
+.gj-cup p {
+  margin: 7px 0 9px;
+  font-size: 15px;
+}
+.gj-full {
+  width: 100%;
+  margin-top: 15px;
+}
+.gj-notice {
+  position: fixed;
+  z-index: 6;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90vw;
+  padding: 10px 16px;
+  color: #fff6d5;
+  border-radius: 10px;
+  border: 1px solid #e0c27c66;
+  background: #0d2927;
+  box-shadow: 0 7px 20px #0005;
+  font: 500 14px/1.4 var(--font-sans, system-ui);
+}
+.gj-notice button {
+  cursor: pointer;
+  min-height: 32px;
+  padding: 4px 7px;
+  color: #ffdc8a;
+  text-decoration: underline;
+  background: none;
+  border: none;
+}
+.gj .gj-wait {
+  width: min(620px, 100%);
+  margin: auto;
+  text-align: center;
+  padding: 20px 0;
+}
+.gj-wait h1 {
+  font-size: clamp(32px, 5.8vw, 68px);
+  line-height: 1.04;
+  margin: 14px 0 32px;
+}
+.gj-seats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-bottom: 20px;
+  gap: 6px;
+}
+.gj-seats > div {
+  min-width: 0;
+}
+.gj-seats > div > div {
+  width: clamp(51px, 14vw, 93px);
+  aspect-ratio: 100/142;
+  margin: 0 auto 14px;
+}
+.gj-seats > div[data-filled='false'] > div {
+  border: 1px dashed #ded19273;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  color: #ded1928c;
+  font-size: 24px;
+  background: #0001;
+}
+.gj-seats b,
+.gj-live .gj-name b {
+  font: inherit;
+  font-weight: 650;
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.gj-live .gj-name b {
+  max-width: min(13vw, 128px);
+}
+.gj-live .gj-bid strong {
+  display: block;
+  color: var(--gold);
+  font-size: 12px;
+}
+.gj-live .gj-results {
+  table-layout: fixed;
+}
+.gj-live .gj-results th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.gj-live .gj-summary h2,
+.gj-live .gj-prompt {
+  overflow-wrap: anywhere;
+}
+@media (max-height: 640px) and (orientation: portrait) {
+  .gj-live .gj[data-phase='bid'] .gj-table {
+    grid-template-rows: minmax(202px, 1fr) auto auto auto;
+  }
+  .gj-live .gj[data-phase='bid'] .gj-controls .gj-options {
+    margin-block: 5px;
+  }
+  .gj-live .gj[data-phase='bid'] .gj-pocket {
+    --w: 21px;
+  }
+  .gj-live .gj[data-phase='bid'] .gj-seat-1,
+  .gj-live .gj[data-phase='bid'] .gj-seat-3 {
+    top: 63%;
+  }
+}
+.gj-live .gj-bar .gj-time {
+  margin-left: auto;
+}
+.gj-invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 18px;
+  margin: 24px auto;
+  padding: 17px 0;
+  border-block: 1px solid var(--edge);
+}
+.gj-invite strong {
+  font-size: 22px;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+  user-select: all;
+}
+.gj-invite input {
+  width: 100%;
+  user-select: text;
+}
+.gj .gj-wait-clock {
+  margin: 16px 0;
+  color: var(--faint);
+  font-size: 14px;
+}
+.gj-time {
+  font: 600 16px/1.3 var(--font-sans, system-ui);
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.gj-time[data-urgent='true'] {
+  color: #ffad91;
+}
+@media (max-width: 730px) {
+  .gj-network .gj-display {
+    max-width: 27vh;
+    margin-bottom: 22px;
+  }
+  .gj-network h1 {
+    font-size: clamp(34px, 10vw, 50px);
+  }
+  .gj-tabs button {
+    font-size: clamp(12px, 3.4vw, 15px);
+  }
+  .gj-network .gj-intro,
+  .gj-network .gj-lobby {
+    min-width: 0;
+  }
+  .gj-network .gj-tabs {
+    margin-bottom: 12px;
+  }
+  .gj-network .gj-detail {
+    margin-bottom: 10px !important;
+  }
+  .gj-live .gj-name b {
+    max-width: max(45px, 13vw);
+  }
+  .gj-live .gj-bar button {
+    font-size: 13px;
+    padding: 4px;
+  }
+  .gj-time {
+    font-size: 14px;
+  }
+  .gj-network .gj-seats b {
+    font-size: 13px;
+  }
+  .gj-wait > p {
+    font-size: 14px;
+  }
+  .gj-network .gj-invite {
+    gap: 10px;
+    flex-direction: column;
+    margin: 15px 0;
+  }
+}
+@media (max-width: 730px) and (max-height: 720px) and (orientation: portrait) {
+  .gj-network .gj-display {
+    display: none;
+  }
+  .gj-network .gj-lobby {
+    padding: 0 0 4px;
+  }
+  .gj-network .gj-intro > p.gj-fine {
+    display: block;
+    margin-top: 12px;
+  }
+}
+@media (max-height: 590px) and (orientation: landscape) {
+  .gj-network .gj-lobby {
+    padding-block: 0;
+  }
+  .gj-network .gj-display {
+    max-width: 100%;
+  }
+  .gj-network h1 {
+    font-size: 32px;
+  }
+  .gj-network .gj-tabs {
+    margin-bottom: 7px;
+  }
+  .gj-network .gj-tabs button {
+    font-size: 13px;
+    min-height: 34px;
+  }
+  .gj-network .gj-intro > p.gj-fine {
+    display: block;
+    margin-top: 9px;
+  }
+  .gj-network .gj-cup {
+    margin: 8px 0;
+  }
+  .gj-network .gj-cup p {
+    font-size: 13px;
+  }
+  .gj-wait h1 {
+    margin-bottom: 12px;
+  }
+  .gj-seats > div > div {
+    width: 38px;
+  }
+}

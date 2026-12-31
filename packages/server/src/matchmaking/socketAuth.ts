@@ -118,7 +118,7 @@ export function guardSocketSession(socket: MatchmakingSocket): void {
   const interval = setInterval(() => { void valid().then(ok => { if (!ok) socket.disconnect(true); }); }, 10_000);
   interval.unref();
   socket.once('disconnect', () => { clearInterval(interval); forget(); });
-  const protectedEvents = new Set(['joinQueue', 'competition:join', 'joinCompetition', 'competition:cancel',
+  const protectedEvents = new Set(['joker:enter', 'joinQueue', 'competition:join', 'joinCompetition', 'competition:cancel',
     'inviteFriend', 'respondInvite', 'requestRematch', 'rematch:offer', 'rematch:accept', 'authority:resume']);
   socket.use(([event], done) => {
     if (!protectedEvents.has(event)) { done(); return; }

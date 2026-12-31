@@ -1,4 +1,4 @@
-import { type AnyPgColumn, boolean, bigserial, check, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, bigserial, check, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const users = pgTable("users", {
@@ -33,6 +33,21 @@ export const socialIdentities = pgTable("social_identities", {
   providerCheck: check("social_identities_provider_check", sql`${t.provider} IN ('google','apple')`),
   hashCheck: check("social_identities_hash_check", sql`${t.subjectHash} ~ '^[a-f0-9]{64}$'`),
 }));
+
+export const jokerCheckpointOwner = pgTable("joker_checkpoint_owner", {
+  singleton: boolean("singleton").primaryKey().default(true),
+  token: uuid("token").notNull(),
+}, (t) => ({
+  singletonCheck: check("joker_checkpoint_owner_singleton_check", sql`${t.singleton}`),
+})).enableRLS();
+
+export const jokerCheckpoints = pgTable("joker_checkpoints", {
+  id: text("id").primaryKey(),
+  revision: bigint("revision", { mode: "number" }).notNull(),
+  data: jsonb("data").notNull(),
+}, (t) => ({
+  revisionCheck: check("joker_checkpoints_revision_check", sql`${t.revision} BETWEEN 0 AND 9007199254740991`),
+})).enableRLS();
 
 export const emailVerificationTokens = pgTable("email_verification_tokens", {
   id: text("id").primaryKey(),

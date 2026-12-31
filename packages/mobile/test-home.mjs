@@ -110,8 +110,8 @@ try {
   })
   check('only public player assets', cached.includes(launch) && cached.some(url => url.includes('/scene-')) &&
     cached.every(url => (url.startsWith(origin + '/mobile/') && !url.includes('/mobile/online')) || (url.startsWith(origin + '/') && /^\/(covers\/[a-z0-9-]+\.webp|games\/(neon-snake|memory-heist)\/[a-z0-9-]+\.(webp|jpg))$/.test(new URL(url).pathname))))
-  check('12 covers and 20 arcade art files available offline',
-    cached.filter(url => url.startsWith(origin + '/covers/')).length === 12 &&
+  check('13 covers and 20 arcade art files available offline',
+    cached.filter(url => url.startsWith(origin + '/covers/')).length === 13 &&
     cached.filter(url => url.startsWith(origin + '/games/')).length === 20)
   await page.close()
   await context.setOffline(true)

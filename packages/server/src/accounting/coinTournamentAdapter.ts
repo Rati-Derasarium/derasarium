@@ -4,11 +4,17 @@
 // Never writes to sandbox_* or commercial_* monetary tables and never represents COINS as MoneyAmount.
 
 import { randomUUID } from "node:crypto";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { pool as defaultPool } from "../db/client";
 
 const WALLET_USER_LOCK_NAMESPACE = 1094927180;
 const COIN_INSTANCE_LOCK_NAMESPACE = 1094927181;
+
+export async function lockCoinTournamentWallets(client: PoolClient, userIds: string[]): Promise<void> {
+  for (const userId of [...new Set(userIds)].sort()) {
+    await client.query("SELECT pg_advisory_xact_lock($1, hashtext($2))", [WALLET_USER_LOCK_NAMESPACE, userId]);
+  }
+}
 
 export interface CoinReserveResult {
   success: boolean;
@@ -61,7 +67,7 @@ export class CoinTournamentAccountingAdapter {
     const client = await this.dbPool.connect();
     try {
       await client.query("BEGIN");
-      await client.query("SELECT pg_advisory_xact_lock($1, hashtext($2))", [WALLET_USER_LOCK_NAMESPACE, userId]);
+      await lockCoinTournamentWallets(client, [userId]);
 
       const byKey = await client.query(
         "SELECT id, status FROM coin_tournament_reservations WHERE idempotency_key = $1",

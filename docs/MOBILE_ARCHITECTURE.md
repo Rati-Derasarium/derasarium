@@ -1,6 +1,6 @@
 # Derasarium mobile player
 
-Derasarium combines an offline library of all 12 games with a separate staging screen for accounts, live duels and public coin tournaments. The native app and installable web preview share a React player. The browser entry has no native imports so it builds with only the web client workspace installed.
+Derasarium combines 13 offline practice games, including [Georgian Joker](GEORGIAN_JOKER.md), with a separate staging screen for accounts, live duels, four-player Joker and public coin tournaments. The Joker link opens a separate online web table. Its socket transport stays outside the offline player. The native app and installable web preview share a React player. The browser entry has no native imports so it builds with only the web client workspace installed.
 
 ## Phase 0 | Build and ownership
 
@@ -13,7 +13,7 @@ Derasarium combines an offline library of all 12 games with a separate staging s
 
 ## Phase 1 | Runtime
 
-1. `packages/mobile/src/main.tsx` mounts the player in `packages/client/src/mobile`. Both native projects load their own copy of `dist`. The app loads the 12 covers, arcade artwork, fonts, their license notices and on-demand scenes from its package.
+1. `packages/mobile/src/main.tsx` mounts the player in `packages/client/src/mobile`. Both native projects load their own copy of `dist`. The app loads the 13 covers, arcade artwork, fonts, their license notices and on-demand scenes from its package.
 2. Competitive Sudoku reuses the board, result clock and practice engine. Every wrong digit adds five seconds. Pencil marks remain local. Stack Tower reuses its fixed-step rules, Three.js scene, Canvas fallback and sound effects.
 3. Document visibility and native foreground state jointly control pause. Returning to an unfinished game requires Resume. Android Back dismisses a dialog, asks before leaving an active game, returns from results or exits from the library. A process kill or reload discards the round. Offline runs have no account identity. The LexiDuel board can remember its feedback preferences.
 4. The staging website build also emits a separate installable page at `/mobile/play`. Its service worker is limited to `/mobile/`, caches a versioned list of public player files and shared covers and game artwork, and forwards online navigation without caching it. It fetches its installation data without credentials. No service worker is registered by the native bundle or the main site. Close old app windows to allow a new worker to activate.
@@ -56,7 +56,7 @@ Private tournament hosting, commercial services, production app identifiers, sto
 
 ## Phase 5 | Practice and offline availability
 
-- The native library contains all 12 games. In the web player, the registered worker checks the current version of its public files before the library reports **Offline ready**. A failed installation drops its incomplete cache. A requested repair can refill missing files. The player remains open during checks and updates.
+- The native practice library contains 13 games. The 12 games in the online catalog remain the only duel options. In the web player, the registered worker checks the current version of its public files before the library reports **Offline ready**. A failed installation drops its incomplete cache. A requested repair can refill missing files. The player remains open during checks and updates.
 - The star on each cover toggles a favorite. The Favorites view shows saved games. Pause shows the controls and objective of the current practice game. Replays and leaving a game preserve the practice preferences.
 - The sole practice preference record is `derasarium.practice.preferences.v1`. It holds known game IDs and the sound toggle, shared by practice games that have sound controls. The library works in memory if storage is unavailable. Settings can remove this one record. This control never affects sign-in, online data, unrelated storage, the service worker or its offline cache.
 - The simulator export is an explicit command for a Mac. It does not run a cloud job, pay for compute, provision an iPhone or submit a store build.

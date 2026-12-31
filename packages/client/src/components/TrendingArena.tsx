@@ -1,6 +1,6 @@
 import { memo, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { GAME_MANIFESTS } from '@derasarium/shared'
+import { joker, jokerPath, practiceCatalog } from '../lib/practiceCatalog'
 import { getLibraryTitle, LIBRARY_CATEGORIES, selectLibraryGames } from '../lib/library'
 import { usePersonalBests } from '../lib/usePersonalBests'
 import { usePlayerRatings } from '../lib/usePlayerRatings'
@@ -50,7 +50,7 @@ export default memo(function TrendingArena({
   const category = selectedCategory.toLowerCase() || 'all'
   const query = searchQuery.trim()
   const games = useMemo(
-    () => selectLibraryGames(GAME_MANIFESTS, { category, query, favorites, recent }),
+    () => selectLibraryGames(practiceCatalog, { category, query, favorites, recent }),
     [category, query, favorites, recent],
   )
   const emptyView = category === 'favorites'
@@ -169,8 +169,8 @@ export default memo(function TrendingArena({
               favorite={favorites.includes(manifest.id)}
               onToggleFavorite={onToggleFavorite ? () => onToggleFavorite(manifest.id) : undefined}
               practiceDisabled={loadingGameId !== null}
-              onPractice={manifest.modes.includes('practice') ? () => onPractice(manifest.id, manifest.title) : undefined}
-              onOpenCompetitions={() => onOpenCompetitions(manifest.id, manifest.title)}
+              onPractice={manifest.modes.includes('practice') ? () => manifest.id === joker.id ? location.assign(jokerPath) : onPractice(manifest.id, manifest.title) : undefined}
+              onOpenCompetitions={manifest.id === joker.id ? undefined : () => onOpenCompetitions(manifest.id, manifest.title)}
             />
           ))}
         </div>

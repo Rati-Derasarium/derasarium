@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { GAME_MANIFESTS, SPOT_COOLDOWN_MS, SPOT_HIT, SPOT_MISS, SPOT_REVEAL_MS, SPOT_ROUNDS, SPOT_ROUND_MS, SPOT_TARGETS } from '@derasarium/shared'
-import { games } from '../client/src/mobile/catalog.ts'
+import { games } from '../client/src/mobile/practiceCatalog.ts'
 import { clues, dictionary, letterScore, words } from '../client/src/mobile/puzzles/wordRules.ts'
 import { advance, initial, makeTour, points, tap } from '../client/src/mobile/puzzles/spotRules.ts'
 
@@ -10,8 +10,8 @@ function expect(actual, expected) {
   checked++
 }
 const byId = entries => entries.map(({ id, title }) => id + '/' + title).sort()
-expect(byId(games), byId(GAME_MANIFESTS))
-expect(games.length, 12)
+expect(byId(games), byId([...GAME_MANIFESTS, { id: 'georgian-joker', title: 'Georgian Joker' }]))
+expect(games.length, 13)
 expect(words.every(word => dictionary.has(word) && /^[A-Z]{5}$/.test(word)), true)
 expect(new Set(words).size, words.length)
 expect(clues('APPLE', 'ALLEY'), ['correct', 'present', 'absent', 'present', 'absent'])

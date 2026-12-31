@@ -8,6 +8,13 @@
   "trailingSlash": false,
   "headers": [
     {
+      "source": "/play/georgian-joker",
+      "headers": [
+        { "key": "Cache-Control", "value": "private, no-store" },
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }
+      ]
+    },
+    {
       "source": "/delete-account",
       "headers": [
         { "key": "Cache-Control", "value": "private, no-store" },

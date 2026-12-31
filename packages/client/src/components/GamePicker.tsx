@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { GAME_MANIFESTS } from '@derasarium/shared'
+import { joker, jokerPath, jokerOnlinePath, practiceCatalog } from '../lib/practiceCatalog'
+
 import { getLibraryTitle, selectLibraryGames } from '../lib/library'
 import { CloseIcon, ChevronRightIcon } from './icons'
 import GameArtwork from './GameArtwork'
@@ -16,7 +17,7 @@ export default function GamePicker({ mode, onPick, onClose, preferred = [] }: Pr
   const { t } = useTranslation()
   const dialog = useRef<HTMLDialogElement>(null)
   const order = new Set(preferred)
-  const games = selectLibraryGames(GAME_MANIFESTS)
+  const games = selectLibraryGames(practiceCatalog)
   const ordered = [
     ...selectLibraryGames(games, { category: 'recent', recent: [...order] }),
     ...games.filter(game => !order.has(game.id)),
@@ -41,7 +42,7 @@ export default function GamePicker({ mode, onPick, onClose, preferred = [] }: Pr
         </header>
         <div className="arcade-picker__games">
           {ordered.map(game => (
-            <button key={game.id} onClick={() => onPick(game.id, game.title)}>
+            <button key={game.id} onClick={() => game.id === joker.id ? location.assign(solo ? jokerPath : jokerOnlinePath+'#private') : onPick(game.id, game.title)}>
               <GameArtwork gameId={game.id} />
               <span>{getLibraryTitle(game)}</span>
               <ChevronRightIcon size={16} />

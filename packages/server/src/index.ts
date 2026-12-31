@@ -195,6 +195,7 @@ async function startServer() {
   }
 
   io = attachMatchmaking(httpServer);
+  await waitForMatchmakingStartup();
   attachSupportRealtime(io);
   startMatchHistoryRetentionJob();
 

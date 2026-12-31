@@ -1,7 +1,7 @@
-import { GAME_MANIFESTS } from '@derasarium/shared'
+import { practiceCatalog } from './practiceCatalog'
 
 export type ArcadeShelf = { favorites: string[]; recent: string[] }
-const games = new Set<string>(GAME_MANIFESTS.map(game => game.id))
+const games = new Set<string>(practiceCatalog.map(game => game.id))
 const memory = new Map<string, ArcadeShelf>()
 const recentLimit = 6
 

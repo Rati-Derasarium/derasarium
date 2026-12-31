@@ -1,3 +1,4 @@
+import { isAtJokerTable } from './jokerRuntime';
 import { randomUUID } from "node:crypto";
 import {
   areFriendMatchRulesEqual,
@@ -76,7 +77,7 @@ const inFlightMatchUsers = new Set<string>();
 
 function isSocketInOrEnteringMatch(socket: MatchmakingSocket | null | undefined): boolean {
   if (!socket) return false;
-  return Boolean(getMatchIdForSocket(socket) || inFlightMatchUsers.has(socket.data.userId));
+  return Boolean(isAtJokerTable(socket.data.userId) || getMatchIdForSocket(socket) || inFlightMatchUsers.has(socket.data.userId));
 }
 
 function unrefTimer(timer: ReturnType<typeof setTimeout>): void {

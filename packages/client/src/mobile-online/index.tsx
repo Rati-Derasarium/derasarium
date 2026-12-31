@@ -202,6 +202,9 @@ function Player() {
       </nav>
     </header>}
     <main className="online-main">
+      {!blocked && !playing && tab!=='account' && <a className="ac-btn ac-btn--secondary" href={'/play/georgian-joker'+(tab==='tournaments'?'#coins':'')}>
+        {tab==='tournaments'?'Georgian Joker · Nines tournaments':'Georgian Joker · Four players'}
+      </a>}
       {(loading || checking) ? <p role="status">Checking your session…</p> : unavailable && <section className="online-panel" role="alert">
         <h1>{connected ? 'Can’t reach Derasarium' : 'You’re offline'}</h1>
         <p>Check your connection or keep playing in practice.</p>

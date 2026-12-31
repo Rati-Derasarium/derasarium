@@ -432,6 +432,9 @@ export type MatchJoinErrorPayload = {
 };
 
 export interface ClientToServerEvents {
+  'joker:enter': (payload: import('./joker').JokerEnter) => void;
+  'joker:move': (payload: import('./joker').JokerMove) => void;
+  'joker:leave': (payload: {id: string}) => void;
   'authority:ready': (payload: AuthorityBinding) => void;
   'prism:input': (payload: AuthorityControls) => void;
   'authority:controls': (payload: AuthorityControls) => void;
@@ -487,6 +490,9 @@ export interface ClientToServerEvents {
 }
 
 export interface ServerToClientEvents {
+  'joker:state': (payload: import('./joker').JokerView | null) => void;
+  'joker:quote': (quote: {code:string; fee:number}) => void;
+  'joker:error': (message: string) => void;
   'authority:probe': (ack: () => void) => void;
   'authority:session': (payload: AuthorityBinding) => void;
   'prism:frame': (payload: AuthoritySnapshot) => void;

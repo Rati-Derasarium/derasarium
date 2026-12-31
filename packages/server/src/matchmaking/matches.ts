@@ -1,3 +1,4 @@
+import { isAtJokerTable } from './jokerRuntime';
 import { SudokuDuel } from "./sudokuDuel";
 import { BlitzDuel } from "./blitzDuel";
 import { SnakeDuel } from "./snakeDuel";
@@ -804,6 +805,9 @@ async function createMatchInternal(
   }
 
   // Prevent concurrent match creations from double-matching or double-escrowing the same user.
+  if (isAtJokerTable(a.userId) || isAtJokerTable(b.userId)) {
+    return { matchId: null, errorMessage: "Finish the Joker table before starting another match." };
+  }
   if (inFlightMatchUsers.has(a.userId) || inFlightMatchUsers.has(b.userId)) {
     return { matchId: null };
   }
@@ -1651,7 +1655,7 @@ export async function createMatchForRematch(params: RematchLaunchParams): Promis
 }
 
 rematchManager.configureDeps({
-  isUserBusy: isUserInActiveOrInFlightMatch,
+  isUserBusy: id => isAtJokerTable(id) || isUserInActiveOrInFlightMatch(id),
   removeFromQueue,
   generateSeed,
   launchMatch: createMatchForRematch,

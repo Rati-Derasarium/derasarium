@@ -1,3 +1,6 @@
+import * as nines from '../competitions/ninesTournament';
+import { JokerStore } from './jokerStore';
+import { createJokerTables, isAtJokerTable, registerTransport } from './jokerRuntime';
 import { logger } from '../utils/safeLogger';
 import { AuthorityRuntime, type AuthorityOptions } from '../competitions/authorityRuntime';
 import { AuthorityStore } from '../competitions/authorityStore';
@@ -35,12 +38,13 @@ import {
   prismInput,
   submitScore,
 } from "./matches";
-import { getOnlineSocket, registerPresence, unregisterPresence } from "./presence";
+import { getOnlineSocket, unregisterPresence } from "./presence";
 import {
   clearAllSeeks,
   generateSeed,
   handleCancelQueue,
   handleExtendQueue,
+  getUserSeekKey,
   handleJoinQueue,
   setOnQueueChange,
 } from "./queue";
@@ -75,7 +79,7 @@ export async function waitForMatchmakingStartup(): Promise<void> {
 export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin?: string; authorityOptions?: AuthorityOptions; competitionAccounting?:CompetitionAccountingPort }): MatchmakingServer {
   // Trigger crash recovery for any uncompleted active matches from a prior server run
   const startup = recoverOrphanMatches().then(() => lifecycleEngine.recoverOrphanCompetitions());
-  matchmakingStartup = startup.then(() => undefined);
+
 
   const io: MatchmakingServer = new Server(httpServer, {
     cors: socketIoCorsOptions,
@@ -88,8 +92,34 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
   const authority = new AuthorityRuntime(new AuthorityStore(undefined,_opts?.competitionAccounting), _opts?.authorityOptions);
   // Stop simulation before Socket.IO disconnects players. Otherwise a maintenance
   // shutdown can look like BOTH_DISCONNECTED and wrongly void a recoverable round.
+  const jokerTables = createJokerTables(nines, new JokerStore(), start => {
+    // Orphan recovery can take longer than the whole rejoin window.
+    if (httpServer.listening) start();
+    else httpServer.once('listening', start);
+  });
+  matchmakingStartup = Promise.all([startup, jokerTables.ready]).then(() => undefined);
+  // Checkpointed tables own their deals. The sweep also handles legacy orphans.
+  let recoveringNines = false;
+  const recoverNines = async () => {
+    if (recoveringNines) return;
+    recoveringNines = true;
+    try { await nines.recoverNines(); }
+    catch { logger.warn('[joker] Tournament recovery pending'); }
+    finally { recoveringNines = false; }
+  };
+  void jokerTables.ready.then(recoverNines, () => logger.error("[joker] Table recovery failed"));
+  const ninesTimer = setInterval(recoverNines, 60_000);
+  ninesTimer.unref();
+  let closed = false;
+  const closeJoker = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(ninesTimer);
+    matchmakingStartup = Promise.all([matchmakingStartup, jokerTables.close()]).then(() => undefined);
+  };
   const closeSockets = io.close.bind(io);
   io.close = (...args: Parameters<typeof io.close>) => {
+    closeJoker();
     authority.close();
     turnBasedPvpRuntime.close();
     lexiduelPvpRuntime.close();
@@ -101,6 +131,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     return closeSockets(...args);
   };
   io.engine.on('close', () => {
+    closeJoker();
     authority.close();
     turnBasedPvpRuntime.close();
     lexiduelPvpRuntime.close();
@@ -110,6 +141,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     clearAllActiveMatchTimers();
   });
   httpServer.once('close', () => {
+    closeJoker();
     authority.close();
     turnBasedPvpRuntime.close();
     lexiduelPvpRuntime.close();
@@ -118,6 +150,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     clearAllActiveMatchTimers();
   });
   io.use((socket, next) => isOriginAllowed(socket.handshake.headers.origin) ? next() : next(new Error("unauthorized")));
+  io.use((_socket, next) => { void jokerTables.ready.then(() => next(), () => next(new Error("Table recovery unavailable"))); });
   io.use(socketAuthMiddleware);
 
   setOnQueueChange(() => {
@@ -130,8 +163,10 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
 
   io.on("connection", (socket: MatchmakingSocket) => {
     guardSocketSession(socket);
-    registerPresence(socket);
-    authority.register(socket);
+    const transport = registerTransport(socket, jokerTables.tables, () =>
+      isUserInActiveOrInFlightMatch(socket.data.userId) || !!getUserSeekKey(socket.data.userId), authority);
+    if (transport === 'joker') return;
+
     // Presence and tournament transports must never take over a casual game.
     // This hint only suppresses automatic resume. Explicit joins still require
     // the authenticated participant and the server's live match.
@@ -186,7 +221,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
         return;
       }
       await handleJoinQueue(socket, payload, {
-        isUserBusy: isUserInActiveOrInFlightMatch,
+        isUserBusy: id => isAtJokerTable(id) || isUserInActiveOrInFlightMatch(id),
         clearPendingInvites: clearPendingInvitesForMatchStart,
         launchMatch: (gameId, a, b) => createMatchForQueue(gameId, a, b, generateSeed()),
         getPlayerQueueRating: getUserGameRatingForQueue,

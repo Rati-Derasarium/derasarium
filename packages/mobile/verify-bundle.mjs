@@ -22,7 +22,7 @@ check('no unrelated web assets', !files.some(f => /stockfish|sitemap|deployment\
 check('font notices', files.includes('font-licenses.txt'))
 check('bundled 3D scene', files.some(f => /scene-.+\.js$/.test(f)))
 const covers = files.filter(file => file.replaceAll('\\', '/').startsWith('covers/'))
-check('12 covers', covers.length === 12)
+check('13 covers', covers.length === 13)
 check('Snake temple', files.some(file => file.endsWith('temple.webp')))
 check('Heist cases', files.filter(file => file.endsWith('.jpg')).length === 12)
 check('no competitive dictionaries', !/tournamentTargets|dailyTargets|solutionPool/.test(assets))

@@ -121,6 +121,11 @@ export default function CreatePrivateTournamentModal({
     <CompetitionDialog title={t('competition.private.modalTitle')} onClose={onClose}>
       <p className="private-tourn-subtitle">{t('competition.private.modalSubtitle')}</p>
 
+      {!submitting && (
+        <a className="ac-btn ac-btn--secondary" href="/play/georgian-joker#coins">
+          Host four-player Nines
+        </a>
+      )}
       <form className="private-tourn-form" onSubmit={handleSubmit}>
         <div className="private-tourn-field">
           <label htmlFor="private-tourn-game">{t('competition.private.gameLabel')}</label>

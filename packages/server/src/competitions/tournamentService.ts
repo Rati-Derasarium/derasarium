@@ -189,12 +189,13 @@ export class TournamentService {
       return true;
     });
   }
-  async process(id:string,now=Date.now()){return tournamentLock(`tournament:${id}`,()=>this.processUnlocked(id,now),true);}
+  async process(id:string,now=Date.now(),tryOnly=true){return tournamentLock(`tournament:${id}`,()=>this.processUnlocked(id,now),tryOnly);}
   private async processUnlocked(id:string,now=Date.now()){
     let root=(await pool.query(`SELECT t.*,ci.status,ci.current_participants,ci.game_id,ci.rules_version,cy.starts_at,cy.cutoff_at FROM competition_tournaments t
       JOIN competition_instances ci ON ci.id=t.instance_id LEFT JOIN competition_special_cycles cy ON cy.id=t.cycle_id WHERE instance_id=$1`,[id])).rows[0];
     if(!root)return;
     const terms=root.terms as TournamentTerms,isCoins=root.provenance==='COINS';
+    const isNines=isCoins&&root.game_id==='georgian-joker'&&root.rules_version==='joker-nines-v1';
     // Retire only the known legacy version. Never refund a newer release's
     // rooms during a rolling deploy, or override a final decision.
     const retiredRules=retiredRulesVersion(root.game_id,root.rules_version);
@@ -263,7 +264,10 @@ export class TournamentService {
       await tournamentTx(async c=>{
         await c.query('UPDATE competition_tournaments SET state=$2,completed_at=COALESCE(completed_at,now()) WHERE instance_id=$1',[id,status]);
         await c.query('UPDATE competition_instances SET status=$2,settled_at=COALESCE(settled_at,now()) WHERE id=$1',[id,status]);
-        await c.query('UPDATE competition_participants SET status=$2,rank=NULL,prize_won_minor=0 WHERE instance_id=$1',[id,status]);
+        // Scored Nines ties and all-forfeited games retain their standings after a refund.
+        await c.query(`UPDATE competition_participants SET
+          status=CASE WHEN $3 AND score IS NOT NULL THEN status ELSE $2 END,
+          rank=CASE WHEN $3 THEN rank ELSE NULL END,prize_won_minor=0 WHERE instance_id=$1`,[id,status,isNines]);
         await c.query("UPDATE competition_bracket_matches SET state='VOIDED' WHERE instance_id=$1 AND state<>'COMPLETE'",[id]);
       });root.state=status;
     }

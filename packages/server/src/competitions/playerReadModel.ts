@@ -82,7 +82,10 @@ function refundNotice(root: { state: string; void_reason: string | null }, hasMa
 
 export async function readPlayerInstance(id: string,viewerId?:string) {
   const instance = await instanceService.getPublicInstanceSummary(id)
-  if (!instance || (!isCertifiedGame(instance.gameId, instance.rulesVersion) &&
+  const nines = instance?.rulesVersion === 'joker-nines-v1'
+  if (nines &&
+      (!viewerId || !instance.participants.some((p: {userId:string}) => p.userId === viewerId))) return null
+  if (!instance || (!nines && !isCertifiedGame(instance.gameId, instance.rulesVersion) &&
       !['SETTLED','VOIDED','CANCELLED'].includes(instance.status))) return null
   const [decision, returned, privRes] = await Promise.all([
     pool.query(`SELECT d.kind FROM competition_authority_decisions d JOIN competition_authority_runs r ON r.id=d.run_id
@@ -115,6 +118,12 @@ export async function readPlayerInstance(id: string,viewerId?:string) {
       }
     : undefined
   const tournament=instance.format==='TOURNAMENT_BRACKET'?await readTournamentInstance(id,viewerId):undefined;
+  if (nines && tournament) {
+    const player = instance.participants.find((p: {userId:string}) => p.userId === viewerId)
+    tournament.yourScore = player?.score ?? null
+    if (tournament.state === 'PLAYING') tournament.playerState = 'PLAYING'
+    if (tournament.state === 'SETTLED' && instance.winnerUserId !== viewerId) tournament.playerState = 'ELIMINATED'
+  }
   return {...instance,...tournament?{tournament}:{},...privateTournament?{privateTournament}:{}, resultKind:tournament?(instance.status==='SETTLED'?'WIN':instance.status==='VOIDED'?'VOID':null):decision.rows[0]?.kind ?? null,
     participants:instance.participants.map((p:{userId:string;score?:number|null}) => ({...p,
       score:displayGameScore(instance.gameId,p.score??null,'tournament-history'),
@@ -245,15 +254,16 @@ export async function readMyCompetitionsPage(
     pool.query<{
       instance_id: string;
       user_id: string;
+      username: string;
       seat_index: number;
       rank: number | null;
       score: number | null;
       prize_won_minor: number;
       status: string;
     }>(
-      `SELECT instance_id, user_id, seat_index, rank, score, prize_won_minor, status
-       FROM competition_participants
-       WHERE instance_id = ANY($1::text[])
+      `SELECT cp.instance_id, cp.user_id, cp.seat_index, cp.rank, cp.score, cp.prize_won_minor, cp.status, u.username
+       FROM competition_participants cp JOIN users u ON u.id = cp.user_id
+       WHERE cp.instance_id = ANY($1::text[])
        ORDER BY instance_id, seat_index ASC`,
       [instanceIds],
     ),
@@ -339,6 +349,7 @@ export async function readMyCompetitionsPage(
     string,
     Array<{
       userId: string;
+      username: string;
       seatIndex: number;
       rank: number | null;
       score: number | null;
@@ -350,6 +361,7 @@ export async function readMyCompetitionsPage(
     const list = participantsByInst.get(p.instance_id) ?? [];
     list.push({
       userId: p.user_id,
+      username: p.username,
       seatIndex: Number(p.seat_index),
       rank: p.rank === null ? null : Number(p.rank),
       score: p.score === null ? null : Number(p.score),
@@ -414,7 +426,8 @@ export async function readMyCompetitionsPage(
         }));
         const own = matches.filter((m) => m.players.includes(userId));
         const current = own.find((m) => ['READY', 'ACTIVE', 'WAITING'].includes(m.status)) ?? null;
-        const lost = own.some((m) => m.status === 'COMPLETE' && m.winnerUserId !== userId);
+        const nines = row.rules_version === 'joker-nines-v1';
+        const lost = (nines && root.state === 'SETTLED') || own.some((m) => m.status === 'COMPLETE' && m.winnerUserId !== userId);
         const last = lastScoreByInst.get(row.id);
         const state: PlayerTournamentView['playerState'] = ['VOIDED', 'CANCELLED', 'REFUNDING'].includes(root.state)
           ? 'REFUNDED'
@@ -422,7 +435,7 @@ export async function readMyCompetitionsPage(
             ? 'CHAMPION'
             : lost
               ? 'ELIMINATED'
-              : current?.status === 'ACTIVE'
+              : (nines && root.state === 'PLAYING') || current?.status === 'ACTIVE'
                 ? 'PLAYING'
                 : current?.status === 'READY'
                   ? 'READY'
@@ -435,7 +448,7 @@ export async function readMyCompetitionsPage(
           matches,
           currentMatch: current,
           playerState: state,
-          yourScore: displayGameScore(row.game_id, last?.score ?? null, 'receipt'),
+          yourScore: displayGameScore(row.game_id, (nines ? parts.find(p => p.userId === userId)?.score : last?.score) ?? null, 'receipt'),
           opponentScore: displayGameScore(row.game_id, last?.opponent_score ?? null, 'receipt'),
         };
       }
@@ -470,6 +483,7 @@ export async function readMyCompetitionsPage(
         : decisionByInst.get(row.id) ?? null,
       participants: parts.map((p) => ({
         ...p,
+        username: row.rules_version === 'joker-nines-v1' ? p.username : undefined,
         score: displayGameScore(row.game_id, p.score, 'tournament-history'),
         entryReturned: entryFeeMinor === 0 || Boolean(returnedUsers?.has(p.userId)),
       })),

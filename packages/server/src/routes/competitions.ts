@@ -124,6 +124,7 @@ competitionsRouter.get("/recent-winners", async (req, res) => {
       WHERE ci.status = 'SETTLED'
         AND ci.format = 'TOURNAMENT_BRACKET'
         AND ci.currency = 'COINS'
+        AND ci.rules_version <> 'joker-nines-v1'
         AND ci.winner_user_id IS NOT NULL
         AND u.status = 'active'
         AND NOT EXISTS (SELECT 1 FROM private_tournaments pt WHERE pt.instance_id = ci.id)

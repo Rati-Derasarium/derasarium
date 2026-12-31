@@ -1,11 +1,11 @@
-// Exercise the ten added games using only the same controls a player sees.
+// Exercise the additional games using only the same controls a player sees.
 // The original Sudoku and Tower flows are checked separately by each host.
 export async function playLibrary(page, check, screenshot) {
   const find = selector => page.locator(selector)
   const button = name => page.getByRole('button', { name, exact: true })
   const library = find('[data-mobile-library]')
   await library.waitFor()
-  for (const [name, size] of [['Board', 3], ['Puzzle', 4], ['Arcade', 5], ['All', 12]]) {
+  for (const [name, size] of [['Board', 4], ['Puzzle', 4], ['Arcade', 5], ['All', 13]]) {
     await button(name).tap()
     check(name + ' filter', await find('[data-game-id]').count() === size)
   }
@@ -20,6 +20,7 @@ export async function playLibrary(page, check, screenshot) {
     'neon-snake': '.arcade-snake-stage button',
     'memory-heist': '.arcade-heist-stage button',
     'tideglass': '[data-tide="voyage"]',
+    'georgian-joker': '.gj-lobby .gj-primary',
   }
   for (const [id, selector] of Object.entries(screens)) {
     await find('[data-game-id="' + id + '"]').tap()
@@ -93,6 +94,22 @@ export async function playLibrary(page, check, screenshot) {
       await button('Start run').tap()
       await find('[data-direction="up"]:enabled').tap()
       check('Snake turn', await find('canvas[aria-label="Temple arena"]').isVisible())
+    } else if (id === 'georgian-joker') {
+      await button('Rules').tap()
+      await page.keyboard.press('Escape')
+      await find('.gj-sheet').waitFor({ state: 'detached', timeout: 3000 })
+      check('Escape dismisses only the Joker rules', await find('dialog[open]').count() === 0 && await find(selector).isVisible())
+      if (await page.evaluate(() => typeof window.fireApp === 'function')) {
+        await button('Rules').tap()
+        await page.evaluate(() => window.fireApp('backButton'))
+        await find('.gj-sheet').waitFor({ state: 'detached', timeout: 3000 })
+        check('Android Back dismisses only the Joker rules', await find('dialog[open]').count() === 0 && await find(selector).isVisible())
+      }
+      await find('.gj-replace, .gj-lobby:not(:has(.gj-replace)) .gj-primary').tap()
+      check('Quick deals five playable faces', await find('.gj-hand .gj-card').count() === 5)
+      await button('Bid 1').tap()
+      await find('.gj-hand button:enabled').first().waitFor()
+      check('Bid passes around the table', await find('.gj-hand button:enabled').count() === 5)
     } else if (id === 'tideglass') {
       await find(selector).tap()
       await find('[data-beacon]').first().tap()

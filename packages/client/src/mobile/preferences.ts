@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from 'react'
-import { games, type Game } from './catalog'
+import { games, type Game } from './practiceCatalog'
 
 type Preferences = { favorites: Game['id'][]; sound: boolean }
 const key = 'derasarium.practice.preferences.v1'

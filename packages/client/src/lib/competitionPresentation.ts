@@ -9,7 +9,7 @@ export type PlayerCompetition = {
   rulesVersion: string; skillAssessmentVersion: string; jurisdiction: string; createdAt: string;
   prizes: Array<{ placement: number; amountMinor: number; currency: CompetitionTemplate['currency'] }>;
   resultKind?: string | null;
-  participants: Array<{ userId: string; score?: number | string | null; prizeWonMinor: number; status: string; entryReturned?: boolean }>;
+  participants: Array<{ userId: string; username?: string; seatIndex?: number; rank?: number | null; score?: number | string | null; prizeWonMinor: number; status: string; entryReturned?: boolean }>;
 }
 export type CatalogRoom = Pick<PlayerCompetition, 'id'|'templateId'|'currentParticipants'|'participantCapacity'|'status'|'entryFeeMinor'|'currency'|'prizes'> & {viewerJoined?:boolean}
 export type PublicStatus = 'open'|'full'|'starting'|'live'|'finished'|'canceled'|'voided'|'unavailable'

@@ -6,6 +6,10 @@ Real-money payments, deposits, withdrawals, and commercial competitions remain h
 
 ---
 
+## Local practice
+
+[Georgian Joker](docs/GEORGIAN_JOKER.md) offers four-player matchmaking, private tables and free and Coin single-table Nines tournaments at `/play/georgian-joker`. Solo play is available at `/practice/georgian-joker` and in the offline player. Twelve games use two-player knockout brackets. Nines uses a four-player table with the same Coin ledger and tournament history.
+
 ## Current mobile preview
 
 [Phase 6 readiness](docs/PHASE6_READINESS.md) · [Mac setup](docs/MAC_QUICKSTART.md) · [Store checklist](packages/mobile/store/REVIEW.md)

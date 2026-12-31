@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { joker, jokerOnlinePath } from '../lib/practiceCatalog'
 import { trackActivity } from '../lib/activity'
 import { useTranslation } from 'react-i18next'
 import { getGameManifest, type GameGenre, type PlayerGameRatingSummary } from '@derasarium/shared'
@@ -46,7 +47,7 @@ export default function GameCard({
   const seen = useRef(false)
   useEffect(() => {
     const element = tile.current
-    if (!element || !('IntersectionObserver' in window) || location.pathname !== '/') return
+    if (gameId === joker.id || !element || !('IntersectionObserver' in window) || location.pathname !== '/') return
     const observer = new IntersectionObserver(entries => {
       if (!seen.current && entries.some(e => e.intersectionRatio >= 0.5)) {
         seen.current = true
@@ -61,7 +62,7 @@ export default function GameCard({
   const isCertified = certified ?? manifest?.certified ?? false
   const category = (manifest && getLibraryCategoryLabel(manifest)) ?? engineLabel(engine)
   const seconds = manifest?.matchConfig.defaultDurationSec
-  const competitionsHref = `/games/${encodeURIComponent(gameId)}/competitions`
+  const competitionsHref = gameId === joker.id ? jokerOnlinePath : `/games/${encodeURIComponent(gameId)}/competitions`
   const hasRating = playerRating && playerRating.gamesPlayed > 0
   const hasBest = personalBest !== undefined
   const favoriteAction = favorite ? 'Remove from favorites' : 'Add to favorites'
@@ -71,7 +72,7 @@ export default function GameCard({
       <a
         href={competitionsHref}
         className={`ac-game-card ac-game-card--link${isCertified ? ' ac-game-card--certified' : ''}`}
-        aria-label={`${title} game hub`}
+        aria-label={gameId === joker.id ? 'Georgian Joker online' : `${title} game hub`}
         aria-busy={loading || undefined}
         onClick={(event) => {
           if (!onOpenCompetitions || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
@@ -99,7 +100,7 @@ export default function GameCard({
           <div>
             <h3 className="ac-game-card__title">{title} <ChevronRightIcon size={13} /></h3>
             <p className="arcade-caption">
-              <span>{category}</span>
+              <span>{gameId === joker.id ? 'Cards · 4 players' : category}</span>
               {seconds !== undefined && seconds > 0 && (
                 <time dateTime={`PT${seconds}S`}>{formatGameDuration(seconds)}</time>
               )}

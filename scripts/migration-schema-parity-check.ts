@@ -49,9 +49,10 @@ async function applyMigrations(pool: Pool): Promise<void> {
     "0022_product_analytics_events.sql",
     "0023_partner_referrals_and_commissions.sql",
     "0024_social_identities.sql",
+    "0025_joker_checkpoints.sql",
   ];
 
-  console.log("\nPhase 1: Applying migration chain (0000 -> 0024) to disposable database...\n");
+  console.log("\nPhase 1: Applying migration chain (0000 -> 0025) to disposable database...\n");
 
   const client = await pool.connect();
   try {
@@ -94,6 +95,8 @@ async function verifySchema(pool: Pool): Promise<void> {
   const expectedTables = [
     "users",
     "social_identities",
+    "joker_checkpoint_owner",
+    "joker_checkpoints",
     "email_verification_tokens",
     "email_verification_otps",
     "password_reset_tokens",
@@ -139,6 +142,30 @@ async function verifySchema(pool: Pool): Promise<void> {
 
   for (const tableName of expectedTables) {
     check(`Table '${tableName}' exists in public schema`, existingTables.has(tableName));
+  }
+
+  const jokerTables = ["joker_checkpoint_owner", "joker_checkpoints"];
+  const jokerColumns = await pool.query(`SELECT table_name, column_name, data_type, is_nullable
+    FROM information_schema.columns WHERE table_schema='public' AND table_name=ANY($1::text[])`, [jokerTables]);
+  const expectedJokerColumns = [
+    ["joker_checkpoint_owner", "singleton", "boolean"],
+    ["joker_checkpoint_owner", "token", "uuid"],
+    ["joker_checkpoints", "id", "text"],
+    ["joker_checkpoints", "revision", "bigint"],
+    ["joker_checkpoints", "data", "jsonb"],
+  ];
+  for (const [table, column, type] of expectedJokerColumns) {
+    check(`${table}.${column} is a required ${type}`, jokerColumns.rows.some(row =>
+      row.table_name === table && row.column_name === column && row.data_type === type && row.is_nullable === "NO"));
+  }
+  const jokerSecurity = await pool.query(`SELECT c.relname, c.relrowsecurity,
+    EXISTS (SELECT 1 FROM aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) a
+      LEFT JOIN pg_roles r ON r.oid=a.grantee WHERE a.grantee=0 OR r.rolname IN ('anon', 'authenticated')) AS browser_grants
+    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relname=ANY($1::text[])`, [jokerTables]);
+  for (const table of jokerTables) {
+    check(`${table} has row-level security and no public or browser grants`, jokerSecurity.rows.some(row =>
+      row.relname === table && row.relrowsecurity && !row.browser_grants));
   }
 
   const authorityColumns: Record<string, string[]> = {

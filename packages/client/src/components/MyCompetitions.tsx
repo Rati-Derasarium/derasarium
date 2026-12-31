@@ -17,6 +17,47 @@ import {
 } from '../lib/competitionPresentation'
 import { CompetitionDialog, CompetitionResult, CompetitionRules, CompetitionBracket } from './CompetitionUI'
 
+function competitionTitle(instance: PlayerCompetition) {
+  return instance.rulesVersion === 'joker-nines-v1'
+    ? 'Georgian Joker · Nines'
+    : (instance.privateTournament?.title ?? getGameTitle(instance.gameId))
+}
+
+function NinesResult({ instance, userId }: { instance: PlayerCompetition; userId?: string }) {
+  const own = instance.participants.find((p) => p.userId === userId)
+  const list = [...instance.participants].sort((a, b) => (a.rank ?? 5) - (b.rank ?? 5))
+  return (
+    <section>
+      <h3>
+        {own?.entryReturned
+          ? 'Entry refunded'
+          : own?.prizeWonMinor
+            ? 'You won ' + own.prizeWonMinor + ' Coins'
+            : own?.status === 'FORFEITED'
+              ? 'Seat forfeited'
+              : 'Tournament complete'}
+      </h3>
+      <p>
+        {new Date(instance.createdAt).toLocaleString('en-US')} · {instance.entryFeeMinor} Coin entry ·{' '}
+        {instance.entryFeeMinor * 4} Coin pot
+      </p>
+      <ol className="competition-my-list">
+        {list.map((p) => (
+          <li className="competition-my-row" key={p.userId}>
+            <span>
+              {p.rank ? '#' + p.rank + ' · ' : ''}
+              {p.userId === userId ? 'You' : (p.username ?? 'Seat ' + ((p.seatIndex ?? 0) + 1))}
+              {p.status === 'FORFEITED' ? ' · Forfeit' : ''}
+            </span>
+            <span>{p.score ?? '—'} points</span>
+            <strong>{p.entryReturned ? 'Refunded' : p.prizeWonMinor + ' Coins'}</strong>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
 const NON_TERMINAL_STATUSES = new Set(['PENDING_ENTRANTS', 'LOCKED', 'ACTIVE', 'VERIFYING'])
 
 export default function MyCompetitions({
@@ -62,10 +103,9 @@ export default function MyCompetitions({
       const params = new URLSearchParams({ limit: String(HISTORY_DEFAULT_PAGE_SIZE) })
       if (cursor) params.set('cursor', cursor)
 
-      apiFetch<MyCompetitionsResponse<PlayerCompetition>>(
-        `/api/competitions/mine?${params.toString()}`,
-        { signal: controller.signal },
-      )
+      apiFetch<MyCompetitionsResponse<PlayerCompetition>>(`/api/competitions/mine?${params.toString()}`, {
+        signal: controller.signal,
+      })
         .then((r) => {
           if (request.current !== controller) return
           setInstances((prev) => {
@@ -132,6 +172,10 @@ export default function MyCompetitions({
   }, [userId, pageCount, hasActiveCompetition, loadPage])
 
   function resume(instance: PlayerCompetition) {
+    if (instance.rulesVersion === 'joker-nines-v1') {
+      location.assign('/play/georgian-joker#resume')
+      return
+    }
     if (instance.privateTournament?.inviteCode && onOpenPrivateTournament) {
       matchStorage.setItem(`authority:${instance.templateId}`, instance.id)
       onOpenPrivateTournament(instance.privateTournament.inviteCode)
@@ -210,7 +254,7 @@ export default function MyCompetitions({
                 <article key={instance.id} className="competition-my-row">
                   <div>
                     <h3>
-                      {instance.privateTournament?.title ?? getGameTitle(instance.gameId)}{' '}
+                      {competitionTitle(instance)}{' '}
                       {instance.privateTournament && (
                         <span className="private-tourn-badge is-private">{t('competition.private.badge')}</span>
                       )}{' '}
@@ -262,7 +306,7 @@ export default function MyCompetitions({
 
       {selected && (
         <CompetitionDialog
-          title={selected.privateTournament?.title ?? getGameTitle(selected.gameId)}
+          title={competitionTitle(selected)}
           onClose={() => {
             resultRequest.current?.abort()
             resultRequest.current = null
@@ -270,9 +314,15 @@ export default function MyCompetitions({
             setResultError(false)
           }}
         >
-          <CompetitionResult instance={resultError ? null : selected} userId={user?.id} onRetry={refreshResult} />
-          <CompetitionBracket instance={selected} userId={user?.id} />
-          <CompetitionRules template={templateForInstance(selected)} defaultOpen />
+          {selected.rulesVersion === 'joker-nines-v1' ? (
+            <NinesResult instance={selected} userId={userId} />
+          ) : (
+            <>
+              <CompetitionResult instance={resultError ? null : selected} userId={user?.id} onRetry={refreshResult} />
+              <CompetitionBracket instance={selected} userId={user?.id} />
+              <CompetitionRules template={templateForInstance(selected)} defaultOpen />
+            </>
+          )}
         </CompetitionDialog>
       )}
     </section>

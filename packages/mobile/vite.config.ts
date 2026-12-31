@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { games } from '../client/src/mobile/catalog'
+import { games } from '../client/src/mobile/practiceCatalog'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 

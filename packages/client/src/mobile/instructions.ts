@@ -1,7 +1,8 @@
-import type { Game } from './catalog'
+import type { Game } from './practiceCatalog'
 
 // Practice controls and goals only. Online formats have their own rules.
 export const instructions: Record<Game['id'], string> = {
+  'georgian-joker': 'Bid exactly how many tricks you will take. Follow suit, then trump if you can. A Joker can play high or low.',
   'competitive-sudoku': 'Fill each row, column and 2×3 box with 1–6. Tap Pencil to try candidates. Each wrong entry adds five seconds.',
   'stack-tower': 'Tap Drop block when the moving block lines up with the one below. Only the overlap stays. A complete miss ends the run.',
   'neon-snake': 'Swipe or use the arrows to steer toward food. Leave room to turn as your snake grows and avoid your own tail.',

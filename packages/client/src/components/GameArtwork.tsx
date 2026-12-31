@@ -1,5 +1,6 @@
 import { memo, useState } from 'react'
-import { GAME_MANIFESTS, getGameManifest } from '@derasarium/shared'
+import { practiceCatalog } from '../lib/practiceCatalog'
+import { getGameManifest } from '@derasarium/shared'
 
 type GameArtworkProps = {
   gameId: string
@@ -9,7 +10,7 @@ type GameArtworkProps = {
   sizes?: string
 }
 
-const knownCovers = new Set(GAME_MANIFESTS.map(({ thumbnail }) => thumbnail))
+const knownCovers = new Set(practiceCatalog.map(({ thumbnail }) => thumbnail))
 
 export default memo(function GameArtwork({ gameId, thumbnailKey, loading, fetchPriority, sizes }: GameArtworkProps) {
   const key = thumbnailKey ?? getGameManifest(gameId)?.thumbnail ?? gameId

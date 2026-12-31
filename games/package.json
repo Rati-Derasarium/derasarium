@@ -5,6 +5,7 @@
   "type": "module",
   "main": "./registry.ts",
   "exports": {
+    "./georgian-joker/rules": "./georgian-joker/rules.ts",
     "./competitive-sudoku": "./competitive-sudoku/index.ts",
     "./competitive-sudoku/rules": "./competitive-sudoku/rules.ts",
     "./prism-drop/engine": "./prism-drop/engine.ts",

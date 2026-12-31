@@ -2,16 +2,18 @@ import createSudoku from '@derasarium/games/competitive-sudoku'
 import { Component, lazy, Suspense, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import BrandLockup from '../components/BrandLockup'
 import { ChevronRightIcon, TrophyIcon, UserIcon, UsersIcon } from '../components/icons'
+import { Joker } from '../game-loader/joker/route'
 import { SudokuBoard } from '../game-loader/SudokuBoard'
 import { SudokuTime } from '../game-loader/SudokuMatch'
 import OfflineTower from './OfflineTower'
 import RoundResult from './RoundResult'
 import './mobile-player.css'
 import './game-layouts.css'
-import type { Game } from './catalog'
+import type { Game } from './practiceCatalog'
 import { LibraryTools, PracticeGames, type OfflineState, type PracticeFilter } from './PracticeLibrary'
 import { instructions } from './instructions'
 import { PracticeSound, usePracticePreferences, type PracticePreferences } from './preferences'
+
 
 const OfflineBoards = lazy(() => import('./boards'))
 const OfflineArcade = lazy(() => import('./arcade'))
@@ -204,7 +206,7 @@ function OnlineMenu({ openOnline, offlineState, retryOffline }: {
     {offlineState === 'unsupported' && <p className="mobile-connect-note">This browser can’t save games for offline play.</p>}
     {(!connected || failed) && <p role="status" className="mobile-connect-note">
       {connected ? 'Couldn’t open online play. Check your connection and try again.'
-        : offlineState === 'ready' ? 'You’re offline. All 12 games are ready for practice.'
+        : offlineState === 'ready' ? 'You’re offline. All 13 games are ready for practice.'
           : 'You’re offline. Reconnect to load games.'}
     </p>}
   </>
@@ -264,7 +266,13 @@ export default function MobilePlayer({ active, backSignal, exitApp, openOnline, 
 
   const handleBack = useCallback(() => {
     if (overlay) closeOverlay()
-    else if (game) leave()
+    else if (game) {
+      // Hardware Back has no native dialog default action. Send the same
+      // cancel event that Escape sends to the game's open sheet.
+      const sheet = player.current?.querySelector<HTMLDialogElement>('.mobile-game dialog[open]')
+      if (sheet) sheet.dispatchEvent(new Event('cancel', { cancelable: true }))
+      else leave()
+    }
     else exitApp()
   }, [closeOverlay, exitApp, game, leave, overlay])
 
@@ -276,7 +284,8 @@ export default function MobilePlayer({ active, backSignal, exitApp, openOnline, 
 
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.repeat && !overlay) {
+      if (event.key === 'Escape' && !event.repeat && !overlay && !event.defaultPrevented) {
+        if (player.current?.querySelector('.mobile-game dialog[open]')) return
         event.preventDefault()
         handleBack()
       }
@@ -328,7 +337,8 @@ export default function MobilePlayer({ active, backSignal, exitApp, openOnline, 
           <PracticeSound.Provider value={settings}>
             <GameBoundary key={round.sequence} onLibrary={showLibrary} onFinish={finishRound}>
               <Suspense fallback={<p role="status" className="mobile-loading">Loading {game.title}…</p>}>
-                {game.id === 'competitive-sudoku' ? <OfflineSudoku {...props} />
+                {game.id === 'georgian-joker' ? <Joker exit={showLibrary} embedded paused={props.paused} sound={settings.sound} />
+                  : game.id === 'competitive-sudoku' ? <OfflineSudoku {...props} />
                   : game.id === 'stack-tower' ? <OfflineTower {...props} sound={settings.sound} onToggleSound={settings.toggleSound} />
                   : game.id === 'lexiduel' ? <OfflineLexi {...props} />
                   : game.id === 'spot-the-difference' ? <OfflineSpot {...props} />
