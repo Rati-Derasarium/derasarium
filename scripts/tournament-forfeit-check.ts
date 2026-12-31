@@ -132,7 +132,7 @@ async function main() {
     }
     retiredRoom = undefined;
 
-    for (const game of ['tideglass', 'memory-heist', 'lexiduel', 'spot-the-difference']) {
+    for (const game of ['rock-paper-scissors', 'tideglass', 'memory-heist', 'lexiduel', 'spot-the-difference']) {
       gameId = game;
       for (const reason of ['forfeit', 'disconnect']) {
         for (const winner of ['p1', 'p2'] as const) {

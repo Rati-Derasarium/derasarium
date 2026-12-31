@@ -28,6 +28,14 @@ import type {
   TideglassSyncPayload,
 } from './games/tideglass';
 import type {
+  RpsEndedPayload,
+  RpsErrorPayload,
+  RpsForfeitPayload,
+  RpsStatePayload,
+  RpsSubmitPayload,
+  RpsSyncPayload,
+} from './games/rockPaperScissors';
+import type {
   MemoryHeistAnswerPayload,
   MemoryHeistEndedPayload,
   MemoryHeistErrorPayload,
@@ -483,6 +491,9 @@ export interface ClientToServerEvents {
   "tideglass:submit": (payload: TideglassSubmitPayload) => void;
   "tideglass:forfeit": (payload: TideglassForfeitPayload) => void;
   "tideglass:sync": (payload: TideglassSyncPayload) => void;
+  "rps:submit": (payload: RpsSubmitPayload) => void;
+  "rps:forfeit": (payload: RpsForfeitPayload) => void;
+  "rps:sync": (payload: RpsSyncPayload) => void;
   "memory_heist:answer": (payload: MemoryHeistAnswerPayload) => void;
   "memory_heist:forfeit": (payload: MemoryHeistForfeitPayload) => void;
   "memory_heist:sync": (payload: MemoryHeistSyncPayload) => void;
@@ -542,6 +553,9 @@ export interface ServerToClientEvents {
   "tideglass:state": (payload: TideglassStatePayload) => void;
   "tideglass:ended": (payload: TideglassEndedPayload) => void;
   "tideglass:error": (payload: TideglassErrorPayload) => void;
+  "rps:state": (payload: RpsStatePayload) => void;
+  "rps:ended": (payload: RpsEndedPayload) => void;
+  "rps:error": (payload: RpsErrorPayload) => void;
   "memory_heist:state": (payload: MemoryHeistStatePayload) => void;
   "memory_heist:round_result": (payload: MemoryHeistRoundResultPayload) => void;
   "memory_heist:ended": (payload: MemoryHeistEndedPayload) => void;

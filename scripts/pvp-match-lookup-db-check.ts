@@ -8,7 +8,7 @@ import { TEST_ARCADE } from "./legacy-arcade-fixture.ts";
 // T18 (finished match removed from memory still fetchable by participants from DB, 404 for others).
 // Runs ONLY through guarded scripts/run-regression.mjs against loopback *_test PostgreSQL.
 import "./require-disposable-test-database.ts";
-import { BLITZ_CHESS_AUTHORITY_VERSION as chessVersion, TIDEGLASS_GAME_ID, type MatchResolvedPayload, type TideglassEndedPayload, type TideglassStatePayload } from "@derasarium/shared";
+import { BLITZ_CHESS_AUTHORITY_VERSION as chessVersion, TIDEGLASS_GAME_ID, RPS_GAME_ID, type RpsStatePayload, type MatchResolvedPayload, type TideglassEndedPayload, type TideglassStatePayload } from "@derasarium/shared";
 import { neighbors } from "../games/tideglass/rules.ts";
 import { getUserSeekKey, makeQueueKey } from "../packages/server/src/matchmaking/queue.ts";
 
@@ -414,6 +414,47 @@ async function main() {
         await waitUntil(() => first.matchResolved.length > 0 && second.matchResolved.length > 0) &&
         first.matchResolved.length === 1 && first.matchResolved[0].outcome === "loss" &&
         second.matchResolved.length === 1 && second.matchResolved[0].outcome === "win");
+    }
+
+    // Simultaneous throws must stay private on both the live and the recovery paths.
+    {
+      const a = await createUser("rps1");
+      const b = await createUser("rps2");
+      const first = await connectSocket({ token: a.token }, a.userId);
+      const second = await connectSocket({ token: b.token }, b.userId);
+      const states: RpsStatePayload[] = [], rival: RpsStatePayload[] = [], leaked: RpsStatePayload[] = [];
+      first.socket.on("rps:state", state => states.push(state));
+      second.socket.on("rps:state", state => rival.push(state));
+      cCarol.socket.on("rps:state", state => leaked.push(state));
+      await queueInOrder(RPS_GAME_ID, first, second);
+      check("RPS opens a private view for each player", await waitUntil(() => states.length > 0 && rival.length > 0));
+      const matchId = first.matched[0]?.matchId ?? "";
+      for (let round = 1; round <= 4; round++) {
+        first.socket.emit("rps:submit", { matchId, round, sign: "paper" });
+        const ready = await waitUntil(() => rival.some(s => s.round === round && s.opponentLocked));
+        const pending = rival.at(-1);
+        check("RPS round " + round + " hides the opponent throw", ready && pending?.yourSign === null &&
+          !("opponentSign" in pending) && (round !== 1 || pending.lastRound === null));
+        if (round === 1) {
+          cCarol.socket.emit("rps:sync", { matchId });
+          const live = await fetchMatch(matchId, { Cookie: b.cookie });
+          check("RPS HTTP lookup does not expose a pending paper choice", live.status === 200 && !JSON.stringify(live.json).includes('"paper"'));
+          first.socket.emit("rps:submit", { matchId, round, sign: "rock" });
+          first.socket.emit("rps:sync", { matchId });
+          check("RPS sync preserves a locked choice", await waitUntil(() => states.filter(s => s.yourSign === "paper").length >= 2));
+        }
+        second.socket.emit("rps:submit", { matchId, round, sign: round === 1 ? "paper" : "rock" });
+        if (round < 4) check("RPS tie replay and next score " + round, await waitUntil(() =>
+          states.some(s => s.round === round + 1 && s.yourScore === round - 1 && s.opponentScore === 0)));
+      }
+      const settled = await waitUntil(() => first.matchResolved.length > 0 && second.matchResolved.length > 0);
+      const won = await fetchMatch(matchId, { Cookie: a.cookie });
+      const lost = await fetchMatch(matchId, { Cookie: b.cookie });
+      check("RPS persists 3-0 for both seats once and does not broadcast to spectators",
+        settled && !leaked.length && first.matchResolved.length === 1 && second.matchResolved.length === 1 &&
+        first.matchResolved[0].outcome === "win" && second.matchResolved[0].outcome === "loss" &&
+        won.json?.match?.result?.yourScore === 3 && lost.json?.match?.result?.yourScore === 0 &&
+        lost.json.match.result.opponentScore === 3 && !getActiveMatchesSummary().some(m => m.matchId === matchId));
     }
 
     // Tideglass restores the viewer's own chart over the controller socket.

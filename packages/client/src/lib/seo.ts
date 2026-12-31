@@ -117,6 +117,7 @@ const SANDBOX_COPY = {
 
 const GAME_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'prism-drop': 'Build and clear falling-block combos in two minutes.',
+  'rock-paper-scissors': 'Play Rock Paper Scissors against the computer or a friend. Lock in your throw and win three rounds first.',
   'tideglass': 'Link matching beacons, light every usable hex, and race to solve coastal charts in Tideglass.',
   'stack-tower': 'Time your drops and line up blocks to build a taller tower.',
   'competitive-sudoku': 'Solve a 6×6 Sudoku alone or race a rival on the same grid. Each wrong entry adds five seconds.',

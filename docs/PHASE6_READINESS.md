@@ -6,7 +6,7 @@
 
 1. Install the internal Android APK on an authorized test device or use the [Mac checker and Simulator instructions](MAC_QUICKSTART.md). Keep the unsigned Android bundle for packaging review. It cannot be installed as an APK.
 2. Open the exported `field-guide.html` locally. It includes five Chromium views for each of three device sizes, two Play graphics, listing text and a checklist for one device at a time. Choose a device and player, record actual results and save a JSON report. Reloading clears the form. Include the OS, browser or WebView version and tested package checksum separately. Keep identifiers, credentials and personal information out of evidence.
-3. Run all twelve games offline. Check small text, large text, screen reader navigation, reduced motion, physical Back or dismiss, keyboard focus, gestures and both orientations. Leave unavailable tests untested or blocked. Browser automation cannot verify native touch, safe areas or assistive technology.
+3. Run all fourteen games offline. Check small text, large text, screen reader navigation, reduced motion, physical Back or dismiss, keyboard focus, gestures and both orientations. Leave unavailable tests untested or blocked. Browser automation cannot verify native touch, safe areas or assistive technology.
 4. Preserve separate evidence for signed iPhones, iPads, Android phones and tablets. Mark online checks blocked pending the staging snapshot and release. Validate the [sign-in flows](SOCIAL_SIGN_IN.md) with real provider test accounts only after setup and approval.
 
 ## Account removal boundary

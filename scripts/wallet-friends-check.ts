@@ -212,7 +212,7 @@ async function run() {
     navFilters[0]?.engine === "all" && categories.size === 6 && navFilters.length === categories.size + 1 &&
     [...categories].every(engine => navFilters.some(filter => filter.engine === engine)) &&
     activeGames.some(game => game.id === "2048-blitz" && game.engine === "puzzle"));
-  check("Active games contains 12 canonical playable games", activeGames.length === 12);
+  check("Active games contains 13 canonical playable games", activeGames.length === 13);
 
   function searchGames(query: string) {
     const q = query.trim().toLowerCase();

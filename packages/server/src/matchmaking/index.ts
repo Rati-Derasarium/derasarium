@@ -53,6 +53,7 @@ import { socketAuthMiddleware, guardSocketSession, type MatchmakingSocket, type 
 import { lexiduelPvpRuntime, supportsLexi } from "./lexiduelPvp";
 import { spotPvpRuntime } from "./spotPvp";
 import { tideglassPvpRuntime } from "./tideglassPvp";
+import { rpsPvpRuntime } from "./rpsPvp";
 import { memoryHeistPvpRuntime, supportsHeist } from "./memoryHeistPvp";
 import { supportsConnect, supportsCheckers, supportsChess, turnBasedPvpRuntime } from "./turnBasedPvp";
 import { rematchManager } from "./rematch";
@@ -125,6 +126,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     lexiduelPvpRuntime.close();
     spotPvpRuntime.close();
     tideglassPvpRuntime.close();
+    rpsPvpRuntime.close();
     memoryHeistPvpRuntime.close();
     clearAllSeeks();
     clearAllActiveMatchTimers();
@@ -137,6 +139,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     lexiduelPvpRuntime.close();
     spotPvpRuntime.close();
     tideglassPvpRuntime.close();
+    rpsPvpRuntime.close();
     memoryHeistPvpRuntime.close();
     clearAllActiveMatchTimers();
   });
@@ -147,6 +150,7 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     lexiduelPvpRuntime.close();
     spotPvpRuntime.close();
     tideglassPvpRuntime.close();
+    rpsPvpRuntime.close();
     clearAllActiveMatchTimers();
   });
   io.use((socket, next) => isOriginAllowed(socket.handshake.headers.origin) ? next() : next(new Error("unauthorized")));
@@ -177,12 +181,13 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     // Game runtimes can identify a seat by user ID. Only its current
     // transport may operate that seat, including sync and forfeit actions.
     socket.use(([event, payload], next) => {
-      if (event === "match:ready" || /^(turn_match|lexiduel|spot|tideglass|memory_heist):/.test(event)) {
+      if (event === "match:ready" || /^(turn_match|lexiduel|spot|tideglass|rps|memory_heist):/.test(event)) {
         if (typeof payload?.matchId !== "string") return;
         // A completed report outlives its controller. Only the authenticated
         // participant can request it, and no live input is authorized here.
         if ((event === "lexiduel:sync" && lexiduelPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId)) ||
             (event === "tideglass:sync" && tideglassPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId)) ||
+            (event === "rps:sync" && rpsPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId)) ||
             (event === "spot:sync" && spotPvpRuntime.hasCompletedReport(payload.matchId, socket.data.userId))) {
           next();
           return;
@@ -555,6 +560,25 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
     socket.on("tideglass:sync", (payload) => {
       if (!checkSocketRateLimit(socket.id, "tideglass:sync", 10, 10_000)) return;
       if (tideglassPvpRuntime.handleSync(socket, payload)) {
+        markMatchPlayerPresent(payload.matchId, socket.data.userId);
+      }
+    });
+
+    socket.on("rps:submit", (payload) => {
+      if (!checkSocketRateLimit(socket.id, "rps:submit", 24, 5_000)) return;
+      if (rpsPvpRuntime.handleSubmit(socket, payload)) {
+        markMatchPlayerPresent(payload.matchId, socket.data.userId);
+      }
+    });
+
+    socket.on("rps:forfeit", (payload) => {
+      if (!checkSocketRateLimit(socket.id, "rps:forfeit", 4, 10_000)) return;
+      rpsPvpRuntime.handleForfeit(socket, payload);
+    });
+
+    socket.on("rps:sync", (payload) => {
+      if (!checkSocketRateLimit(socket.id, "rps:sync", 10, 10_000)) return;
+      if (rpsPvpRuntime.handleSync(socket, payload)) {
         markMatchPlayerPresent(payload.matchId, socket.data.userId);
       }
     });

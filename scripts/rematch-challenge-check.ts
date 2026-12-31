@@ -748,6 +748,7 @@ async function main() {
         shouldHoldFinalReveal({ prevPhaseKind: "playing", gameId: "lexiduel", resolution: completedRes }) &&
         shouldHoldFinalReveal({ prevPhaseKind: "playing", gameId: "spot-the-difference", resolution: completedRes }) &&
         shouldHoldFinalReveal({ prevPhaseKind: "playing", gameId: "tideglass", resolution: completedRes }) &&
+        shouldHoldFinalReveal({ prevPhaseKind: "playing", gameId: "rock-paper-scissors", resolution: completedRes }) &&
         shouldHoldFinalReveal({ prevPhaseKind: "playing", gameId: "memory-heist", resolution: completedRes }) &&
         !shouldHoldFinalReveal({ prevPhaseKind: "playing", gameId: "blitz-chess", resolution: voidRes }) &&
         !shouldHoldFinalReveal({ prevPhaseKind: "playing", gameId: "space-blaster", resolution: completedRes }),

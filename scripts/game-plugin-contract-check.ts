@@ -39,6 +39,7 @@ async function main() {
   const expectedIds = [
     "prism-drop",
     "tideglass",
+    "rock-paper-scissors",
     "stack-tower",
     "2048-blitz",
     "competitive-sudoku",
@@ -99,7 +100,7 @@ async function main() {
     scenes.every(pair => pair.length === 2 && pair[0] === pair[1]) && new Set(scenes.map(pair => pair[0])).size > 1);
 
   check(
-    "GAME_MANIFESTS contains all 12 registered games",
+    "GAME_MANIFESTS contains all 13 registered games",
     expectedIds.every((id) => GAME_MANIFESTS.some((m) => m.id === id)) &&
       GAME_MANIFESTS.length === expectedIds.length,
   );
@@ -111,8 +112,8 @@ async function main() {
   );
 
   check(
-    "All 12 games are Tournament Certified",
-    getCertifiedGameIds().sort().join(",") === "2048-blitz,blitz-chess,checkers,competitive-sudoku,connect-4,lexiduel,memory-heist,neon-snake,prism-drop,spot-the-difference,stack-tower,tideglass",
+    "All 13 games are Tournament Certified",
+    getCertifiedGameIds().sort().join(",") === "2048-blitz,blitz-chess,checkers,competitive-sudoku,connect-4,lexiduel,memory-heist,neon-snake,prism-drop,rock-paper-scissors,spot-the-difference,stack-tower,tideglass",
   );
 
   check(
@@ -173,7 +174,7 @@ async function main() {
     const snapshotTimes = new Map<number, number>([[1, 1000]]);
 
     const controls: AuthorityControls =
-      gameId === "lexiduel" || gameId === "spot-the-difference" || gameId === "tideglass" || gameId === "memory-heist"
+      gameId === "lexiduel" || gameId === "spot-the-difference" || gameId === "tideglass" || gameId === "rock-paper-scissors" || gameId === "memory-heist"
         ? {
             sessionId: "s1",
             instanceId: "i1",
@@ -323,7 +324,7 @@ async function main() {
     const snap = plugin.serializeSnapshot(stateA, baseSnapshot);
     check(
       `ServerGamePlugin '${gameId}' serializeSnapshot populates game-specific fields`,
-      gameId === "lexiduel" || gameId === "spot-the-difference" || gameId === "tideglass" || gameId === "memory-heist"
+      gameId === "lexiduel" || gameId === "spot-the-difference" || gameId === "tideglass" || gameId === "rock-paper-scissors" || gameId === "memory-heist"
         ? typeof snap.ticksRemaining === "number" &&
             !("targetWord" in snap) &&
             !("solutionWord" in snap) &&

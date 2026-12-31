@@ -13,6 +13,7 @@
     "./prism-drop/controls-ui": "./prism-drop/controls-ui.ts",
     "./prism-drop/audio": "./prism-drop/audio.ts",
     "./tideglass/engine": "./tideglass/engine.ts",
+    "./rock-paper-scissors": "./rock-paper-scissors/index.ts",
     "./tideglass/records": "./tideglass/records.ts",
     "./tideglass/rules": "./tideglass/rules.ts",
     "./stack-tower/rules": "./stack-tower/rules.ts",

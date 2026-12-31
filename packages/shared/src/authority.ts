@@ -22,6 +22,7 @@ export const PRISM_DROP_AUTHORITY_VERSION = 'prism-drop-rv001-v1';
 export const AUTHORITY_VERSION = PRISM_DROP_AUTHORITY_VERSION;
 export const CYBER_HOPPER_AUTHORITY_VERSION = 'cyber-hopper-rv001-v1';
 export const TIDEGLASS_AUTHORITY_VERSION = 'tideglass-rv001-v1';
+export const RPS_AUTHORITY_VERSION = 'rock-paper-scissors-rv001-v1';
 export const STACK_DUEL_VERSION = 'stack-duel-v2';
 export const STACK_TOWER_AUTHORITY_VERSION = 'stack-tower-rv001-v1';
 export const BLITZ_DUEL_VERSION = 'blitz-duel-v1';

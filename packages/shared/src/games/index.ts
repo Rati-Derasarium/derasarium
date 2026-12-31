@@ -52,6 +52,7 @@ export type {
 } from "./lexiduel";
 export * from "./spot";
 export * from "./tideglass";
+export * from "./rockPaperScissors";
 export {
   MEMORY_HEIST_QUESTION_KINDS,
   MEMORY_HEIST_FRIEND_ROUND_COUNTS,

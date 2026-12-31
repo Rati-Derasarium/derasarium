@@ -6,6 +6,7 @@ import { isMockTemplate } from '../config/stagingMockCommercial'
 import {
   HISTORY_DEFAULT_PAGE_SIZE,
   HISTORY_MAX_PAGE_SIZE,
+  GAME_MANIFESTS,
   isCertifiedGame,
   type BracketMatchView,
   type CompetitionTemplate,
@@ -18,6 +19,9 @@ import { encodeHistoryCursor } from '../utils/cursorPagination'
 import { cycleFromRow, retiredTournamentGames } from './tournamentPersistence'
 import { qualificationView } from './tournamentQualification'
 import { roundName } from './tournamentRules'
+
+const gameOrder = new Map(GAME_MANIFESTS.map((game, index) => [game.id, index]));
+const tournamentGameOrder = (gameId: string) => gameOrder.get(gameId) ?? GAME_MANIFESTS.length;
 
 export async function readTournamentCatalog(templates:CompetitionTemplate[],viewerId?:string,now=Date.now()) {
   const rows=(await pool.query(`SELECT p.*,row_to_json(cy) AS cycle FROM competition_products p LEFT JOIN competition_special_cycles cy ON cy.id=p.cycle_id WHERE p.template_id=ANY($1::text[]) AND p.provenance='SANDBOX'`,[templates.map(t=>t.id)])).rows;
@@ -32,7 +36,7 @@ export async function readTournamentCatalog(templates:CompetitionTemplate[],view
     return {...template,participantCapacity:row.terms.capacity,entryFeeMinor:row.terms.entryMinor,currency:'GEL',
       prizes:[{id:`public_${template.id}`,templateId:template.id,placement:1,amountMinor:row.terms.prizeMinor,currency:'GEL'}],
       tournament:{product:row.product,cycle,eligibility,...progress,nextPromoCycle:next('PROMO'),nextGiftCycle:next('GIFT')}} as CompetitionTemplate;
-  }).sort((a,b)=>['prism-drop','tideglass','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(a.gameId)-['prism-drop','tideglass','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(b.gameId)||productOrder[a.tournament!.product]-productOrder[b.tournament!.product]||a.participantCapacity-b.participantCapacity);
+  }).sort((a,b)=>tournamentGameOrder(a.gameId)-tournamentGameOrder(b.gameId)||productOrder[a.tournament!.product]-productOrder[b.tournament!.product]||a.participantCapacity-b.participantCapacity);
 }
 
 export async function readCoinTournamentCatalog(templates:CompetitionTemplate[],viewerId?:string) {
@@ -44,7 +48,7 @@ export async function readCoinTournamentCatalog(templates:CompetitionTemplate[],
     return {...template,participantCapacity:row.terms.capacity,entryFeeMinor:row.terms.entryMinor,currency:'COINS',
       prizes:[{id:`public_${template.id}`,templateId:template.id,placement:1,amountMinor:row.terms.prizeMinor,currency:'COINS'}],
       tournament:{product:'STANDARD',cycle:null,eligibility,promosEnabled:false,promo:emptyTrack,gift:emptyTrack,nextPromoCycle:null,nextGiftCycle:null}} as CompetitionTemplate;
-  }).sort((a,b)=>['prism-drop','tideglass','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(a.gameId)-['prism-drop','tideglass','stack-tower','2048-blitz','competitive-sudoku','neon-snake','memory-heist','blitz-chess','connect-4','checkers','lexiduel','spot-the-difference'].indexOf(b.gameId)||a.participantCapacity-b.participantCapacity);
+  }).sort((a,b)=>tournamentGameOrder(a.gameId)-tournamentGameOrder(b.gameId)||a.participantCapacity-b.participantCapacity);
 }
 
 export async function readCatalogRooms(templateIds: string[], viewerId?: string) {

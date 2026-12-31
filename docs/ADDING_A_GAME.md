@@ -42,10 +42,10 @@ Adding a game to `GAME_MANIFESTS` automatically propagates to:
 
 ## Track B: Promoting a Game to Tournament Certified (+2 Steps)
 
-Only games with a deterministic, fixed-timestep (`60Hz`) server-authoritative engine are eligible for Coins Knockout Tournaments and Level 3 competitions.
+Arcade simulations use a deterministic, fixed-timestep (`60Hz`) server-authoritative engine. Direct duels such as [Rock Paper Scissors](ROCK_PAPER_SCISSORS.md) use a server-owned session with validated moves, private views and authoritative results. Both paths require a certified server plugin for Coins knockout tournaments.
 
 ### Step 1 — Implement & Register `ServerGamePlugin`
-1. Export your deterministic engine from `games/package.json` (`./<game-id>/engine`).
+1. For simulations, export the deterministic engine from `games/package.json` (`./<game-id>/engine`). For direct duels, register the session with both matchmaking and competition authority, including recovery, forfeits, deadlines and cleanup.
 2. Add an authority version constant in `packages/shared/src/authority.ts`.
 3. Update the manifest in `packages/shared/src/games/registry.ts` (`certified: true`, `modes` including `"tournament"`, `authorityVersion`, `certificationScope: "LEVEL_3_CERTIFIED"`).
 4. Implement `ServerGamePlugin<TState>` (`packages/server/src/games/contract.ts`) and register it in `SERVER_GAME_PLUGINS` (`packages/server/src/games/registry.ts`).

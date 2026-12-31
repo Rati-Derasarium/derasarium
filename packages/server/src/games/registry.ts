@@ -19,6 +19,9 @@ import {
   SPOT_AUTHORITY_VERSION,
   TIDEGLASS_AUTHORITY_VERSION,
   TIDEGLASS_DURATION_MS,
+  RPS_AUTHORITY_VERSION,
+  RPS_GAME_ID,
+  RPS_MAX_DURATION_MS,
   PRISM_DROP_AUTHORITY_VERSION,
   STACK_TOWER_AUTHORITY_VERSION,
   VIRTUAL_VIEWPORT,
@@ -101,10 +104,8 @@ interface CheckersServerState {
 }
 
 /**
- * Lightweight deterministic authority plugin state for server-private PvP word/quiz
- * games (LexiDuel, Spot). Live tournament play runs through their dedicated
- * server-authoritative PvP runtimes (`lexiduelPvpRuntime`, `spotPvpRuntime`),
- * and snapshots never include target answers or prompts.
+ * Authority plugin state for games with dedicated PvP runtimes. The runtimes
+ * own live controls, private choices, and results.
  */
 interface DirectPvpAuthorityState {
   seed: number;
@@ -862,6 +863,11 @@ const tideglassServerPlugin = createDirectPvpServerPlugin(
   TIDEGLASS_AUTHORITY_VERSION,
   Math.round(TIDEGLASS_DURATION_MS / (FIXED_TIMESTEP_SEC * 1000)),
 );
+const rpsServerPlugin = createDirectPvpServerPlugin(
+  RPS_GAME_ID,
+  RPS_AUTHORITY_VERSION,
+  Math.round(RPS_MAX_DURATION_MS / (FIXED_TIMESTEP_SEC * 1000)),
+);
 const memoryHeistServerPlugin = createDirectPvpServerPlugin("memory-heist", MEMORY_HEIST_AUTHORITY_VERSION, 300 * 60);
 
 /**
@@ -881,6 +887,7 @@ export const SERVER_GAME_PLUGINS: Readonly<Record<string, ServerGamePlugin<any>>
   "checkers": checkersServerPlugin,
   "lexiduel": lexiduelServerPlugin,
   "spot-the-difference": spotServerPlugin,
+  [RPS_GAME_ID]: rpsServerPlugin,
 };
 
 export function getServerGamePlugin(gameId: string): ServerGamePlugin<any> | undefined {

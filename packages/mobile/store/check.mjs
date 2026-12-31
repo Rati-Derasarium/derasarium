@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { games } from '../../client/src/mobile/catalog.ts'
+import { games } from '../../client/src/mobile/practiceCatalog.ts'
 import config from '../capacitor.config.ts'
 import pkg from '../package.json' with { type: 'json' }
 import listing from './listing.en-US.json' with { type: 'json' }
@@ -20,7 +20,7 @@ for (const [field, max] of Object.entries({ name: 30, appleSubtitle: 30, playSho
   check(field, typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= max)
 }
 check('Keyword byte limit', listing.appleKeywords.trim() && Buffer.byteLength(listing.appleKeywords) <= 100)
-check('Catalog size', games.length === 12 && new Set(games.map(game => game.id)).size === 12)
+check('Catalog size', games.length === 14 && new Set(games.map(game => game.id)).size === 14)
 for (const game of games) check(game.title, listing.description.includes(game.title))
 check('No draft contacts or live addresses in listing', !/@|https?:|derasarium\.com/i.test(JSON.stringify(listing)))
 for (const [key, path] of Object.entries({

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { games } from '../../client/src/mobile/catalog.ts'
+import { games } from '../../client/src/mobile/practiceCatalog.ts'
 import pkg from '../package.json' with { type: 'json' }
 import listing from './listing.en-US.json' with { type: 'json' }
 
@@ -30,6 +30,8 @@ const actions = {
   'neon-snake': 'Swipe to turn twice and check edge input.',
   'blitz-chess': 'Make a legal opening move and wait for the reply.',
   '2048-blitz': 'Swipe to merge a pair. Check the new score.',
+  'georgian-joker': 'Play a Quick deal, bid and check the scorecard after the hand.',
+  'rock-paper-scissors': 'Lock in a sign and beat the computer to three round wins.',
   'tideglass': 'Connect each pair of beacons through matching lenses and light every tile.',
   'spot-the-difference': 'Play five rounds and check the result.',
   'connect-4': 'Drop a piece and check the computer responds.',

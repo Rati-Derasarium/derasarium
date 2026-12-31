@@ -27,6 +27,9 @@ export const CLIENT_GAME_PLUGINS: Readonly<Record<string, ClientGamePlugin>> = {
   "prism-drop": defineModulePlugin("prism-drop", () => import("@derasarium/games/prism-drop"), {
     competitionControlsKey: "competition.prismDropControls",
   }),
+  "rock-paper-scissors": defineModulePlugin("rock-paper-scissors", () => import("@derasarium/games/rock-paper-scissors"), {
+    competitionControlsKey: "competition.rpsControls",
+  }),
   "tideglass": defineModulePlugin("tideglass", () => import("@derasarium/games/tideglass"), {
     competitionControlsKey: "competition.tideglassControls",
   }),

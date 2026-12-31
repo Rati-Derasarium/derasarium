@@ -31,6 +31,10 @@ import type {
   TideglassErrorPayload,
   TideglassStatePayload,
   TideglassSubmitPayload,
+  RpsEndedPayload,
+  RpsErrorPayload,
+  RpsStatePayload,
+  RpsSubmitPayload,
   QueueStateEntry,
   QueueStateUpdatePayload,
   RematchMeta,
@@ -119,6 +123,9 @@ export type UseMatchSocketResult = {
   tideglassState: TideglassStatePayload | null
   tideglassEnded: TideglassEndedPayload | null
   tideglassError: TideglassErrorPayload | null
+  rpsState: RpsStatePayload | null
+  rpsEnded: RpsEndedPayload | null
+  rpsError: RpsErrorPayload | null
   memoryHeistState: MemoryHeistStatePayload | null
   memoryHeistEnded: MemoryHeistEndedPayload | null
   memoryHeistError: MemoryHeistErrorPayload | null
@@ -138,6 +145,9 @@ export type UseMatchSocketResult = {
   submitTideglass: (payload: TideglassSubmitPayload) => void
   forfeitTideglass: (matchId: string) => void
   syncTideglass: (matchId: string) => void
+  submitRps: (payload: RpsSubmitPayload) => void
+  forfeitRps: (matchId: string) => void
+  syncRps: (matchId: string) => void
   sendMemoryHeistAnswer: (matchId: string, roundIndex: number, answer: MemoryHeistAnswerChoice) => void
   forfeitMemoryHeist: (matchId: string) => void
   syncMemoryHeist: (matchId: string, received?: string) => void
@@ -207,6 +217,9 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
   const [tideglassState, setTideglassState] = useState<TideglassStatePayload | null>(null)
   const [tideglassEnded, setTideglassEnded] = useState<TideglassEndedPayload | null>(null)
   const [tideglassError, setTideglassError] = useState<TideglassErrorPayload | null>(null)
+  const [rpsState, setRpsState] = useState<RpsStatePayload | null>(null)
+  const [rpsEnded, setRpsEnded] = useState<RpsEndedPayload | null>(null)
+  const [rpsError, setRpsError] = useState<RpsErrorPayload | null>(null)
   const [memoryHeistState, setMemoryHeistState] = useState<MemoryHeistStatePayload | null>(null)
   const [memoryHeistEnded, setMemoryHeistEnded] = useState<MemoryHeistEndedPayload | null>(null)
   const [memoryHeistError, setMemoryHeistError] = useState<MemoryHeistErrorPayload | null>(null)
@@ -344,6 +357,9 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
       setTideglassState(null)
       setTideglassEnded(null)
       setTideglassError(null)
+      setRpsState(null)
+      setRpsEnded(null)
+      setRpsError(null)
       setMemoryHeistState(null)
       setMemoryHeistEnded(null)
       setMemoryHeistError(null)
@@ -606,6 +622,24 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
       const matchId = currentMatchIdRef.current ?? (mode.kind === 'match' ? mode.matchId : undefined)
       if (payload.matchId !== matchId) return
       setTideglassError(payload)
+    })
+    socket.on('rps:state', (payload) => {
+      const matchId = currentMatchIdRef.current ?? (mode.kind === 'match' ? mode.matchId : undefined)
+      if (payload.matchId !== matchId) return
+      setRpsError(null)
+      setRpsState(payload)
+    })
+
+    socket.on('rps:ended', (payload) => {
+      const matchId = currentMatchIdRef.current ?? (mode.kind === 'match' ? mode.matchId : undefined)
+      if (payload.matchId !== matchId) return
+      setRpsEnded(payload)
+    })
+
+    socket.on('rps:error', (payload) => {
+      const matchId = currentMatchIdRef.current ?? (mode.kind === 'match' ? mode.matchId : undefined)
+      if (payload.matchId !== matchId) return
+      setRpsError(payload)
     })
 
     socket.on('memory_heist:state', (payload) => {
@@ -914,6 +948,18 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
     const socket = socketRef.current
     if (socket?.connected && currentMatchIdRef.current === matchId) socket.emit('tideglass:sync', { matchId })
   }, [])
+  const submitRps = useCallback((payload: RpsSubmitPayload) => {
+    const socket = socketRef.current
+    if (socket?.connected && currentMatchIdRef.current === payload.matchId) socket.emit('rps:submit', payload)
+  }, [])
+  const forfeitRps = useCallback((matchId: string) => {
+    const socket = socketRef.current
+    if (socket?.connected && currentMatchIdRef.current === matchId) socket.emit('rps:forfeit', { matchId })
+  }, [])
+  const syncRps = useCallback((matchId: string) => {
+    const socket = socketRef.current
+    if (socket?.connected && currentMatchIdRef.current === matchId) socket.emit('rps:sync', { matchId })
+  }, [])
 
   const sendMemoryHeistAnswer = useCallback(
     (matchId: string, roundIndex: number, answer: MemoryHeistAnswerChoice) => {
@@ -1043,6 +1089,9 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
     tideglassState,
     tideglassEnded,
     tideglassError,
+    rpsState,
+    rpsEnded,
+    rpsError,
     memoryHeistState,
     memoryHeistEnded,
     memoryHeistError,
@@ -1063,6 +1112,9 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
     submitTideglass,
     forfeitTideglass,
     syncTideglass,
+    submitRps,
+    forfeitRps,
+    syncRps,
     sendMemoryHeistAnswer,
     forfeitMemoryHeist,
     syncMemoryHeist,

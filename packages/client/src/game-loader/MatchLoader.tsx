@@ -24,6 +24,7 @@ import {
   MEMORY_HEIST_GAME_ID,
   SPOT_GAME_ID,
   TIDEGLASS_GAME_ID,
+  RPS_GAME_ID,
   TURN_BASED_PVP_GAME_IDS,
   type GameModule,
   type GameModuleFactory,
@@ -68,6 +69,7 @@ import { SpotReport } from './SpotReport'
 import { MemoryHeistMatch, MemoryHeistMatchReport } from './MemoryHeistMatch'
 import { SpotMatch } from './SpotMatch'
 import { TideglassMatch } from './TideglassMatch'
+import { RpsMatch } from './RpsMatch'
 import { TurnBasedPvpMatch } from './TurnBasedPvpMatch'
 import { RatingBadge, RatingDeltaBadge } from '../components/RatingBadge'
 
@@ -174,6 +176,9 @@ function LegacyMatchLoader({
     tideglassState,
     tideglassEnded,
     tideglassError,
+    rpsState,
+    rpsEnded,
+    rpsError,
     memoryHeistState,
     memoryHeistEnded,
     memoryHeistError,
@@ -194,6 +199,9 @@ function LegacyMatchLoader({
     submitTideglass,
     forfeitTideglass,
     syncTideglass,
+    submitRps,
+    forfeitRps,
+    syncRps,
     sendMemoryHeistAnswer,
     forfeitMemoryHeist,
     syncMemoryHeist,
@@ -293,7 +301,7 @@ function LegacyMatchLoader({
         destroyModule()
         return { kind: 'awaiting-opponent', match, yourScore: submittedScore }
       }
-      if (canStart && (match.gameId === LEXIDUEL_GAME_ID || match.gameId === SPOT_GAME_ID || match.gameId === TIDEGLASS_GAME_ID)) return { kind: 'playing', match }
+      if (canStart && (match.gameId === LEXIDUEL_GAME_ID || match.gameId === SPOT_GAME_ID || match.gameId === TIDEGLASS_GAME_ID || match.gameId === RPS_GAME_ID)) return { kind: 'playing', match }
       return canStart ? { kind: 'countdown', match, count: COUNTDOWN_START } : prev
     })
   }, [match, onMatched])
@@ -346,7 +354,7 @@ function LegacyMatchLoader({
         TURN_BASED_PVP_GAMES.has(gameId) ||
         gameId === LEXIDUEL_GAME_ID ||
         gameId === SPOT_GAME_ID ||
-        gameId === TIDEGLASS_GAME_ID ||
+        gameId === RPS_GAME_ID || gameId === TIDEGLASS_GAME_ID ||
         gameId === MEMORY_HEIST_GAME_ID
       ) {
         setPhase({ kind: 'playing', match: matchInfo })
@@ -720,6 +728,20 @@ function LegacyMatchLoader({
             onSubmit={submitTideglass}
             onForfeit={forfeitTideglass}
             onSync={syncTideglass}
+          />
+        )}
+        {(phase.kind === 'playing' || phase.kind === 'revealing') && gameId === RPS_GAME_ID && (
+          <RpsMatch
+            key={phase.match.matchId}
+            match={phase.match}
+            connected={connectionState === 'matched'}
+            state={rpsState}
+            ended={rpsEnded}
+            error={rpsError}
+            locked={phase.kind === 'revealing'}
+            onSubmit={submitRps}
+            onForfeit={forfeitRps}
+            onSync={syncRps}
           />
         )}
 

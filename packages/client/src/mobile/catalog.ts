@@ -13,6 +13,7 @@ export const games = [
   { id: 'memory-heist', title: 'Memory Heist', category: 'Arcade' },
   { id: 'lexiduel', title: 'LexiDuel', category: 'Puzzle' },
   { id: 'prism-drop', title: 'Prism Drop', category: 'Arcade' },
+  { id: 'rock-paper-scissors', title: 'Rock Paper Scissors', category: 'Arcade' },
   { id: 'checkers', title: 'Checkers', category: 'Board' },
 ] as const satisfies readonly { id: string; title: string; category: Exclude<Category, 'All'> }[]
 export type Game = typeof games[number]

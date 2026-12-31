@@ -215,7 +215,7 @@ function Player() {
         {tab === 'tournaments' ? <TrophyIcon size={34} /> : tab === 'play' ? <UsersIcon size={34} /> : <UserIcon size={34} />}
         <h1>{tab === 'account' ? 'Your account' : tab === 'play' ? 'Live duels' : 'Coin tournaments'}</h1>
         <p>{tab === 'account' ? 'Use your Derasarium account to see your coins, games and wins.'
-          : tab === 'play' ? 'Find an opponent or play a friend. All 12 games are free to duel.'
+          : tab === 'play' ? 'Find an opponent or play a friend. All 13 games are free to duel.'
           : 'Sign in to enter a bracket and compete for coins.'}</p>
         <button className="ac-btn ac-btn--primary" data-online-login onClick={() => { clearError(); showAuth('login') }}>Sign in</button>
         <button className="ac-btn ac-btn--secondary" data-online-signup onClick={() => { clearError(); showAuth('signup') }}>Create account</button>

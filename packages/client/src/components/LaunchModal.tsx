@@ -33,6 +33,7 @@ const COIN_STAKE_OPTIONS = [...COIN_STAKE_PRESETS]
 
 const DEFAULT_CONTROLS_HINT: Record<string, string> = {
   'prism-drop': 'Move with arrows or A / D · Z / X rotate · Space drops · C holds · Touch controls available',
+  'rock-paper-scissors': 'Pick Rock, Paper or Scissors with a tap or keys 1, 2 and 3. Rock beats scissors, scissors cut paper and paper covers rock. Win three rounds to take the match.',
   'tideglass': 'Drag or tap neighboring hexes to link matching beacons through their lenses. Light every usable hex without crossing routes or touching reefs.',
   'stack-tower': 'Tap, Space, Enter or ↓ to drop · Alternate X and Z · Perfect drops build a streak',
   '2048-blitz': 'Arrows / WASD or Swipe to merge tiles · 120s Blitz · Highest score wins',

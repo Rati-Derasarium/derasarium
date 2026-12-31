@@ -76,10 +76,10 @@ async function exercise(webgl) {
     const dialog = page.locator('dialog[open]')
     await page.goto('https://localhost/')
     await library.waitFor()
-    check('13 local games, no horizontal scroll', await library.locator('[data-game-id]').count() === 13 && await fits())
-    check('all 13 covers decoded', await library.locator('img').evaluateAll(async imgs => {
+    check('14 local games, no horizontal scroll', await library.locator('[data-game-id]').count() === 14 && await fits())
+    check('all 14 covers decoded', await library.locator('img').evaluateAll(async imgs => {
       await Promise.all(imgs.map(img => img.decode()))
-      return imgs.length >= 13
+      return imgs.length >= 14
     }))
     if (webgl) {
       for (const tab of ['play', 'tournaments', 'account']) {
@@ -192,7 +192,7 @@ async function exercise(webgl) {
       await sound.waitFor()
       check('reset restores audio', await sound.getAttribute('aria-checked') === 'true')
       await button('Done').tap()
-      check('reset removes only practice preferences', await library.locator('[data-game-id]').count() === 13 &&
+      check('reset removes only practice preferences', await library.locator('[data-game-id]').count() === 14 &&
         await star.getAttribute('aria-pressed') === 'false' &&
         await page.evaluate(() => localStorage.length === 1 && localStorage.getItem('unrelated-setting') === 'untouched'))
       await page.setViewportSize({ width: 320, height: 568 })

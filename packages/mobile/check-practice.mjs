@@ -11,7 +11,7 @@ function expect(actual, expected) {
 }
 const byId = entries => entries.map(({ id, title }) => id + '/' + title).sort()
 expect(byId(games), byId([...GAME_MANIFESTS, { id: 'georgian-joker', title: 'Georgian Joker' }]))
-expect(games.length, 13)
+expect(games.length, 14)
 expect(words.every(word => dictionary.has(word) && /^[A-Z]{5}$/.test(word)), true)
 expect(new Set(words).size, words.length)
 expect(clues('APPLE', 'ALLEY'), ['correct', 'present', 'absent', 'present', 'absent'])

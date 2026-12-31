@@ -324,6 +324,7 @@
     "connectionError": "Unable to connect. Retrying…",
     "connectionDelayed": "Connection delayed. Waiting for an update…",
     "latencyVoid": "The connection was too slow or unstable to start a fair match. Try again on a steadier connection.",
+    "rpsControls": "Pick Rock, Paper or Scissors with a tap or keys 1, 2 and 3. Rock beats scissors, scissors cut paper and paper covers rock.",
     "tideglassControls": "Drag or tap neighboring hexes to link matching beacons through their lenses. Light every usable hex without crossing routes or touching reefs.",
     "hopperControls": "Use arrow keys, WASD, or touch buttons to hop. Avoid the hovercars.",
     "prismDropControls": "Use Left / Right arrows or A / D to move, Up / W / Z to rotate, Down / S to soft drop, Space to hard drop, and C / Shift to hold.",
@@ -416,6 +417,7 @@
     "playersUnavailable": "Player count unavailable",
     "officialRules": {
       "prism-drop": "Classic · 120 seconds. Both players get the same pieces in the same order. Clear lines for the highest score.",
+      "rock-paper-scissors": "Win three rounds. Ties replay. You have 15 seconds per throw. A lone chooser wins the point. If neither player chooses, the match is cancelled. After 12 rounds, the higher score wins.",
       "tideglass": "Both players race to complete the most charts in 180 seconds. Hints are disabled. Each valid chart earns one point.",
       "competitive-sudoku": "You both get the same grid and five minutes to solve it. Each wrong entry adds five seconds to your solve time. The lower adjusted time wins once the other player can no longer tie or beat it. Equal adjusted times or two unsolved grids trigger a replay.",
       "stack-tower": "Classic · Single axis. Stack blocks for the highest score. Your run ends on a miss or after 180 seconds.",
@@ -642,6 +644,7 @@
     "signUpRequired": "Sign up",
     "controls": {
       "prism-drop": "Move with arrows or A / D · Z / X rotate · Space drops · C holds · Touch controls available",
+      "rock-paper-scissors": "Pick Rock, Paper or Scissors with a tap or keys 1, 2 and 3. Rock beats scissors, scissors cut paper and paper covers rock.",
       "tideglass": "Drag or tap neighboring hexes to link matching beacons through their lenses. Light every usable hex without crossing routes or touching reefs.",
       "stack-tower": "Tap, Space, Enter or ↓ to drop · Alternate X and Z · Perfect drops build a streak",
       "2048-blitz": "Arrows / WASD or Swipe to merge tiles · 120s blitz · Highest score wins",
@@ -755,6 +758,12 @@
       "description": "Stack falling prism blocks, trigger combo clears, and outscore your rival in two minutes.",
       "controls": "Use Left / Right arrows (A / D) to move, Up / W / X or Z to rotate, Down / S to soft drop, Space to hard drop, and C / Shift to hold.",
       "rules": "Both players receive the exact same seeded 7-bag sequence of prism blocks for 120 seconds. Clear lines for points (Singles, Doubles, Triples, Prism Quads), chain consecutive clears for bonuses and avoid topping out. A three-corner T twist adds 200 points per line per level in practice and casual duels. Certified tournaments keep classic scoring."
+    },
+    "rockPaperScissors": {
+      "title": "Rock Paper Scissors",
+      "description": "Pick your sign in secret. Be first to win three rounds.",
+      "controls": "Pick Rock, Paper or Scissors with a tap or keys 1, 2 and 3. Rock beats scissors, scissors cut paper and paper covers rock.",
+      "rules": "Win three rounds. Ties replay. You have 15 seconds per throw. A lone chooser wins the point. If neither player chooses, the match is cancelled. After 12 rounds, the higher score wins."
     },
     "tideglass": {
       "title": "Tideglass",

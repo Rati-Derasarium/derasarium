@@ -1,4 +1,5 @@
 import { MEMORY_HEIST_FRIEND_ROUND_COUNTS, MEMORY_HEIST_ROUNDS, GAME_MANIFEST_MAP, TIDEGLASS_DURATION_MS } from "./games";
+import { RPS_GAME_ID, RPS_ROUND_DURATION_MS, RPS_TARGET_WINS } from "./games/rockPaperScissors";
 
 export const MAX_FRIEND_COIN_STAKE = 10_000;
 
@@ -35,6 +36,7 @@ export type FriendMatchRuleCategory =
   | "lexiduel"
   | "spot-the-difference"
   | "tideglass"
+  | "rock-paper-scissors"
   | "memory-heist"
   | "arcade";
 
@@ -100,6 +102,7 @@ function resolveCategory(gameId: string): FriendMatchRuleCategory {
   if (gameId === "lexiduel") return "lexiduel";
   if (gameId === "spot-the-difference") return "spot-the-difference";
   if (gameId === "tideglass") return "tideglass";
+  if (gameId === RPS_GAME_ID) return RPS_GAME_ID;
   if (gameId === "memory-heist") return "memory-heist";
   return "arcade";
 }
@@ -139,8 +142,8 @@ export function getFriendMatchRuleConfig(gameId: string): FriendMatchRuleConfig 
       };
     case "competitive-sudoku":
     case "spot-the-difference":
-      return { gameId, category, fields: [], defaults: { allowRematch: true } };
     case "tideglass":
+    case RPS_GAME_ID:
       return { gameId, category, fields: [], defaults: { allowRematch: true } };
     case "memory-heist":
       return {
@@ -202,6 +205,9 @@ export function validateFriendMatchRules(
   }
   if (gameId === "tideglass" && Object.keys(input).some(k => k !== "allowRematch")) {
     return { ok: false, error: "Tideglass uses fixed rules." };
+  }
+  if (gameId === RPS_GAME_ID && Object.keys(input).some(k => k !== "allowRematch")) {
+    return { ok: false, error: "Rock Paper Scissors uses fixed rules." };
   }
   const normalized: FriendMatchRules = { ...config.defaults };
 
@@ -291,6 +297,8 @@ export function formatFriendMatchRulesSummary(gameId: string, rules: FriendMatch
     badges.push("5 Rounds", "45s / Round");
   } else if (config.category === "tideglass") {
     badges.push("Chart Race", (TIDEGLASS_DURATION_MS / 1000) + "s");
+  } else if (config.category === RPS_GAME_ID) {
+    badges.push(`First to ${RPS_TARGET_WINS}`, `${RPS_ROUND_DURATION_MS / 1000}s / Round`);
   } else if (config.category === "memory-heist") {
     const rounds = merged.rounds ?? config.defaults.rounds ?? MEMORY_HEIST_ROUNDS;
     const answerSec = merged.roundDurationSec ?? config.defaults.roundDurationSec ?? 12;
