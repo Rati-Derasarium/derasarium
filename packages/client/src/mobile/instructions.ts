@@ -15,7 +15,7 @@ export const instructions: Record<Game['id'], string> = {
   '2048-blitz': 'Swipe or use the arrows to slide all tiles. Equal tiles merge into a bigger one. Build your largest tile in a corner.',
   'memory-heist': 'Study the scene before it disappears. Answer questions about the objects or tap the blueprint to mark the diamond’s location.',
   'dusk-clash': 'Use the arrows to move and jump. Chain three strikes for a finisher. Hold Guard to block. Dodge steps back. At full gold, tap Rush. More health wins at 90 seconds.',
-  'energy-fight': 'Fly with the pad. Drag Blast to aim and release to fire. Hold to charge, or charge at full meter for Nova. Blink jumps to your newest shot or dodges if none is flying. Punch or kick up close. More health wins at 90 seconds.',
+  'energy-fight': 'Defeat three rivals in 30 seconds. Drag the flight pad to move. Tap the arena to aim and fire, or drag Blast to aim. Hold Blast for 1.6 seconds and release to fire a beam. Use Teleport to jump to your shot, its blue marker or along the beam. With no target, Teleport dashes.',
   'rock-paper-scissors': 'Pick Rock, Paper or Scissors with a tap or keys 1, 2 and 3. Rock beats scissors, scissors cut paper and paper covers rock. First to three wins. Ties replay.',
   'tideglass': 'Drag or tap neighboring hexes to link matching beacons through their lenses. Light every usable hex without crossing routes or touching reefs.',
 }

@@ -1,6 +1,6 @@
 # Energy Fight • Skybreak
 
-Build a playable 30-second solo encounter in the browser. Preserve the original 1v1 game, account progress, offline library and server-controlled multiplayer. Keep Classic practice accessible during the playtest. The prototype has no entry fee, prizes or online outcomes.
+Use Skybreak for all Energy Fight practice, including the offline library. Keep the original server-controlled 1v1 game and existing saved data intact. Offer Retry and Exit if the arena cannot load. The prototype has no entry fee, prizes or online outcomes.
 
 ## Reference and direction
 

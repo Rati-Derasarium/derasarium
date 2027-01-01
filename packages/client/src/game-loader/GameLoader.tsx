@@ -68,7 +68,7 @@ export default function GameLoader(props:GameLoaderProps){
  )
  if (props.gameId === 'energy-fight') return (
    <Suspense fallback={<p>Preparing arena…</p>}>
-     <EnergyPractice key={props.identity} identity={props.identity} exit={props.onExit} invite={props.onPlayWithFriend} />
+     <EnergyPractice key={props.identity} exit={props.onExit} invite={props.onPlayWithFriend} />
    </Suspense>
  )
  if (props.gameId === 'rock-paper-scissors') return (

@@ -20,7 +20,7 @@ export async function playLibrary(page, check, screenshot) {
     'neon-snake': '.arcade-snake-stage button',
     'memory-heist': '.arcade-heist-stage button',
     'dusk-clash': '[data-dusk="start"]',
-    'energy-fight': '[data-energy="start"]',
+    'energy-fight': '.sb-intro .sb-go',
     'rock-paper-scissors': '[data-throw="rock"]',
     'tideglass': '[data-tide="voyage"]',
     'georgian-joker': '.gj-lobby .gj-primary',
@@ -119,11 +119,45 @@ export async function playLibrary(page, check, screenshot) {
       await find('[data-dusk="dodge"]').tap()
       check('Dusk Clash touch controls', await find('[data-dusk="kick"]').isVisible())
     } else if (id === 'energy-fight') {
-      await find(selector).tap()
-      await find('[data-energy="blast"]:enabled').waitFor()
-      await find('[data-energy="blink"]').tap()
-      await find('[data-energy="blast"]').tap()
-      check('Energy Fight touch controls', await find('[data-energy="pad"]').isVisible())
+      check('Energy Fight opens Skybreak', await page.getByRole('heading', { name: 'Skybreak', exact: true }).isVisible())
+      await button('Start fight').tap()
+      const game = find('.sb-game[data-hp]')
+      const pad = find('.sb-game [data-key="pad"]')
+      await game.waitFor()
+      const fits = () => game.evaluate(arena => {
+        const box = arena.getBoundingClientRect()
+        const header = document.querySelector('.mobile-top').getBoundingClientRect()
+        return Math.abs(box.top - header.bottom) <= 1 && Math.abs(box.bottom - innerHeight) <= 1 &&
+          Math.abs(box.left) <= 1 && Math.abs(box.right - innerWidth) <= 1 &&
+          [...arena.querySelectorAll('[data-key]')].every(control => {
+            const rect = control.getBoundingClientRect()
+            return rect.width >= 44 && rect.height >= 44 &&
+              rect.left >= box.left && rect.right <= box.right && rect.top >= box.top && rect.bottom <= box.bottom
+          })
+      })
+      check('Skybreak arena and controls fit portrait', await fits())
+      await pad.tap()
+      await find('[data-sky="hint"]').waitFor({ state: 'hidden' })
+      check('Skybreak touch pad starts flight', await pad.isVisible())
+      await button('Blast').tap()
+      await find('[data-key="blink"].is-linked').waitFor()
+      check('Skybreak blast creates a teleport target', await find('[data-key="blink"].is-linked').isVisible())
+      await button('Teleport').tap()
+      await page.waitForFunction(() => {
+        const blink = document.querySelector('.sb-game [data-key="blink"]')
+        return blink && Number(blink.style.getPropertyValue('--ready')) < 1
+      })
+      check('Skybreak teleport consumes the target', !await find('[data-key="blink"].is-linked').isVisible())
+      await button('Pause').tap()
+      check('Skybreak pauses through the mobile menu', await game.getAttribute('inert') !== null)
+      const time = Number(await find('[data-sky="time"]').textContent())
+      await button('Resume').tap()
+      await page.waitForFunction(previous => Number(document.querySelector('[data-sky="time"]')?.textContent) < previous, time)
+      check('Skybreak resumes through the mobile menu', await game.getAttribute('inert') === null)
+      const size = page.viewportSize()
+      await page.setViewportSize({ width: size.height, height: size.width })
+      check('Skybreak arena and controls fit landscape mid-flight', await fits())
+      await page.setViewportSize(size)
     } else if (id === 'rock-paper-scissors') {
       await find(selector).tap()
       check('Rock locks the round', await find(selector).isDisabled())

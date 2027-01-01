@@ -1,8 +1,4 @@
 import {
-  createEnergy,
-  neutralEnergy,
-  resetEnergyControls,
-  stepEnergy,
   ENERGY_BLINK,
   ENERGY_CHARGE,
   ENERGY_DURATION_MS,
@@ -13,9 +9,7 @@ import {
   type GameModule,
   type GameOverPayload,
 } from '@derasarium/shared'
-import { pilot } from './pilot'
 import { painter } from './paint'
-import { arenas } from './scene'
 import { Effects } from './sound'
 import { FlightControls } from './controls'
 
@@ -48,7 +42,13 @@ export class EnergyArena {
   private actions: HTMLElement
   private hud: HTMLElement
   private timer: HTMLElement
-  private bars: { name: HTMLElement; hp: HTMLElement; health: HTMLElement; meter: HTMLElement; root: HTMLElement }[]
+  private bars: {
+    name: HTMLElement
+    hp: HTMLElement
+    health: HTMLElement
+    meter: HTMLElement
+    root: HTMLElement
+  }[]
   private blink: HTMLElement
   private blinkLabel: HTMLElement
   private blast: HTMLElement
@@ -162,181 +162,93 @@ export class EnergyArena {
   }
 }
 
-const names = ['Flint', 'Rook', 'Sol']
+// The standalone plugin and both practice hosts use the same Skybreak simulation.
+// Keep the renderer lazy so loading an online duel doesn't initialize solo play.
 export class EnergyModule extends EventTarget implements GameModule {
-  private view!: EnergyArena
-  private state = createEnergy(0)
-  private stage = 0
-  private best = 0
-  private skin = 0
-  private seed = 0
-  private playing = false
+  private root?: HTMLElement
+  private run?: ReturnType<typeof import('./sky').startSky>
   private active = false
-  private elapsed = 0
-  private previous = 0
-  private frame = 0
-  private input = neutralEnergy()
-  private fireTap = false
-  private blinkTap = false
-  private punchTap = false
-  private kickTap = false
-  private key: string
-  constructor(prefix = 'derasarium.practice.') {
-    super()
-    this.key = prefix + 'energy-fight.v1'
-  }
+  private sound = true
+
   init(host: HTMLElement, mode: GameMode, _socket: WebSocket | null, seed: number) {
     if (mode !== 'practice') throw new Error('Online Energy Fight requires a server session.')
-    this.seed = seed
-    try {
-      const wins = Number(localStorage.getItem(this.key))
-      if (Number.isInteger(wins) && wins >= 0 && wins <= 3) this.best = wins
-    } catch {
-      /* Storage is optional. */
-    }
-    this.stage = Math.min(2, this.best)
-    this.view = new EnergyArena(host, (input, reset) => {
-      if (reset) {
-        this.clear()
-        return
+    this.destroy()
+    const root = document.createElement('section')
+    root.className = 'sb-shell sb-playing'
+    root.style.cssText = 'position:relative;width:100%;height:100%;overflow:hidden'
+    root.inert = true
+    this.root = root
+    host.replaceChildren(root)
+
+    const load = async () => {
+      root.textContent = 'Loading arena…'
+      const failed = () => {
+        if (this.root !== root) return
+        this.run?.destroy()
+        this.run = undefined
+        const retry = document.createElement('button')
+        retry.type = 'button'
+        retry.className = 'sb-go'
+        retry.textContent = 'Retry'
+        retry.addEventListener('click', load, { once: true })
+        root.replaceChildren('Arena unavailable. ', retry)
       }
-      if (!this.input.fire && input.fire) this.fireTap = true
-      if (!this.input.blink && input.blink) this.blinkTap = true
-      if (!this.input.punch && input.punch) this.punchTap = true
-      if (!this.input.kick && input.kick) this.kickTap = true
-      this.input = input
-    })
-    this.menu()
-  }
-  private menu() {
-    const { panel } = this.view
-    this.view.enable(false, true)
-    this.state = createEnergy(this.stage)
-    this.state.fighters[0].x = 340
-    this.state.fighters[1].x = 940
-    this.state.fighters[0].y = this.state.fighters[1].y = 320
-    panel.innerHTML = `<div class="ef-head"><small>Sky circuit &nbsp; / &nbsp; ${this.best} of 3 won</small><h1>Energy <span>Fight</span></h1></div>
-  <div class="ef-select"><div role="group" aria-label="Choose arena">${arenas.map((arena, i) => `<button type="button" aria-pressed="${i === this.stage}" ${i > this.best ? 'disabled' : ''}><small>${i < this.best ? '✓ Cleared' : i > this.best ? 'Locked' : 'Stage 0' + (i + 1)}</small>${arena}</button>`).join('')}</div>
-  <button type="button" class="ef-primary" data-energy="start">Fight ${names[this.stage]} <span aria-hidden="true">→</span></button></div>`
-    panel.querySelectorAll('div[role=group] button').forEach((b, i) =>
-      b.addEventListener('click', () => {
-        this.stage = i
-        this.menu()
-      }),
-    )
-    panel.querySelector('[data-energy=start]')!.addEventListener('click', () => this.fight())
-    this.view.show(this.state, 0, '', true, this.skin)
-  }
-  private fight() {
-    if (!this.active || this.playing) return
-    this.state = createEnergy(this.stage)
-    this.view.panel.replaceChildren()
-    this.playing = true
-    this.previous = 0
-    this.elapsed = 0
-    this.view.enable(true)
-    this.view.show(this.state, 0, names[this.stage], false, this.skin)
-    this.dispatchEvent(new Event('fightStart'))
-  }
-  private finish() {
-    this.playing = false
-    this.view.enable(false)
-    this.clear()
-    const [a, b] = this.state.fighters
-    const win = a.hp > b.hp
-    const final = win && this.stage === 2
-    if (win) {
-      this.best = Math.max(this.best, this.stage + 1)
       try {
-        localStorage.setItem(this.key, String(this.best))
-      } catch {
-        /* Keep this run playable. */
-      }
-    }
-    const title = final ? 'Circuit won' : win ? 'Victory' : a.hp === b.hp ? 'Draw' : 'Defeat'
-    const panel = this.view.panel
-    panel.innerHTML = `<div class="ef-result" role="status"><small>${arenas[this.stage]} &nbsp; / &nbsp; ${a.hp && b.hp ? 'Time up' : 'Knockout'}</small>
-  <h2>${title}</h2><p>You ${a.hp} &nbsp; / &nbsp; ${names[this.stage]} ${b.hp}</p>
-  <button type="button" class="ef-primary">${win && !final ? 'Next arena' : 'Fight again'}</button>
-  <button type="button">Choose arena</button></div>`
-    const [next, menu] = Array.from(panel.querySelectorAll('button'))
-    next.onclick = () => {
-      if (win && !final) this.stage++
-      this.fight()
-    }
-    menu.onclick = () => {
-      this.menu()
-      this.dispatchEvent(new Event('fightMenu'))
-    }
-    const detail: GameOverPayload = {
-      score: a.hp,
-      reason: title,
-      durationMs: Math.round((this.state.tick * 1000) / 60),
-      seed: this.seed,
-    }
-    this.dispatchEvent(new CustomEvent('gameOver', { detail }))
-  }
-  private animate = (now: number) => {
-    if (!this.active) return
-    if (this.playing) {
-      this.elapsed += this.previous ? Math.min(150, now - this.previous) : 0
-      while (this.elapsed >= 1000 / 60 && !this.state.done) {
-        this.view.refreshAim()
-        stepEnergy(
-          this.state,
-          {
-            ...this.input,
-            fire: this.input.fire || this.fireTap,
-            blink: this.input.blink || this.blinkTap,
-            punch: this.input.punch || this.punchTap,
-            kick: this.input.kick || this.kickTap,
+        const { startSky, loadFighterArt } = await import('./sky')
+        const art = await loadFighterArt()
+        if (this.root !== root) return
+        const field = document.createElement('div')
+        field.className = 'sb-game'
+        root.replaceChildren(field)
+        this.run = startSky(
+          field,
+          art,
+          this.sound,
+          (report) => {
+            const detail: GameOverPayload = {
+              seed,
+              score: report.kills,
+              reason: report.result,
+              durationMs: (30 - report.seconds) * 1000,
+            }
+            this.dispatchEvent(new CustomEvent('gameOver', { detail }))
           },
-          pilot(this.state, this.stage),
+          failed,
         )
-        this.fireTap = false
-        this.blinkTap = false
-        this.punchTap = false
-        this.kickTap = false
-        this.elapsed -= 1000 / 60
+        if (!this.active) this.run.pause(true)
+      } catch {
+        failed()
       }
-      this.view.show(this.state, 0, names[this.stage], false, this.skin)
-      if (this.state.done) this.finish()
-    } else if (!this.state.done) this.view.show(this.state, 0, '', true, this.skin)
-    this.previous = now
-    this.frame = requestAnimationFrame(this.animate)
+    }
+    void load()
   }
+
   setSound(sound: boolean) {
-    this.view.sound.muted = !sound
+    this.sound = sound
+    this.run?.sound(sound)
   }
-  private clear() {
-    resetEnergyControls(this.state, 0)
-    this.input = neutralEnergy()
-    this.fireTap = false
-    this.blinkTap = false
-    this.punchTap = false
-    this.kickTap = false
-  }
+
   start() {
-    if (this.active) return
-    this.previous = 0
     this.active = true
-    this.view.root.inert = false
-    this.view.enable(this.playing, !this.playing && !this.state.done)
-    this.frame = requestAnimationFrame(this.animate)
+    if (this.root) this.root.inert = false
+    this.run?.pause(false)
   }
+
   pause() {
-    if (!this.active) return
     this.active = false
-    cancelAnimationFrame(this.frame)
-    this.view.enable(false, !this.playing && !this.state.done)
-    this.view.root.inert = true
-    this.clear()
+    if (this.root) this.root.inert = true
+    this.run?.pause(true)
   }
+
   destroy() {
-    this.pause()
-    this.view?.destroy()
+    this.active = false
+    this.run?.destroy()
+    this.run = undefined
+    this.root?.remove()
+    this.root = undefined
   }
 }
+
 export default function createGame() {
   return new EnergyModule()
 }

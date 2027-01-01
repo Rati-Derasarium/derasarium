@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { startSky, type Finish, type FighterArt } from '@derasarium/games/energy-fight/sky'
-import { usePracticeActivity } from '../usePracticeActivity'
-import jade from './jade.webp'
-import ember from './ember.webp'
-import flare from './flare.webp'
-import pilot from './pilot.webp'
-import './skybreak.css'
+import {
+  loadFighterArt,
+  pilotPortrait,
+  startSky,
+  type Finish,
+  type FighterArt,
+} from '@derasarium/games/energy-fight/sky'
 
 const paths = {
   go: 'M6 3v18l15-9z',
@@ -14,9 +14,7 @@ const paths = {
   sound:
     'M2 9h4l6-5v16l-6-5H2zm13-2a7 7 0 010 10l-1.5-1.5a5 5 0 000-7zm3.5-3.5a12 12 0 010 17L17 19a10 10 0 000-14z',
   mute: 'M2 9h4l6-5v16l-6-5H2zm12 0l1.5-1.5 3 3 3-3L23 9l-3 3 3 3-1.5 1.5-3-3-3 3L14 15l3-3z',
-  blink: 'M1 4h6l7 8-7 8H1l7-8zm10 0h5l7 8-7 8h-5l7-8z',
   fire: 'M13 1L3 14h7l-1 9 12-14h-8z',
-  foe: 'M2 4l6 3 4-4 4 4 6-3-2 6 1 5-6 6H9l-6-6 1-5zm4 6l1 4 4 1-1-3zm12 0l-4 2-1 3 4-1z',
 }
 function Icon({ name }: { name: keyof typeof paths }) {
   return (
@@ -25,10 +23,6 @@ function Icon({ name }: { name: keyof typeof paths }) {
     </svg>
   )
 }
-const actions = [
-  ['blink', 'Teleport', 'K'],
-  ['fire', 'Blast', 'J'],
-] as const
 
 function Guide() {
   return (
@@ -60,26 +54,31 @@ function Guide() {
 }
 
 type Mode = 'intro' | 'help' | 'playing' | 'paused' | 'finished' | 'fallback'
-export function Skybreak({
-  classic,
-  exit,
-  invite,
-}: {
-  classic: () => void
+type SkybreakProps = {
   exit: () => void
   invite?: () => void
-}) {
+  onStart?: () => void
+  onEnd: (completed: boolean) => void
+  embedded?: boolean
+  paused?: boolean
+  sound?: boolean
+}
+
+export function Skybreak({
+  exit,
+  invite,
+  onStart,
+  onEnd,
+  embedded = false,
+  paused = false,
+  sound: hostSound,
+}: SkybreakProps) {
   const [mode, setMode] = useState<Mode>('intro')
   const [art, setArt] = useState<FighterArt>()
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let cancelled = false
-    const load = async (url: string) => {
-      const image = new Image()
-      image.src = url
-      await image.decode()
-      return image
-    }
-    Promise.all([load(jade), load(ember), load(flare)]).then(
+    loadFighterArt().then(
       (frames) => {
         if (!cancelled) setArt(frames)
       },
@@ -90,19 +89,23 @@ export function Skybreak({
     return () => {
       cancelled = true
     }
-  }, [])
-  const [sound, setSound] = useState(true)
+  }, [attempt])
+  const [localSound, setSound] = useState(true)
+  const sound = hostSound ?? localSound
   const [report, setReport] = useState<Finish | null>(null)
   const host = useRef<HTMLDivElement>(null)
   const game = useRef<ReturnType<typeof startSky> | null>(null)
-  const activity = usePracticeActivity('energy-fight')
   const playing = mode === 'playing' || mode === 'paused'
   const soundRef = useRef(sound)
-  const { start, end } = activity
+  const suspended = paused || mode === 'paused'
+  useLayoutEffect(() => {
+    soundRef.current = sound
+    game.current?.sound(sound)
+  }, [sound])
   useLayoutEffect(() => {
     if (!playing || !host.current || !art) return
     const failed = () => {
-      end(false)
+      onEnd(false)
       setMode('fallback')
     }
     try {
@@ -112,13 +115,13 @@ export function Skybreak({
         soundRef.current,
         (result) => {
           setReport(result)
-          end(true)
+          onEnd(true)
           setMode('finished')
         },
         failed,
       )
       game.current = controller
-      start()
+      onStart?.()
       return () => {
         controller.destroy()
         game.current = null
@@ -126,11 +129,12 @@ export function Skybreak({
     } catch {
       failed()
     }
-  }, [art, playing, start, end])
+  }, [art, playing, onStart, onEnd])
   useLayoutEffect(() => {
-    game.current?.pause(mode === 'paused')
-  }, [mode])
+    game.current?.pause(suspended)
+  }, [playing, suspended])
   useEffect(() => {
+    if (embedded) return
     const esc = (e: KeyboardEvent) => {
       if (e.code !== 'Escape' || e.repeat) return
       e.stopPropagation()
@@ -153,80 +157,32 @@ export function Skybreak({
       document.removeEventListener('visibilitychange', hide)
       window.removeEventListener('keydown', esc, true)
     }
-  }, [mode, exit])
-  function toggle() {
-    soundRef.current = !sound
-    setSound(!sound)
-    game.current?.sound(!sound)
+  }, [mode, exit, embedded])
+  function retry() {
+    if (art) setMode('playing')
+    else {
+      setMode('intro')
+      setAttempt((n) => n + 1)
+    }
   }
   const begin = () => {
     setReport(null)
     setMode('playing')
   }
   const leave = () => {
-    end(false)
+    onEnd(false)
+    setReport(null)
     setMode('intro')
   }
   const intro = mode === 'intro' || mode === 'finished'
   return (
     <section className={'ac-game-shell sb-shell' + (playing ? ' sb-playing' : '')} aria-label="Energy Fight">
-      {playing && (
-        <div className="sb-game" ref={host} inert={mode === 'paused'}>
-          <div className="sb-sea" data-sky="sky" />
-          <canvas data-sky="world" aria-hidden="true" />
-          <canvas data-sky="front" aria-label="Skybreak flight arena" />
-          <div className="sb-hud">
-            <div className="sb-vitals">
-              <div className="sb-mug">
-                <img src={pilot} alt="" />
-              </div>
-              <div className="sb-gauges">
-                <div>
-                  <i data-sky="health" />
-                </div>
-                <div>
-                  <i data-sky="charge" />
-                </div>
-              </div>
-            </div>
-            <strong data-sky="time" aria-label="Seconds left">
-              30
-            </strong>
-            <div className="sb-rivals" aria-label="Rivals defeated">
-              <Icon name="foe" />
-              <b data-sky="count">0 / 3</b>
-            </div>
-          </div>
-          <b className="sb-combo" data-sky="combo" />
-          <div className="sb-hint" data-sky="hint">
-            <span>Tap to fire · Hold 1.6s for a beam</span>
-            <span>Click to fire · Hold 1.6s for a beam</span>
-          </div>
-          <div className="sb-controls">
-            <div data-key="pad" role="img" aria-label="Drag to fly">
-              <i />
-            </div>
-            <div className="sb-shortcuts">
-              <span>WASD · Fly</span>
-              <span>Mouse · Aim</span>
-            </div>
-            <div className="sb-actions">
-              {actions.map(([name, label, key]) => (
-                <button type="button" key={name} data-key={name} aria-label={label} aria-keyshortcuts={key}>
-                  <Icon name={name} />
-                  <span data-sky={name + '-label'}>{label}</span>
-                  <kbd>{key}</kbd>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      {playing && <div className="sb-game" ref={host} inert={suspended} />}
       {!playing && <div className="sb-sea" />}
       {intro && (
         <>
           <div className="sb-speed" />
-          <img src={pilot} className="sb-pilot" alt="" draggable="false" />
+          <img src={pilotPortrait} className="sb-pilot" alt="" draggable="false" />
           <div className="sb-intro">
             <div className="sb-eyebrow">
               <Icon name="fire" /> Energy Fight
@@ -261,7 +217,6 @@ export function Skybreak({
               ) : (
                 <button onClick={() => setMode('help')}>Controls</button>
               )}
-              <button onClick={classic}>Classic</button>
               {invite && !report && <button onClick={invite}>Invite a friend</button>}
             </div>
           </div>
@@ -273,9 +228,13 @@ export function Skybreak({
             {mode === 'fallback' ? (
               <>
                 <h2>Arena unavailable</h2>
-                <p>Skybreak needs its artwork and WebGL 2. You can still play the classic arenas.</p>
-                <button className="sb-go" onClick={classic}>
-                  Play Classic
+                <p>
+                  {art
+                    ? 'The arena needs WebGL 2. Try starting the fight again.'
+                    : 'The fighter artwork couldn’t load. Try loading it again.'}
+                </p>
+                <button type="button" className="sb-go" onClick={retry}>
+                  Retry
                 </button>
               </>
             ) : (
@@ -292,33 +251,35 @@ export function Skybreak({
                 </button>
               </>
             )}
-            <button className="sb-back" onClick={mode === 'fallback' && !art ? exit : leave}>
-              {mode === 'fallback' && !art ? 'Exit' : 'Main menu'}
+            <button className="sb-back" onClick={mode === 'fallback' ? exit : leave}>
+              {mode === 'fallback' ? 'Exit' : 'Main menu'}
             </button>
           </section>
         </div>
       )}
-      <nav className="sb-options" aria-label="Game controls">
-        {mode === 'playing' ? (
-          <button type="button" aria-label="Pause" title="Pause" onClick={() => setMode('paused')}>
-            <Icon name="pause" />
-          </button>
-        ) : (
-          <>
-            <button
-              type="button"
-              aria-label={sound ? 'Mute' : 'Enable sound'}
-              title={sound ? 'Mute' : 'Enable sound'}
-              onClick={toggle}
-            >
-              <Icon name={sound ? 'sound' : 'mute'} />
+      {!embedded && mode !== 'fallback' && (
+        <nav className="sb-options" aria-label="Game controls">
+          {mode === 'playing' ? (
+            <button type="button" aria-label="Pause" title="Pause" onClick={() => setMode('paused')}>
+              <Icon name="pause" />
             </button>
-            <button type="button" aria-label="Exit" title="Exit" onClick={exit}>
-              <Icon name="close" />
-            </button>
-          </>
-        )}
-      </nav>
+          ) : (
+            <>
+              <button
+                type="button"
+                aria-label={sound ? 'Mute' : 'Enable sound'}
+                title={sound ? 'Mute' : 'Enable sound'}
+                onClick={() => setSound(!sound)}
+              >
+                <Icon name={sound ? 'sound' : 'mute'} />
+              </button>
+              <button type="button" aria-label="Exit" title="Exit" onClick={exit}>
+                <Icon name="close" />
+              </button>
+            </>
+          )}
+        </nav>
+      )}
     </section>
   )
 }

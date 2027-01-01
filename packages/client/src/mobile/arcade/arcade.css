@@ -6,6 +6,46 @@
 .mobile-arcade [role='meter'],
 .mobile-arcade canvas { display: block; }
 
+.mobile-player[data-screen='energy-fight'] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.mobile-player[data-screen='energy-fight'] .mobile-game { min-height: 0; }
+
+.mobile-player .mobile-arcade[data-arcade-game='energy-fight'] {
+  height: 100%;
+  padding: 0;
+}
+
+.mobile-arcade[data-arcade-game='energy-fight'] > .sb-shell {
+  --safe-top: 0px;
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  height: 100%;
+}
+
+.mobile-arcade[data-arcade-game='energy-fight'] .sb-hud {
+  right: max(14px, var(--safe-right));
+}
+
+.mobile-arcade[data-arcade-game='energy-fight'] .sb-curtain {
+  padding: 14px max(14px, var(--safe-right)) max(14px, var(--safe-bottom)) max(14px, var(--safe-left));
+}
+
+@media (orientation: landscape) and (max-height: 320px) {
+  .mobile-arcade[data-arcade-game='energy-fight'] .sb-intro {
+    justify-content: safe center;
+    overflow: auto;
+    padding-block: 8px max(8px, var(--safe-bottom));
+  }
+
+  .mobile-arcade[data-arcade-game='energy-fight'] .sb-intro p { margin-block: 0.35em 0.6em; }
+  .mobile-arcade[data-arcade-game='energy-fight'] .sb-modes { margin-top: 6px; }
+}
+
 .mobile-arcade .arcade-work {
   display: grid;
   gap: 0.75rem;

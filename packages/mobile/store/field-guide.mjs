@@ -32,7 +32,7 @@ const actions = {
   '2048-blitz': 'Swipe to merge a pair. Check the new score.',
   'georgian-joker': 'Play a Quick deal, bid and check the scorecard after the hand.',
   'dusk-clash': 'Guard, dodge and chain strikes in a martial arts duel.',
-  'energy-fight': 'Blink through blasts and fight a series of aerial duels.',
+  'energy-fight': 'Start Skybreak, fly with the pad, fire a blast and teleport to your shot. Pause and resume.',
   'rock-paper-scissors': 'Lock in a sign and beat the computer to three round wins.',
   'tideglass': 'Connect each pair of beacons through matching lenses and light every tile.',
   'spot-the-difference': 'Play five rounds and check the result.',

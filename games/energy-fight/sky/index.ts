@@ -1,4 +1,6 @@
 import { createArena } from './arena'
+import { mountField } from './field'
+export { loadFighterArt, pilotPortrait } from './field'
 import { BLINK_COOLDOWN, createFight, stepFight } from './combat'
 import { Controls } from './controls'
 import { Sparks } from './effects'
@@ -17,6 +19,7 @@ export function startSky(
   end: (report: Finish) => void,
   failed: () => void,
 ) {
+  mountField(host)
   const elem = (name: string) => host.querySelector<HTMLElement>('[data-sky="' + name + '"]')!
   const world = elem('world') as HTMLCanvasElement
   const front = elem('front') as HTMLCanvasElement
