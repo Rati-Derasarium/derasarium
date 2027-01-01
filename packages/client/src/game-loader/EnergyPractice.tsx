@@ -2,15 +2,20 @@ import { useEffect, useState } from 'react'
 import { EnergyBoard, FlightGuide } from './EnergyBoard'
 import { progressPrefix } from '../lib/playerProgress'
 import { usePracticeActivity } from './usePracticeActivity'
-export default function EnergyPractice({
-  identity,
-  exit,
-  invite,
-}: {
-  identity?: string | null
-  exit: () => void
-  invite?: () => void
-}) {
+import { Skybreak } from './sky/Skybreak'
+
+type PracticeProps = { identity?: string | null; exit: () => void; invite?: () => void }
+
+export default function EnergyPractice(props: PracticeProps) {
+  const [classic, setClassic] = useState(false)
+  return classic ? (
+    <ClassicPractice {...props} exit={() => setClassic(false)} />
+  ) : (
+    <Skybreak exit={props.exit} invite={props.invite} classic={() => setClassic(true)} />
+  )
+}
+
+function ClassicPractice({ identity, exit, invite }: PracticeProps) {
   const [paused, pause] = useState(false)
   const [playing, play] = useState(false)
   const [sound, toggle] = useState(true)

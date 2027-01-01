@@ -14,6 +14,7 @@
     "./prism-drop/audio": "./prism-drop/audio.ts",
     "./tideglass/engine": "./tideglass/engine.ts",
     "./dusk-clash": "./dusk-clash/index.ts",
+    "./energy-fight/sky": "./energy-fight/sky/index.ts",
     "./energy-fight": "./energy-fight/index.ts",
     "./rock-paper-scissors": "./rock-paper-scissors/index.ts",
     "./tideglass/records": "./tideglass/records.ts",

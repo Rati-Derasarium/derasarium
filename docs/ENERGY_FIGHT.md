@@ -1,12 +1,23 @@
 # Energy Fight
 
-Open `/games/energy-fight/competitions` for solo play, matchmaking, a friend invitation or public and private Coin tournaments. Solo play also runs in the offline mobile library.
+Open `/games/energy-fight/competitions` for solo play, matchmaking, a friend invitation or public and private Coin tournaments. Web practice opens Skybreak. Choose Classic to return to the sky circuit. The offline mobile library keeps the classic game.
 
-## Sky circuit
+## Skybreak
+
+This solo browser prototype uses WebGL 2. Start the fight and make your first move to start a 30-second clock. Knock out one scout and then two rivals. Losing all health or running out of time ends the attempt. Fight again starts a new encounter. Classic remains available if 3D is unavailable.
+
+- Fly with WASD or the stick. Point with the mouse, use the arrow keys, touch the target, or drag the Blast button to choose a direction.
+- Tap, click or use Space or J to fire a traveling blast. Hold until the charge bar fills and release for a piercing beam. Shots keep their launch direction.
+- Blink with Shift or K to jump to your newest shot, move along a live beam, or dash in your movement or aim direction. Punch with F and kick with G. Aim at a nearby rival to rush into a combo.
+- Pause with Escape or the pause button. Losing focus pauses the encounter and cancels held inputs.
+
+Skybreak runs locally and does not affect progression, matchmaking, results or balances. Online matches and invitations still use the classic rules. Run `node --import tsx scripts/skybreak-playtest.ts` for the standalone simulation tests.
+
+## Classic sky circuit
 
 Beat Flint over Sunspire, Rook above Jade Falls and Sol at Moon Gate. Each rival has a different movement and dodge pattern. Wins unlock the next arena. Progress stays on this device, scoped to the player profile on the web. Replaying a stage does not remove later unlocks.
 
-## Controls
+## Classic controls
 
 Fly with WASD or the left pad. Aim independently with the mouse or arrow keys. On touch, drag Blast in the direction you want to shoot, then release. A tap uses the last direction. Aim starts horizontally toward the middle and never tracks the rival.
 
