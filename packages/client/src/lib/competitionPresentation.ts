@@ -44,6 +44,7 @@ export function joinBlockReason({ signedIn, balanceMinor, entryMinor, status, jo
   return null
 }
 export function competitionErrorKey(code: string): string {
+  if (code === 'ENERGY_UPDATE_REQUIRED') return 'energyUpdate'
   if (code === 'INVITE_INVALID') return 'inviteInvalid'
   if (code === 'INVITE_EXPIRED') return 'inviteExpired'
   if (code === 'INVITE_NOT_FOUND') return 'inviteNotFound'

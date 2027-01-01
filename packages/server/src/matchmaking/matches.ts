@@ -24,7 +24,7 @@ import { generateSeed, isValidGameId, removeFromQueue, type QueueEntry } from ".
 import { supportsLexi, lexiduelPvpRuntime, type LexiDuelMatchCompletion } from "./lexiduelPvp";
 import { spotPvpRuntime, type SpotMatchCompletion } from "./spotPvp";
 import { tideglassPvpRuntime } from "./tideglassPvp";
-import { energyPvpRuntime } from "./energyPvp";
+import { energyPvpRuntime, supportsEnergy } from "./energyPvp";
 import { duskPvpRuntime } from "./duskPvp";
 import type { RealtimeMatchCompletion } from "./realtimeDuel";
 import { initialRpsCheckpoint, parseRpsCheckpoint, type RpsCheckpoint } from "./rpsCheckpoint";
@@ -819,8 +819,9 @@ async function createMatchInternal(
       (gameId === "connect-4" && (!supportsConnect(a.socket) || !supportsConnect(b.socket))) ||
       (gameId === "checkers" && (!supportsCheckers(a.socket) || !supportsCheckers(b.socket))) ||
       (gameId === "blitz-chess" && (!supportsChess(a.socket) || !supportsChess(b.socket))) ||
+      (energyPvpRuntime.isSupported(gameId) && (!supportsEnergy(a.socket) || !supportsEnergy(b.socket))) ||
       (memoryHeistPvpRuntime.isSupported(gameId) && (!supportsHeist(a.socket) || !supportsHeist(b.socket)))) {
-    const message = gameId === "lexiduel" ? "Both players must refresh LexiDuel before playing. No Coins were taken." : gameId === "connect-4" ? "Both players must refresh Connect 4 before playing. No Coins were taken." : gameId === "checkers" ? "Both players must refresh Checkers before playing. No Coins were taken." : gameId === "blitz-chess" ? "Both players must refresh Chess before playing. No Coins were taken." : "Both players must refresh Memory Heist before playing. No Coins were taken.";
+    const message = gameId === "lexiduel" ? "Both players must refresh LexiDuel before playing. No Coins were taken." : gameId === "connect-4" ? "Both players must refresh Connect 4 before playing. No Coins were taken." : gameId === "checkers" ? "Both players must refresh Checkers before playing. No Coins were taken." : gameId === "blitz-chess" ? "Both players must refresh Chess before playing. No Coins were taken." : gameId === "energy-fight" ? "Both players must refresh Energy Fight before playing. No Coins were taken." : "Both players must refresh Memory Heist before playing. No Coins were taken.";
     if (!options?.suppressQueueErrorOnFailure) {
       a.socket.emit("queueError", { message });
       b.socket.emit("queueError", { message });
@@ -1562,6 +1563,7 @@ export function handleReconnect(userId: string, newSocket: MatchmakingSocket): b
       if (match.gameId === "connect-4" && !supportsConnect(newSocket)) return false;
       if (match.gameId === "checkers" && !supportsCheckers(newSocket)) return false;
       if (match.gameId === "blitz-chess" && !supportsChess(newSocket)) return false;
+      if (energyPvpRuntime.isSupported(match.gameId) && !supportsEnergy(newSocket)) return false;
       if (memoryHeistPvpRuntime.isSupported(match.gameId) && !supportsHeist(newSocket)) return false;
       if (staleRetry(player, newSocket)) return false;
       const timerKey = `${matchId}:${userId}`;
@@ -1639,7 +1641,7 @@ export function handleMatchJoin(socket: MatchmakingSocket, payload: { matchId?: 
   if (!match && supportsLexi(socket) && lexiduelPvpRuntime.restoreResolvedMatch(socket, matchId)) return true;
   if (!match && spotPvpRuntime.restoreResolvedMatch(socket, matchId)) return true;
   if (!match && tideglassPvpRuntime.restoreResolvedMatch(socket, matchId)) return true;
-  if (!match && energyPvpRuntime.restoreResolvedMatch(socket, matchId)) return true;
+  if (!match && supportsEnergy(socket) && energyPvpRuntime.restoreResolvedMatch(socket, matchId)) return true;
   if (!match && duskPvpRuntime.restoreResolvedMatch(socket, matchId)) return true;
   if (!match && rpsPvpRuntime.restoreResolvedMatch(socket, matchId)) return true;
   if (!match || !player) {
@@ -1665,6 +1667,10 @@ export function handleMatchJoin(socket: MatchmakingSocket, payload: { matchId?: 
   }
   if (match.gameId === "blitz-chess" && !supportsChess(socket)) {
     socket.emit("match:error", { matchId, code: "INVALID_PAYLOAD", message: "Refresh Chess to reconnect." });
+    return false;
+  }
+  if (energyPvpRuntime.isSupported(match.gameId) && !supportsEnergy(socket)) {
+    socket.emit("match:error", { matchId, code: "INVALID_PAYLOAD", message: "Refresh Energy Fight to reconnect." });
     return false;
   }
   if (memoryHeistPvpRuntime.isSupported(match.gameId) && !supportsHeist(socket)) {

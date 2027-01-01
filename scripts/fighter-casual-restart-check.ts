@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import {
   DUSK_GAME_ID,
   ENERGY_GAME_ID,
+  ENERGY_AUTHORITY_VERSION,
   neutralDusk,
   neutralEnergy,
   type DuskStatePayload,
@@ -41,7 +42,7 @@ function player(userId = 'duel_' + randomUUID().slice(0, 12)) {
     id: randomUUID(),
     connected: true,
     data: { userId, username: userId, isGuest: false, readyAck: true },
-    handshake: { auth: { resumeControllerId: randomUUID() } },
+    handshake: { auth: { energyVersion: ENERGY_AUTHORITY_VERSION, resumeControllerId: randomUUID() } },
     get volatile() {
       return socket
     },

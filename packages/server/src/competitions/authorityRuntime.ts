@@ -15,7 +15,7 @@ import { lexiduelPvpRuntime, supportsLexi } from '../matchmaking/lexiduelPvp';
 import { HEIST_DELIVERY_MS, memoryHeistPvpRuntime, supportsHeist } from '../matchmaking/memoryHeistPvp';
 import { spotPvpRuntime } from '../matchmaking/spotPvp';
 import { tideglassPvpRuntime } from '../matchmaking/tideglassPvp';
-import { energyPvpRuntime } from '../matchmaking/energyPvp';
+import { energyPvpRuntime, supportsEnergy } from '../matchmaking/energyPvp';
 import { duskPvpRuntime } from '../matchmaking/duskPvp';
 import { rpsPvpRuntime } from '../matchmaking/rpsPvp';
 import { supportsConnect, supportsCheckers, supportsChess, turnBasedPvpRuntime } from '../matchmaking/turnBasedPvp';
@@ -527,6 +527,7 @@ export class AuthorityRuntime {
     if(r.gameId==='connect-4'&&!supportsConnect(socket))throw Error('GAMEPLAY_BLOCKED');
     if(r.gameId==='checkers'&&!supportsCheckers(socket))throw Error('GAMEPLAY_BLOCKED');
     if(r.gameId==='blitz-chess'&&!supportsChess(socket))throw Error('GAMEPLAY_BLOCKED');
+    if(r.pvpKind===ENERGY_GAME_ID&&!supportsEnergy(socket))throw Error('ENERGY_UPDATE_REQUIRED');
     if(r.pvpKind==='memory-heist'&&!supportsHeist(socket))throw Error('GAMEPLAY_BLOCKED');
     if(p.socket&&p.socket.id!==socket.id&&p.socket.connected) {
       p.socket.emit('authority:error',{code:'CONTROLLER_REPLACED'});
@@ -622,6 +623,11 @@ export class AuthorityRuntime {
       for (const p of r.players) {
         p.state = 'ACTIVE';
         const socket = this.resolvePlayerSocket(r.instanceId, p.userId, recovering);
+        // A stale tab cannot take over a seat while the current client reconnects.
+        if (r.gameId === ENERGY_GAME_ID && socket?.connected && !supportsEnergy(socket)) {
+          socket.emit('competition:error', { code: 'ENERGY_UPDATE_REQUIRED', message: 'Refresh Energy Fight to reconnect.' });
+          continue;
+        }
         if (socket?.connected) {
           p.socket = socket;
           p.disconnectedAt = null;

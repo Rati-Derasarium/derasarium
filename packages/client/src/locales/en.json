@@ -325,7 +325,7 @@
     "connectionDelayed": "Connection delayed. Waiting for an update…",
     "latencyVoid": "The connection was too slow or unstable to start a fair match. Try again on a steadier connection.",
     "duskControls": "Move with A/D or arrows. W jumps. J punches, K kicks, S blocks and Shift dodges. Use L for Rush at full meter.",
-    "energyControls": "Fly with WASD, arrows or the pad. Tap Space or Blast to attack. Hold for a charged shot. Shift or Blink teleports.",
+    "energyControls": "Fly with WASD or the pad. Aim with the mouse or arrows. Click or press Space to fire, or drag Blast and release. Hold to charge. F punches, G kicks. Shift or Blink jumps to your latest shot.",
     "rpsControls": "Pick Rock, Paper or Scissors with a tap or keys 1, 2 and 3. Rock beats scissors, scissors cut paper and paper covers rock.",
     "tideglassControls": "Drag or tap neighboring hexes to link matching beacons through their lenses. Light every usable hex without crossing routes or touching reefs.",
     "hopperControls": "Use arrow keys, WASD, or touch buttons to hop. Avoid the hovercars.",
@@ -392,6 +392,7 @@
       "cannotLeave": "You can't leave now. The competition may already be starting.",
       "qualify": "Complete Standard tournaments to unlock",
       "cycleClosed": "Registration closed",
+      "energyUpdate": "Refresh Energy Fight before joining.",
       "inviteInvalid": "This private tournament invite code is invalid.",
       "inviteExpired": "This private tournament invite has expired.",
       "inviteNotFound": "Private tournament not found.",
@@ -420,7 +421,7 @@
     "officialRules": {
       "prism-drop": "Classic · 120 seconds. Both players get the same pieces in the same order. Clear lines for the highest score.",
       "dusk-clash": "Knock out your rival or lead on health at 90 seconds. Link two hits to turn your third strike into a finisher. Guard stops punches and reduces heavier hits.",
-      "energy-fight": "Knock out your rival or have more health after 90 seconds. Shots aim automatically. Tap up close to strike. When your meter fills, charge a shot to launch Nova.",
+      "energy-fight": "Knock out your rival or lead on health after 90 seconds. Blasts hit an area. Charge with a full meter for Nova. Blink to your shot or dodge in your flight direction.",
       "rock-paper-scissors": "Win three rounds. Ties replay. You have 15 seconds per throw. A lone chooser wins the point. If neither player chooses, the match is cancelled. After 12 rounds, the higher score wins.",
       "tideglass": "Both players race to complete the most charts in 180 seconds. Hints are disabled. Each valid chart earns one point.",
       "competitive-sudoku": "You both get the same grid and five minutes to solve it. Each wrong entry adds five seconds to your solve time. The lower adjusted time wins once the other player can no longer tie or beat it. Equal adjusted times or two unsolved grids trigger a replay.",
@@ -649,7 +650,7 @@
     "controls": {
       "prism-drop": "Move with arrows or A / D · Z / X rotate · Space drops · C holds · Touch controls available",
       "dusk-clash": "Move with A/D or arrows. W jumps. J punches, K kicks, S blocks and Shift dodges. Use L for Rush at full meter.",
-      "energy-fight": "Fly with WASD, arrows or the pad. Tap Space or Blast to attack. Hold for a charged shot. Shift or Blink teleports.",
+      "energy-fight": "Fly with WASD or the pad. Aim with the mouse or arrows. Click or press Space to fire, or drag Blast and release. Hold to charge. F punches, G kicks. Shift or Blink jumps to your latest shot.",
       "rock-paper-scissors": "Pick Rock, Paper or Scissors with a tap or keys 1, 2 and 3. Rock beats scissors, scissors cut paper and paper covers rock.",
       "tideglass": "Drag or tap neighboring hexes to link matching beacons through their lenses. Light every usable hex without crossing routes or touching reefs.",
       "stack-tower": "Tap, Space, Enter or ↓ to drop · Alternate X and Z · Perfect drops build a streak",
@@ -774,8 +775,8 @@
     "energyFight": {
       "title": "Energy Fight",
       "description": "Dodge across the sky, charge a blast and land a knockout.",
-      "controls": "Fly with WASD, arrows or the pad. Tap Space or Blast to attack. Hold for a charged shot. Shift or Blink teleports.",
-      "rules": "Knock out your rival or have more health after 90 seconds. Shots aim automatically. Tap up close to strike. When your meter fills, charge a shot to launch Nova."
+      "controls": "Fly with WASD or the pad. Aim with the mouse or arrows. Click or press Space to fire, or drag Blast and release. Hold to charge. F punches, G kicks. Shift or Blink jumps to your latest shot.",
+      "rules": "Knock out your rival or lead on health after 90 seconds. Blasts hit an area. Charge with a full meter for Nova. Blink to your shot or dodge in your flight direction."
     },
     "rockPaperScissors": {
       "title": "Rock Paper Scissors",

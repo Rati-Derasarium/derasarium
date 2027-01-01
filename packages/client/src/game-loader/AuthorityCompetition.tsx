@@ -3,7 +3,7 @@ import { ConnectReport } from './ConnectReview'
 import { CheckersReport } from './CheckersReview'
 import { ChessReport } from './ChessReview'
 import {
-  LEXIDUEL_PROTOCOL as lexiVersion,
+  ENERGY_AUTHORITY_VERSION as energyVersion, LEXIDUEL_PROTOCOL as lexiVersion,
   CONNECT_4_AUTHORITY_VERSION as connectVersion,
   BLITZ_CHESS_AUTHORITY_VERSION as chessVersion,
   CHECKERS_AUTHORITY_VERSION as checkersVersion,
@@ -330,7 +330,7 @@ export function AuthorityCompetition({ gameId, templateId, template, inviteCode,
       auth:callback=>{authFailure=undefined;const controller=new AbortController();ticketRequest=controller
         const timeout=window.setTimeout(()=>controller.abort(),6000)
         void apiFetch<{token:string}>('/api/auth/socket-ticket',{method:'POST',signal:controller.signal})
-        .then(result=>{if(!disposed)callback({socketTicket:result.token, chessVersion, checkersVersion, connectVersion, heistVersion, lexiVersion})})
+        .then(result=>{if(!disposed)callback({socketTicket:result.token, chessVersion, checkersVersion, connectVersion, heistVersion, energyVersion, lexiVersion})})
         .catch(error=>{if(!disposed){authFailure=error instanceof ApiError&&[401,403].includes(error.status)?`errors.${resolveCompetitionErrorReason('signIn',currencyRef.current)}`:'connectionError';say(authFailure);callback({socketTicket:null})}})
         .finally(()=>{window.clearTimeout(timeout);if(ticketRequest===controller)ticketRequest=null})},
     })

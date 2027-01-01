@@ -17,7 +17,7 @@ import { accruePartnerCommissionsForSettledTournament } from '../partners/partne
 
 function domainError(code:string){return Object.assign(new Error(code),{code});}
 const retiredVersions = Object.fromEntries(
-  ['connect-4','checkers','blitz-chess','memory-heist',...retiredTournamentGames].map(game => [game,game+'-rv001-v1']),
+  ['connect-4','checkers','blitz-chess','memory-heist','energy-fight',...retiredTournamentGames].map(game => [game,game+'-rv001-v1']),
 );
 function retiredRulesVersion(game:string,version:string){
   return retiredVersions[game]===version;

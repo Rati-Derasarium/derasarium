@@ -274,7 +274,7 @@ async function main() {
   const retiredTemplateIds: string[] = [];
   // Recreate a funded bracket frozen by the previous release. Never mutate
   // materialized terms to emulate the upgrade.
-  for (const retiredGame of ['connect-4','checkers','blitz-chess','memory-heist','peakguess','brick-breaker']) {
+  for (const retiredGame of ['connect-4','checkers','blitz-chess','memory-heist','energy-fight','peakguess','brick-breaker']) {
     const legacyId = 'inst_' + randomUUID(), slot = randomUUID();
     const oldPlayers = users.slice(0, 2);
     const oldBalances = await Promise.all(oldPlayers.map(coinBalance));

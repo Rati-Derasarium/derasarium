@@ -1,4 +1,4 @@
-import { LEXIDUEL_PROTOCOL as lexiVersion, CONNECT_4_AUTHORITY_VERSION as connectVersion, BLITZ_CHESS_AUTHORITY_VERSION as chessVersion, CHECKERS_AUTHORITY_VERSION as checkersVersion } from '@derasarium/shared'
+import { ENERGY_AUTHORITY_VERSION as energyVersion, LEXIDUEL_PROTOCOL as lexiVersion, CONNECT_4_AUTHORITY_VERSION as connectVersion, BLITZ_CHESS_AUTHORITY_VERSION as chessVersion, CHECKERS_AUTHORITY_VERSION as checkersVersion } from '@derasarium/shared'
 import { heistVersion } from '../lib/heistTransport'
 import { SUDOKU_DUEL_VERSION, BLITZ_DUEL_VERSION, SNAKE_DUEL_VERSION, type SnakeDirection, type BlitzDir,STACK_DUEL_VERSION, PRISM_DUEL_VERSION, type AuthoritySnapshot } from '@derasarium/shared'
 import type { PrismDropInput } from '@derasarium/games/prism-drop/engine'
@@ -898,7 +898,7 @@ export function useMatchSocket(gameId: string, mode: MatchSocketMode = { kind: '
     void getGuestProof()
       .then((guestTicket) => {
         if (socketRef.current !== socket || intentionalDisconnectRef.current) return
-        socket.auth = { ...(socket.auth as Record<string, unknown>), guestTicket, readyAck: true, chessVersion, checkersVersion, connectVersion, heistVersion, lexiVersion }
+        socket.auth = { ...(socket.auth as Record<string, unknown>), guestTicket, readyAck: true, chessVersion, checkersVersion, connectVersion, heistVersion, energyVersion, lexiVersion }
         socket.connect()
       })
       .catch(() => {

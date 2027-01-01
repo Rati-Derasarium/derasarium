@@ -2,6 +2,8 @@ import { matchStorage } from '../lib/matchStorage'
 import { useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  ENERGY_AUTHORITY_VERSION,
+  ENERGY_GAME_ID,
   getCertifiedGameManifests,
   getGameTitle,
   PRIVATE_TOURNAMENT_ENTRY_PRESETS,
@@ -96,7 +98,9 @@ export default function CreatePrivateTournamentModal({
     setSubmitting(true)
     try {
       const res = await apiFetch<{ tournament: PrivateTournamentView; availableCoins: number }>(
-        '/api/competitions/private',
+        check.value.gameId === ENERGY_GAME_ID
+          ? '/api/competitions/private?energyVersion=' + encodeURIComponent(ENERGY_AUTHORITY_VERSION)
+          : '/api/competitions/private',
         {
           method: 'POST',
           body: JSON.stringify({

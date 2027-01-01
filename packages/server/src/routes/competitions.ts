@@ -25,7 +25,7 @@ import {
   readPrivateTournamentByCode,
 } from '../competitions/privateTournamentService';
 import { getBalances } from '../wallet/ledger';
-import type { RecentTournamentWinner, RecentWinnersResponse } from '@derasarium/shared';
+import { ENERGY_AUTHORITY_VERSION, ENERGY_GAME_ID, type RecentTournamentWinner, type RecentWinnersResponse } from '@derasarium/shared';
 
 const competitionsLimiter = createRateLimiterMiddleware({
   windowMs: 60 * 1000,
@@ -198,6 +198,12 @@ competitionsRouter.get('/mine', attachSession, requireAuth, async (req,res) => {
 competitionsRouter.post("/private", attachSession, requireAuth, privateCreateLimiter, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
+    // Creating a private bracket also reserves the host's entry.
+    if (typeof req.body?.gameId === "string" && req.body.gameId.trim() === ENERGY_GAME_ID &&
+        req.query.energyVersion !== ENERGY_AUTHORITY_VERSION) {
+      res.status(409).json({ code: "ENERGY_UPDATE_REQUIRED", error: "Refresh Energy Fight before creating a tournament." });
+      return;
+    }
     const result = await createPrivateTournament(req.userId!, req.body);
     res.status(201).json(result);
   } catch (err: any) {

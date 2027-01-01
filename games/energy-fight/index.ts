@@ -1,6 +1,7 @@
 import {
   createEnergy,
   neutralEnergy,
+  resetEnergyControls,
   stepEnergy,
   ENERGY_BLINK,
   ENERGY_CHARGE,
@@ -21,9 +22,15 @@ import { FlightControls } from './controls'
 function bar(n: number) {
   return `<div class="ef-vitals ef-p${n}"><div><b></b><strong></strong></div><i><em></em></i><i><em></em></i></div>`
 }
-const actions = `<div data-energy="pad" aria-label="Flight pad"><i></i></div>
-<button type="button" data-energy="blink" aria-label="Blink" aria-keyshortcuts="Shift K"><svg viewBox="0 0 48 48"><path d="M8 14h8l10 10-10 10H8l10-10zM21 10h9l14 14-14 14h-9l14-14z"/></svg><span>Blink</span></button>
-<button type="button" data-energy="blast" aria-label="Blast" aria-keyshortcuts="Space J"><svg viewBox="0 0 48 48"><path d="M28 2 8 27h13l-3 19 23-27H27z"/></svg><span>Blast</span></button>`
+function action(name: string, keys: string, path: string) {
+  return `<button type="button" data-energy="${name.toLowerCase()}" aria-label="${name}" aria-keyshortcuts="${keys}">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span>${name}</span></button>`
+}
+const actions = `<div data-energy="pad" role="img" aria-label="Drag to fly"><i></i></div>
+${action('Blink', 'Shift K', 'M3 6h4l6 6-6 6H3l6-6-6-6Zm8-2h4l8 8-8 8h-4l8-8-8-8Z')}
+${action('Punch', 'F', 'M5 10V6a2 2 0 0 1 4 0v3-4a2 2 0 0 1 4 0v4-3a2 2 0 0 1 4 0v4-2a2 2 0 0 1 4 0v6l-3 3v4H8v-4l-5-5a2 2 0 0 1 2-3l4 3')}
+${action('Kick', 'G', 'm5 3 6 1-1 5 4 4 5-2a2 2 0 0 1 2 3l-8 5-5-4-3 6H2l4-10-1-8Z')}
+${action('Blast', 'Space J', 'm14 2-9 12h6l-1 8 9-12h-6l1-8Z')}`
 
 export class EnergyArena {
   readonly root = document.createElement('section')
@@ -33,33 +40,49 @@ export class EnergyArena {
   private draw?: ReturnType<typeof painter>
   private arena = -1
   private time = 0
-  private last?: number[][]
+  private state?: EnergyState
+  private seat = 0
+  private last: Pick<EnergyState['fighters'][number], 'hp' | 'meter' | 'blinkCd' | 'cool' | 'charge'>[] = []
+  private accent = ''
   private canvas: HTMLCanvasElement
   private actions: HTMLElement
   private hud: HTMLElement
   private timer: HTMLElement
-  private bars: HTMLElement[]
+  private bars: { name: HTMLElement; hp: HTMLElement; health: HTMLElement; meter: HTMLElement; root: HTMLElement }[]
   private blink: HTMLElement
+  private blinkLabel: HTMLElement
   private blast: HTMLElement
+  private blastLabel: HTMLElement
   private unlock = () => this.sound.unlock()
-  constructor(host: HTMLElement, onChange: (input: EnergyInput) => void) {
+  constructor(host: HTMLElement, onChange: (input: EnergyInput, reset?: boolean) => void) {
     const root = this.root
-    root.className = 'ef'
+    root.className = 'ef ef--energy'
     root.innerHTML = `<div class="ef-view"><canvas role="img" aria-label="Aerial duel"></canvas>
   <div class="ef-hud">${bar(0)}<div class="ef-time"></div>${bar(1)}</div>
-  </div><div class="ef-actions">${actions}</div>`
+  </div><div class="ef-actions" role="group" aria-label="Flight controls">${actions}</div>`
     this.panel.className = 'ef-panel'
     root.append(this.panel)
     this.canvas = root.querySelector('canvas')!
     this.hud = root.querySelector('.ef-hud')!
     this.timer = root.querySelector('.ef-time')!
-    this.bars = Array.from(root.querySelectorAll('.ef-vitals'))
+    this.bars = Array.from(root.querySelectorAll<HTMLElement>('.ef-vitals'), (bar) => {
+      const [health, meter] = Array.from(bar.querySelectorAll('em'))
+      return { name: bar.querySelector('b')!, hp: bar.querySelector('strong')!, health, meter, root: bar }
+    })
     this.actions = root.querySelector('.ef-actions')!
     this.blast = root.querySelector('[data-energy=blast]')!
+    this.blastLabel = this.blast.querySelector('span')!
     this.blink = root.querySelector('[data-energy=blink]')!
+    this.blinkLabel = this.blink.querySelector('span')!
     root.addEventListener('pointerdown', this.unlock, true)
     root.addEventListener('keydown', this.unlock, true)
-    this.controls = new FlightControls(this.actions, onChange)
+    let attacking = false
+    this.controls = new FlightControls(this.actions, this.canvas, (input, reset) => {
+      const pressed = !!(input.fire || input.blink || input.punch || input.kick)
+      if (pressed && !attacking) this.sound.unlock()
+      attacking = pressed
+      onChange(input, reset)
+    })
     host.replaceChildren(root)
   }
   show(s: EnergyState, seat: number, name: string, poster = false, skin = 0) {
@@ -67,47 +90,70 @@ export class EnergyArena {
       this.arena = s.arena
       this.draw = painter(this.canvas, s.arena)
     }
-    this.draw!(s, poster ? this.time++ : s.tick, skin, poster)
+    this.state = poster ? undefined : s
+    const previousSeat = this.seat
+    this.seat = seat
+    this.draw!(s, poster ? this.time++ : s.tick, skin, poster, seat, this.refreshAim())
     if (poster) return
     const names = seat ? [name, 'You'] : ['You', name]
-    this.root.dataset.tick = String(s.tick)
-    const status = s.fighters.map((f, i) => {
-      const old = this.last?.[i]
+    const tick = String(s.tick)
+    if (this.root.dataset.tick !== tick) this.root.dataset.tick = tick
+    const previous = this.last
+    this.last = s.fighters.map(({ hp, meter, blinkCd, cool, charge }, i) => {
+      const old = previous[i]
       if (old) {
-        if (f.hp < old[0]) this.sound.play('hit', i)
-        else if (f.blinkCd > old[1]) this.sound.play('phase', i)
-        else if (f.cool > old[2]) this.sound.play('fire', i)
+        if (hp < old.hp) this.sound.play('hit', i)
+        else if (blinkCd > old.blinkCd) this.sound.play('phase', i)
+        else if (cool > old.cool) this.sound.play('fire', i)
       }
       const bar = this.bars[i]
-      const em = bar.querySelectorAll('em')
-      bar.querySelector('b')!.textContent = names[i]
-      bar.querySelector('strong')!.textContent = String(f.hp)
-      em[0].style.transform = 'scaleX(' + f.hp / 100 + ')'
-      em[1].style.transform = 'scaleX(' + f.meter / 100 + ')'
-      bar.classList.toggle('ef-full', f.meter === 100)
-      return [f.hp, f.blinkCd, f.cool]
+      if (bar.name.textContent !== names[i]) bar.name.textContent = names[i]
+      if (hp !== old?.hp) {
+        bar.hp.textContent = String(hp)
+        bar.health.style.transform = `scaleX(${hp / 100})`
+      }
+      if (meter !== old?.meter) {
+        bar.meter.style.transform = `scaleX(${meter / 100})`
+        bar.root.classList.toggle('ef-full', meter === 100)
+      }
+      return { hp, meter, blinkCd, cool, charge }
     })
-    this.last = status
-    this.timer.textContent = String(Math.ceil(ENERGY_DURATION_MS / 1000 - s.tick / ENERGY_HZ))
+    const clock = String(Math.max(0, Math.ceil(ENERGY_DURATION_MS / 1000 - s.tick / ENERGY_HZ)))
+    if (this.timer.textContent !== clock) this.timer.textContent = clock
     const f = s.fighters[seat]
+    const old = previousSeat === seat ? previous[seat] : undefined
     const color = seat ? '#ff9742' : skin === 2 ? '#83dbff' : '#47ffcf'
-    this.root.style.setProperty('--ef-you', color)
-    this.blink.style.setProperty('--fill', (1 - f.blinkCd / ENERGY_BLINK) * 360 + 'deg')
-    this.blink.querySelector('span')!.textContent = f.blinkCd ? (f.blinkCd / 60).toFixed(1) + 's' : 'Blink'
-    this.blast.style.setProperty(
-      '--fill',
-      f.charge ? Math.min(1, f.charge / ENERGY_CHARGE) * 360 + 'deg' : f.cool ? '0deg' : '360deg',
-    )
-    this.blast.classList.toggle('ef-full', f.meter === 100)
-    this.blast.querySelector('span')!.textContent =
-      f.meter === 100 ? 'Nova' : f.charge >= ENERGY_CHARGE ? 'Release' : 'Blast'
-    this.canvas.setAttribute('aria-label', `You ${f.hp} health, rival ${s.fighters[1 - seat].hp} health`)
+    if (this.accent !== color) {
+      this.accent = color
+      this.root.style.setProperty('--ef-you', color)
+    }
+    if (f.blinkCd !== old?.blinkCd) {
+      this.blink.style.setProperty('--fill', `${(1 - f.blinkCd / ENERGY_BLINK) * 360}deg`)
+      const label = f.blinkCd ? `${(f.blinkCd / ENERGY_HZ).toFixed(1)}s` : 'Blink'
+      if (this.blinkLabel.textContent !== label) this.blinkLabel.textContent = label
+    }
+    if (f.charge !== old?.charge || !!f.cool !== !!old?.cool) {
+      this.blast.style.setProperty(
+        '--fill',
+        f.charge ? `${Math.min(1, f.charge / ENERGY_CHARGE) * 360}deg` : f.cool ? '0deg' : '360deg',
+      )
+    }
+    if (f.meter !== old?.meter) this.blast.classList.toggle('ef-full', f.meter === 100)
+    const attack = f.meter === 100 ? 'Nova' : f.charge >= ENERGY_CHARGE ? 'Release' : 'Blast'
+    if (this.blastLabel.textContent !== attack) this.blastLabel.textContent = attack
+    const rival = s.fighters[1 - seat]
+    if (f.hp !== old?.hp || rival.hp !== previous[1 - seat]?.hp) {
+      this.canvas.setAttribute('aria-label', `You ${f.hp} health, rival ${rival.hp} health`)
+    }
+  }
+  refreshAim() {
+    if (this.state) return this.controls.refreshAim(this.state.fighters[this.seat])
   }
   enable(active: boolean, poster = false) {
     this.controls.setEnabled(active)
-    this.hud.hidden = poster
-    this.actions.hidden = !active
-    this.panel.hidden = active
+    if (this.hud.hidden !== poster) this.hud.hidden = poster
+    if (this.actions.hidden === active) this.actions.hidden = !active
+    if (this.panel.hidden !== active) this.panel.hidden = active
   }
   destroy() {
     this.controls.destroy()
@@ -132,6 +178,8 @@ export class EnergyModule extends EventTarget implements GameModule {
   private input = neutralEnergy()
   private fireTap = false
   private blinkTap = false
+  private punchTap = false
+  private kickTap = false
   private key: string
   constructor(prefix = 'derasarium.practice.') {
     super()
@@ -147,9 +195,15 @@ export class EnergyModule extends EventTarget implements GameModule {
       /* Storage is optional. */
     }
     this.stage = Math.min(2, this.best)
-    this.view = new EnergyArena(host, (input) => {
+    this.view = new EnergyArena(host, (input, reset) => {
+      if (reset) {
+        this.clear()
+        return
+      }
       if (!this.input.fire && input.fire) this.fireTap = true
       if (!this.input.blink && input.blink) this.blinkTap = true
+      if (!this.input.punch && input.punch) this.punchTap = true
+      if (!this.input.kick && input.kick) this.kickTap = true
       this.input = input
     })
     this.menu()
@@ -227,13 +281,22 @@ export class EnergyModule extends EventTarget implements GameModule {
     if (this.playing) {
       this.elapsed += this.previous ? Math.min(150, now - this.previous) : 0
       while (this.elapsed >= 1000 / 60 && !this.state.done) {
+        this.view.refreshAim()
         stepEnergy(
           this.state,
-          { ...this.input, fire: this.input.fire || this.fireTap, blink: this.input.blink || this.blinkTap },
+          {
+            ...this.input,
+            fire: this.input.fire || this.fireTap,
+            blink: this.input.blink || this.blinkTap,
+            punch: this.input.punch || this.punchTap,
+            kick: this.input.kick || this.kickTap,
+          },
           pilot(this.state, this.stage),
         )
         this.fireTap = false
         this.blinkTap = false
+        this.punchTap = false
+        this.kickTap = false
         this.elapsed -= 1000 / 60
       }
       this.view.show(this.state, 0, names[this.stage], false, this.skin)
@@ -246,9 +309,12 @@ export class EnergyModule extends EventTarget implements GameModule {
     this.view.sound.muted = !sound
   }
   private clear() {
+    resetEnergyControls(this.state, 0)
     this.input = neutralEnergy()
     this.fireTap = false
     this.blinkTap = false
+    this.punchTap = false
+    this.kickTap = false
   }
   start() {
     if (this.active) return

@@ -5,7 +5,7 @@
 // T10 (underfunded opponent -> valid player stays queued & loses nothing; error ONLY to underfunded player).
 // Runs ONLY through guarded scripts/run-regression.mjs against loopback *_test PostgreSQL.
 import "./require-disposable-test-database.ts";
-import { BLITZ_CHESS_AUTHORITY_VERSION as chessVersion, DUSK_GAME_ID, neutralDusk } from "@derasarium/shared";
+import { ENERGY_AUTHORITY_VERSION as energyVersion, BLITZ_CHESS_AUTHORITY_VERSION as chessVersion, DUSK_GAME_ID, neutralDusk } from "@derasarium/shared";
 
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -49,7 +49,7 @@ function fakeSocket(userId: string, username: string): MatchmakingSocket & { emi
   const emitted: FakeEmitted[] = [];
   return {
     id: `fake_${randomUUID()}`,
-    handshake: { auth: { chessVersion } },
+    handshake: { auth: { chessVersion, energyVersion } },
     connected: true,
     get volatile() { return this; },
     data: { userId, username, isGuest: false } as MatchmakingSocketData,
@@ -111,11 +111,11 @@ async function main() {
   const port = (httpServer.address() as { port: number }).port;
   const serverUrl = `http://127.0.0.1:${port}`;
 
-  async function connectUser(user: { userId: string; username: string; token: string }, readyAck = false): Promise<TrackedClient> {
+  async function connectUser(user: { userId: string; username: string; token: string }, readyAck = false, legacyEnergy = false): Promise<TrackedClient> {
     const socket = ioClient(serverUrl, {
       transports: ["websocket"],
       reconnection: false,
-      auth: { token: user.token, chessVersion, readyAck },
+      auth: { token: user.token, chessVersion, readyAck, energyVersion: legacyEnergy ? undefined : energyVersion },
       extraHeaders: { origin: "http://127.0.0.1:5173" },
     });
     const tracked: TrackedClient = {
@@ -151,6 +151,15 @@ async function main() {
 
   try {
     // -----------------------------------------------------------------------
+    {
+      const stale = await connectUser(await createUserWithCoins("efOld", 100), true, true);
+      stale.socket.emit("joinQueue", { gameId: "energy-fight", currency: "COINS", stake: 25 });
+      await waitUntil(() => stale.queueErrors.length > 0 || queue.getPublicQueueState().some(e => e.userId === stale.userId));
+      check("Old Energy clients must refresh before queueing or staking",
+        stale.queueErrors[0]?.message.includes("Refresh Energy Fight") === true &&
+        !queue.getPublicQueueState().some(e => e.userId === stale.userId) && (await getBalances(stale.userId)).coins === 100);
+      stale.socket.disconnect();
+    }
     // A connected but unacknowledged seat must never take damage. Keep sending
     // an attack long enough to KO a stationary fighter on an ungated server.
     {

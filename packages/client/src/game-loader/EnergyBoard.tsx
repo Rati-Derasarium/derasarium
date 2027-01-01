@@ -35,22 +35,28 @@ export function EnergyBoard(props: BoardProps) {
     if (props.paused) game.current?.pause()
     else game.current?.start()
   }, [props.paused, props.prefix])
-  return <div className="ef-host" ref={host} />
+  return <div className="ef-host ef-host--energy" ref={host} />
 }
 export function FlightGuide() {
   return (
-    <div className="ef-guide">
+    <div className="ef-guide ef-guide--energy">
       <span>
         <kbd>WASD</kbd> Fly
       </span>
       <span>
-        <kbd>Space</kbd> Attack · Hold to charge
+        <kbd>↑ ↓ ← →</kbd> or mouse to aim
       </span>
       <span>
-        <kbd>Shift</kbd> Blink
+        <kbd>J</kbd> / <kbd>Space</kbd> or click to blast
       </span>
-      <span className="ef-tips">Drag to fly · Tap to attack · Hold to charge</span>
-      <span>Full meter + charge = Nova</span>
+      <span>
+        <kbd>F</kbd> Punch <kbd>G</kbd> Kick
+      </span>
+      <span>
+        <kbd>K</kbd> / <kbd>Shift</kbd> Blink
+      </span>
+      <span className="ef-tips">Use the stick to fly. Drag Blast to aim and release to fire.</span>
+      <span className="ef-guide-note">Hold Blast to charge. Full meter unlocks Nova. Blink to your latest shot.</span>
     </div>
   )
 }

@@ -54,7 +54,7 @@ import { socketAuthMiddleware, guardSocketSession, type MatchmakingSocket, type 
 import { lexiduelPvpRuntime, supportsLexi } from "./lexiduelPvp";
 import { spotPvpRuntime } from "./spotPvp";
 import { tideglassPvpRuntime } from "./tideglassPvp";
-import { energyPvpRuntime } from "./energyPvp";
+import { energyPvpRuntime, supportsEnergy } from "./energyPvp";
 import { duskPvpRuntime } from "./duskPvp";
 import { rpsPvpRuntime } from "./rpsPvp";
 import { memoryHeistPvpRuntime, supportsHeist } from "./memoryHeistPvp";
@@ -239,6 +239,10 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
         socket.emit("queueError", { message: "Refresh Chess before joining the queue." });
         return;
       }
+      if (payload?.gameId === "energy-fight" && !supportsEnergy(socket)) {
+        socket.emit("queueError", { message: "Refresh Energy Fight before joining the queue." });
+        return;
+      }
       if (payload?.gameId === "memory-heist" && !supportsHeist(socket)) {
         socket.emit("queueError", { message: "Refresh Memory Heist before joining the queue." });
         return;
@@ -325,6 +329,10 @@ export function attachMatchmaking(httpServer: HttpServer, _opts?: { clientOrigin
         }
         if (template?.gameId === "blitz-chess" && !supportsChess(socket)) {
           throw Object.assign(new Error("Refresh Chess before joining."), {code:"GAMEPLAY_BLOCKED"});
+        }
+        if (template?.gameId === "energy-fight" && !supportsEnergy(socket)) {
+          socket.emit("competition:error", { code: "ENERGY_UPDATE_REQUIRED", message: "Refresh Energy Fight before joining." });
+          return;
         }
         if (template?.gameId === "memory-heist" && !supportsHeist(socket)) {
           throw Object.assign(new Error("Refresh Memory Heist before joining."), {code:"GAMEPLAY_BLOCKED"});

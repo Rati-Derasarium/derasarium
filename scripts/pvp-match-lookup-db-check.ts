@@ -8,7 +8,7 @@ import { TEST_ARCADE } from "./legacy-arcade-fixture.ts";
 // T18 (finished match removed from memory still fetchable by participants from DB, 404 for others).
 // Runs ONLY through guarded scripts/run-regression.mjs against loopback *_test PostgreSQL.
 import "./require-disposable-test-database.ts";
-import { BLITZ_CHESS_AUTHORITY_VERSION as chessVersion, TIDEGLASS_GAME_ID, RPS_GAME_ID, type RpsStatePayload, type MatchResolvedPayload, type TideglassEndedPayload, type TideglassStatePayload } from "@derasarium/shared";
+import { ENERGY_AUTHORITY_VERSION as energyVersion, BLITZ_CHESS_AUTHORITY_VERSION as chessVersion, TIDEGLASS_GAME_ID, RPS_GAME_ID, type RpsStatePayload, type MatchResolvedPayload, type TideglassEndedPayload, type TideglassStatePayload } from "@derasarium/shared";
 import { neighbors } from "../games/tideglass/rules.ts";
 import { DUSK_GAME_ID, ENERGY_GAME_ID, neutralDusk, neutralEnergy, type DuskStatePayload, type EnergyEndedPayload, type EnergyStatePayload, type InviteReceivedPayload, type RematchOfferedPayload } from "@derasarium/shared";
 import { getUserSeekKey, makeQueueKey } from "../packages/server/src/matchmaking/queue.ts";
@@ -142,7 +142,7 @@ async function main() {
     const socket = ioClient(baseUrl, {
       transports: ["websocket"],
       reconnection: false,
-      auth: { ...auth, chessVersion },
+      auth: { ...auth, chessVersion, energyVersion },
       extraHeaders: { origin: "http://127.0.0.1:5173" },
     });
     const tracked: TrackedClient = {

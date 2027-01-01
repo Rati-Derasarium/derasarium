@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { io as connect, type Socket } from 'socket.io-client';
 import {
-  DUSK_GAME_ID, ENERGY_GAME_ID, neutralDusk, neutralEnergy, type DuskStatePayload, type EnergyStatePayload,
+  DUSK_GAME_ID, ENERGY_GAME_ID, ENERGY_AUTHORITY_VERSION, neutralDusk, neutralEnergy, type DuskStatePayload, type EnergyStatePayload,
 } from '@derasarium/shared';
 import { pool } from '../packages/server/src/db/client';
 import { attachMatchmaking, waitForMatchmakingStartup, type MatchmakingServer } from '../packages/server/src/matchmaking';
@@ -58,8 +58,8 @@ async function shutdown() {
   await waitForMatchmakingStartup();
 }
 
-async function player(userId: string, channel: string, instanceId?: string) {
-  const socket = connect(url, { transports: ['websocket'], auth: { token: await fixtureSession(userId) }, reconnection: false, autoConnect: false });
+async function player(userId: string, channel: string, instanceId?: string, legacy = false) {
+  const socket = connect(url, { transports: ['websocket'], auth: { token: await fixtureSession(userId), energyVersion: legacy ? undefined : ENERGY_AUTHORITY_VERSION }, reconnection: false, autoConnect: false });
   const frames = new Map<string, Frame[]>();
   players.set(userId, { socket, frames });
   socket.on(`${channel}:state`, (frame: Frame) => {
@@ -136,6 +136,13 @@ async function checkTournament(gameId: typeof ENERGY_GAME_ID | typeof DUSK_GAME_
     await pool.query("INSERT INTO ledger_entries(id,user_id,currency,amount,reason) VALUES($1,$2,'COINS',$3,'fighter_restart_fixture')", [randomUUID(), id, product.terms.entryMinor]);
   }
   await boot();
+  if (gameId === ENERGY_GAME_ID) {
+    const stale = await player(users[0], channel, undefined, true);
+    await assert.rejects(join(stale, product.template_id), /ENERGY_UPDATE_REQUIRED/);
+    assert.equal((await pool.query('SELECT 1 FROM coin_tournament_reservations WHERE user_id=$1', [users[0]])).rowCount, 0);
+    stale.disconnect();
+    pass(gameId, 'stale tournament client rejected before reserving Coins');
+  }
   let instanceId = '';
   for (const userId of users) {
     const socket = await player(userId, channel);

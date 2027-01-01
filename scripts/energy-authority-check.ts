@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import {
-  createEnergy, ENERGY_DURATION_MS, ENERGY_HZ, neutralEnergy, stepEnergy,
-  type EnergyEndedPayload, type EnergyInput, type EnergyStatePayload, type MatchResolvedPayload,
+  createEnergy, ENERGY_BURST_TICKS, ENERGY_CHARGE, ENERGY_DURATION_MS, ENERGY_GAME_ID, ENERGY_HZ, ENERGY_SHOTS, neutralEnergy, stepEnergy,
+  type EnergyEndedPayload, type EnergyInput, type EnergyState, type EnergyStatePayload, type MatchResolvedPayload,
 } from "@derasarium/shared";
 import { EnergyPvpRuntime, type EnergyMatchCompletion } from "../packages/server/src/matchmaking/energyPvp";
+import { initialFighterCheckpoint, parseFighterCheckpoint } from "../packages/server/src/matchmaking/fighterCheckpoint";
 import type { MatchmakingSocket } from "../packages/server/src/matchmaking/socketAuth";
 
 function socket(userId: string) {
@@ -132,7 +133,7 @@ test("controller loss clears stale movement and charge without launching a shot"
   assert.ok(state);
   assert.equal(state.fighters[0].charge, 0);
   assert.equal(state.bolts.length, 0);
-  assert.equal(state.fighters[0].x < 345, true);
+  assert.equal(state.fighters[0].x > 450 && state.fighters[0].x < 610, true);
   assert.equal(newSocket.states.at(-1)?.seq, -1);
 });
 
@@ -237,6 +238,102 @@ test("closing removes gameplay timers and replay receipts", ({ runtime, first, s
   assert.equal(runtime.restoreResolvedMatch(first.socket, matchId), false);
   assert.equal(received.length, 0);
 });
+
+test("manual aim survives a tap and only attacks or movement mark a player active", ({ first, second, sync, input, wait, received }) => {
+  sync();
+  sync(second);
+  assert.equal(input(first, 0, { aimX: 1 }), false);
+  assert.equal(input(first, 0, { aimX: 0, aimY: -1 }), true);
+  wait(frame);
+  sync();
+  assert.deepEqual([first.states.at(-1)?.state.fighters[0].aimX, first.states.at(-1)?.state.fighters[0].aimY], [0, -1]);
+  wait(ENERGY_DURATION_MS);
+  sync();
+  assert.equal(received[0]?.reason, "inactivity");
+});
+
+test("punch and kick edges survive press and release between server ticks", ({ first, second, sync, input, wait }) => {
+  sync();
+  sync(second);
+  input(first, 0, { punch: true, aimX: 0, aimY: -1 });
+  input(first, 1, { aimX: 0, aimY: -1 });
+  input(second, 0, { kick: true });
+  input(second, 1);
+  wait(2 * frame);
+  sync();
+  const state = first.states.at(-1)?.state;
+  assert.ok(state);
+  assert.deepEqual(state.fighters.map(({ strike, kicking }) => [strike, kicking]), [[9, false], [14, true]]);
+  assert.deepEqual(state.fighters.map(({ aimX, aimY }) => [aimX, aimY]), [[0, -1], [-1, 0]]);
+  assert.deepEqual(state.bolts, []);
+});
+
+const checkpoint = () => initialFighterCheckpoint(ENERGY_GAME_ID, matchId, 41, "a", "b");
+const readCheckpoint = (row: unknown) => parseFighterCheckpoint(row, ENERGY_GAME_ID, matchId, 41, "a", "b");
+
+test("v2 checkpoint round trips active blast and burst data", () => {
+  const row = checkpoint();
+  const state = row.state as EnergyState;
+  row.started = true;
+  state.tick = 80;
+  state.bolts.push({ x: 1100, y: 654, vx: ENERGY_SHOTS[1].speed, vy: 0, owner: 0, power: 1, id: 144 });
+  state.bursts.push({ x: 0, y: 740, owner: 1, power: 2, radius: ENERGY_SHOTS[2].radius, age: 13, id: 121 });
+  assert.deepEqual(readCheckpoint(structuredClone(row)), row);
+});
+
+test("v2 rejects invalid directions, forged speeds, stale or duplicate bursts and legacy shapes", () => {
+  const row = checkpoint();
+  row.started = true;
+  const s = row.state as EnergyState;
+  s.tick = 80;
+  s.bolts.push({ x: 1100, y: 654, vx: ENERGY_SHOTS[1].speed, vy: 0, owner: 0, power: 1, id: 144 });
+  s.bursts.push({ x: 0, y: 740, owner: 1, power: 2, radius: ENERGY_SHOTS[2].radius, age: 13, id: 121 });
+  const changes: Array<(state: EnergyState) => void> = [
+    (state) => { state.fighters[0].aimX = 0.5; },
+    (state) => { state.fighters[0].kicking = true; },
+    (state) => { Reflect.set(state.fighters[0], "aimX", "1"); },
+    (state) => { state.bolts[0].vx = 14; },
+    (state) => { state.bursts[0].age = ENERGY_BURST_TICKS; },
+    (state) => { state.bursts[0].age = 17; state.bursts[0].id = 161; },
+    (state) => { state.bursts[0] = { ...state.bursts[0], id: 144, owner: 0 }; },
+    (state) => { state.bursts[0].radius++; },
+    (state) => { Reflect.deleteProperty(state, "bursts"); },
+  ];
+  for (const change of changes) {
+    const modified = structuredClone(row);
+    change(modified.state as EnergyState);
+    assert.throws(() => readCheckpoint(modified), /INVALID_FIGHTER_CHECKPOINT/);
+  }
+});
+
+test("v1 checkpoints upgrade fighter positions, charge and in-flight bolt direction without mutating the saved frame", () => {
+  const old = checkpoint();
+  const { bolts, fighters, tick, done, arena } = old.state as EnergyState;
+  const legacy = {
+    ...old, version: 1, started: true, revision: 47,
+    state: {
+      tick: tick + 78, done, arena,
+      fighters: fighters.map(({ aimX, aimY, kicking, ...f }, seat) => ({
+        ...f, x: seat ? 980 : 300, y: 360, origin: { x: seat ? 980 : 300, y: 360 }, charge: seat ? 0 : 32,
+      })),
+      bolts: [...bolts, { x: 800, y: 500, vx: 17 * 0.6, vy: 17 * 0.8, owner: 0, power: 2, id: 144 }],
+    },
+  };
+  const unchanged = structuredClone(legacy);
+  const restored = readCheckpoint(legacy);
+  assert.deepEqual(legacy, unchanged);
+  assert.equal(restored.version, 2);
+  assert.equal(restored.revision, 47);
+  const state = restored.state as EnergyState;
+  assert.deepEqual(state.fighters.map(({ x, y, aimX, charge }) => [x, y, aimX, charge]), [[450, 540, 1, ENERGY_CHARGE], [1470, 540, -1, 0]]);
+  assert.deepEqual([state.bolts[0].x, state.bolts[0].y], [1200, 750]);
+  assert.ok(Math.abs(state.bolts[0].vx - ENERGY_SHOTS[2].speed * 0.6) < 1e-6);
+  assert.ok(Math.abs(state.bolts[0].vy - ENERGY_SHOTS[2].speed * 0.8) < 1e-6);
+  assert.deepEqual(readCheckpoint(restored), restored);
+  legacy.state.bolts[0].vx = ENERGY_SHOTS[2].speed;
+  assert.throws(() => readCheckpoint(legacy), /INVALID_FIGHTER_CHECKPOINT/);
+});
+
 
 console.log(`Energy Fight authority: ${passes} PASS, ${failures} FAIL`);
 process.exitCode = failures ? 1 : 0;

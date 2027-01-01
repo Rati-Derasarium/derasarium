@@ -514,3 +514,128 @@
     padding: 2cqw;
   }
 }
+
+.ef-stage:has(.ef-host--energy),
+.ef-stage--energy {
+  background: var(--color-bg);
+  padding-inline: max(10px, var(--safe-left)) max(10px, var(--safe-right));
+}
+.ef--energy .ef-hud {
+  pointer-events: none;
+}
+.ef--energy:has(.ef-actions:not([hidden])) canvas {
+  cursor: crosshair;
+}
+.ef--energy .ef-time,
+.ef--energy .ef-vitals strong {
+  font-family: var(--font-mono);
+}
+.ef--energy .ef-actions {
+  pointer-events: none;
+  gap: clamp(5px, 1.35cqw, 16px);
+}
+.ef--energy .ef-actions > * {
+  pointer-events: auto;
+}
+.ef--energy .ef-actions button {
+  width: clamp(48px, 7.4cqw, 86px);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  background: conic-gradient(var(--ef-you) var(--fill, 360deg), var(--color-border-strong) 0);
+}
+.ef--energy .ef-actions button::before {
+  background: var(--color-surface-glass);
+  inset: 2px;
+}
+.ef--energy .ef-actions button:active::before,
+.ef--energy .ef-actions [data-held]::before {
+  background: color-mix(in srgb, var(--ef-you) 23%, var(--color-surface));
+}
+.ef--energy .ef-actions [data-energy='pad'] {
+  width: clamp(74px, 12cqw, 126px);
+  background: var(--color-surface-glass);
+  border-color: var(--color-border-strong);
+}
+.ef--energy .ef-actions i {
+  width: 42%;
+  background: var(--color-surface-raised);
+  border-color: color-mix(in srgb, var(--ef-you) 75%, var(--color-border-strong));
+}
+.ef--energy .ef-actions [data-energy='blast'] {
+  width: clamp(62px, 10cqw, 110px);
+}
+.ef--energy .ef-actions button svg {
+  top: 15%;
+  height: 42%;
+  width: 45%;
+  pointer-events: none;
+}
+.ef--energy .ef-actions button span {
+  bottom: 17%;
+  font-size: clamp(12px, 1.15cqw, 14px);
+  line-height: 1;
+  pointer-events: none;
+}
+.ef--energy .ef-actions button:focus-visible {
+  outline-color: var(--color-primary-hover);
+  outline-offset: 2px;
+}
+.ef-guide--energy {
+  font-size: var(--font-size-xs);
+  gap: 4px 13px;
+}
+.ef-guide--energy .ef-guide-note {
+  color: var(--color-text-muted);
+}
+@media (pointer: coarse), (max-width: 700px) {
+  .ef-guide--energy > span:not(.ef-tips, .ef-guide-note) {
+    display: none;
+  }
+}
+@container (max-width: 670px) {
+  .ef--energy:has(.ef-panel:not([hidden])):not(:has(.ef-head)) {
+    padding-bottom: 0;
+  }
+  .ef--energy .ef-actions {
+    padding: clamp(8px, 2.4cqw, 12px);
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+  }
+  .ef--energy .ef-actions button {
+    width: clamp(44px, 12.2cqw, 64px);
+  }
+  .ef--energy .ef-actions [data-energy='pad'] {
+    width: clamp(71px, 22cqw, 95px);
+  }
+  .ef--energy .ef-actions [data-energy='blast'] {
+    width: clamp(57px, 17cqw, 83px);
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .ef-stage:has(.ef-host--energy),
+  .ef-stage--energy {
+    padding-block: 4px max(4px, var(--safe-bottom));
+  }
+  .ef-host--energy {
+    width: min(100%, calc((100dvh - 76px - var(--safe-top) - var(--safe-bottom)) * 16 / 9), 1320px);
+  }
+  .ef-stage--energy > .ef-host {
+    width: min(100%, calc((100dvh - 116px - var(--safe-top) - var(--safe-bottom)) * 16 / 9), 1320px);
+  }
+  .ef--energy .ef-actions {
+    position: absolute;
+    inset: auto 2% 2%;
+    border: 0;
+    padding: 0;
+    background: none;
+  }
+  .ef--energy .ef-actions button {
+    width: clamp(44px, 10cqw, 72px);
+  }
+  .ef--energy .ef-actions [data-energy='pad'] {
+    width: clamp(64px, 14cqw, 95px);
+  }
+  .ef--energy .ef-actions [data-energy='blast'] {
+    width: clamp(57px, 13cqw, 87px);
+  }
+}

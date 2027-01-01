@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { FighterCheckpoint } from '../packages/server/src/matchmaking/fighterCheckpoint';
 import type { PoolClient } from 'pg';
-import { DUSK_GAME_ID, ENERGY_GAME_ID, LEXIDUEL_PROTOCOL, type AuthorityOutcome, type LexiDuelStatePayload, type MatchResolvedPayload } from '@derasarium/shared';
+import { DUSK_GAME_ID, ENERGY_GAME_ID, ENERGY_AUTHORITY_VERSION, LEXIDUEL_PROTOCOL, type AuthorityOutcome, type LexiDuelStatePayload, type MatchResolvedPayload } from '@derasarium/shared';
 import type { MatchmakingSocket } from '../packages/server/src/matchmaking/socketAuth';
 import { displayGameScore } from '../packages/server/src/games/playerScores';
 
@@ -99,7 +99,7 @@ async function main() {
       id,
       connected: true,
       data: { userId, username: userId + '-name', isGuest },
-      handshake: { auth: { lexiVersion: LEXIDUEL_PROTOCOL } },
+      handshake: { auth: { energyVersion: ENERGY_AUTHORITY_VERSION, lexiVersion: LEXIDUEL_PROTOCOL } },
       on(event: string, handler: (body?: unknown) => void) { handlers.set(event, handler); },
       emit(event: string, body: unknown) { events.set(event, body); },
       get volatile() { return fake; },

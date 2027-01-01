@@ -24,7 +24,7 @@ type DuelEndedPayload<State> = DuelStatePayload<State> & {
 };
 type DuelErrorPayload = DuelSyncPayload & { code: string; message: string };
 type Transport = MatchmakingSocket | MatchmakingSocket["volatile"];
-type Button<Input> = { [Key in keyof Input]-?: Input[Key] extends boolean ? Key : never }[keyof Input];
+type Button<Input> = { [Key in keyof Input]-?: NonNullable<Input[Key]> extends boolean ? Key : never }[keyof Input];
 type DuelDefinition<Input, State> = {
   gameId: string;
   title: string;
@@ -32,6 +32,7 @@ type DuelDefinition<Input, State> = {
   durationMs: number;
   readyTimeoutMs?: number;
   buttons: readonly Button<Input>[];
+  acted?: (input: Input) => boolean;
   neutral: () => Input;
   isInput: (value: unknown) => value is Input;
   create: (seed: number) => State;
@@ -212,7 +213,8 @@ export class RealtimeDuelRuntime<Input extends object, State extends DuelState> 
       next[button] = (queue.shift() ?? seat.applied[button]) as Input[typeof button];
     }
     seat.applied = next;
-    if (Object.values(next).some(Boolean)) seat.acted = true;
+    // Moving the Energy reticle alone must not turn an idle duel into a rated game.
+    if (this.game.acted?.(next) ?? Object.values(next).some(Boolean)) seat.acted = true;
     return seat.applied;
   }
 
