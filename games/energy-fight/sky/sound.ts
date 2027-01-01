@@ -1,3 +1,4 @@
+import { BEAM_SECONDS } from './combat'
 import type { SkyEvent } from './types'
 
 // Short synthetic impacts. One reusable filtered noise source buffer per fight.
@@ -27,26 +28,28 @@ export class ImpactSound {
     this.enabled = value
     if (this.output) this.output.gain.value = value ? 0.48 : 0
   }
-  play(type: SkyEvent['type']) {
+  play(type: SkyEvent['type'], owner: number) {
     const c = this.ctx,
       out = this.output,
       noise = this.noise
     if (!this.enabled || !c || !out || !noise) return
     const air = type === 'blink' || type === 'spawn'
-    const strike = type === 'kick' || type === 'punch'
     const explosion = type === 'blast' || type === 'ko'
     const beam = type === 'beam'
     const t = c.currentTime
-    const duration = beam ? 0.45 : explosion ? 0.38 : air ? 0.23 : strike ? 0.1 : 0.16
+    const sustained = beam && owner === 0
+    const duration = sustained ? BEAM_SECONDS : beam ? 0.32 : explosion ? 0.38 : air ? 0.23 : 0.16
     const amp = c.createGain(),
       filter = c.createBiquadFilter(),
       src = c.createBufferSource()
     src.buffer = noise
+    src.loop = sustained
     filter.type = explosion ? 'lowpass' : 'bandpass'
-    filter.frequency.setValueAtTime(air ? 420 : beam ? 7000 : strike ? 1600 : 4200, t)
+    filter.frequency.setValueAtTime(air ? 420 : beam ? 7000 : 4200, t)
     filter.frequency.exponentialRampToValueAtTime(air ? 5200 : beam ? 380 : 110, t + duration)
     amp.gain.setValueAtTime(0.001, t)
     amp.gain.linearRampToValueAtTime(explosion ? 0.85 : 0.49, t + 0.009)
+    if (sustained) amp.gain.linearRampToValueAtTime(0.32, t + duration * 0.86)
     amp.gain.exponentialRampToValueAtTime(0.001, t + duration)
     src.connect(filter)
     filter.connect(amp)

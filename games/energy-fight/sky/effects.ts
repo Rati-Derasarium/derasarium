@@ -1,3 +1,4 @@
+import { drawBounds, drawMap } from './map'
 import type { Point, SkyEvent, SkyState } from './types'
 import { limit, type View } from './view'
 
@@ -87,22 +88,6 @@ export class Sparks {
         )
       }
       this.ring(p.x, p.y, s * (0.2 + q), white, s * 0.035)
-    } else if (e.type === 'kick' || e.type === 'punch') {
-      const angle = Math.atan2(end.y - p.y, end.x - p.x)
-      const reach = s * (e.type === 'kick' ? 1.5 : 1.15)
-      const x = p.x + (end.x - p.x) * 0.42 * q,
-        y = p.y + (end.y - p.y) * 0.42 * q
-      for (let k = 0; k < 3; k++) {
-        this.ring(
-          x,
-          y,
-          reach * (0.68 + q * 0.46 - 0.09 * k),
-          k === 1 ? white : tone,
-          s * (k === 1 ? 0.085 : 0.032),
-          angle - 1.7 + 1.7 * q,
-          1.8,
-        )
-      }
     } else {
       const blast = e.type === 'blast',
         ko = e.type === 'ko'
@@ -138,6 +123,7 @@ export class Sparks {
       w = v.w,
       h = v.h
     c.clearRect(0, 0, w, h)
+    drawBounds(c, v)
     c.lineCap = 'round'
     if (!v.reduced) {
       c.globalAlpha = 0.5
@@ -163,6 +149,24 @@ export class Sparks {
         enemy = f.id !== 0,
         angle = Math.atan2(-f.aim.y, f.aim.x)
       if (enemy) {
+        if (p.x < 0 || p.x > w || p.y < 0 || p.y > h) {
+          const pos = v.at(state.player)
+          c.save()
+          c.translate(limit(p.x, 20, w - 20), limit(p.y, 81, h - 114))
+          c.rotate(Math.atan2(p.y - pos.y, p.x - pos.x))
+          c.beginPath()
+          c.moveTo(-6, -8)
+          c.lineTo(8, 0)
+          c.lineTo(-6, 8)
+          c.closePath()
+          c.strokeStyle = ink
+          c.lineWidth = 4
+          c.stroke()
+          c.fillStyle = '#ff7754'
+          c.fill()
+          c.restore()
+          continue
+        }
         const len = limit(s * 0.96, 29, 95)
         const x = limit(p.x, len * 0.55 + 6, w - len * 0.55 - 6)
         const y = limit(p.y - s * 1.23, h < 480 ? 56 : 76, h - 24)
@@ -179,8 +183,8 @@ export class Sparks {
         }
       }
       if (f.charge) {
-        const hand = { x: p.x + f.aim.x * 0.61 * s, y: p.y - (0.2 + f.aim.y * 0.61) * s }
-        const radius = s * (0.13 + f.charge * 0.33) * (1 + 0.065 * Math.sin(31 * t))
+        const hand = { x: p.x - (f.aim.x < 0 ? -1 : 1) * 0.32 * s, y: p.y - 0.02 * s }
+        const radius = s * (0.085 + f.charge * 0.235) * (1 + 0.065 * Math.sin(31 * t))
         this.orb(hand, radius, enemy)
         for (let k = 0; k < 3; k++) {
           this.ring(
@@ -194,7 +198,7 @@ export class Sparks {
           )
         }
       }
-      if (!enemy && f.action !== 'beam' && f.action !== 'punch' && f.action !== 'kick' && f.action !== 'fire') {
+      if (!enemy && f.action !== 'beam' && f.action !== 'fire') {
         c.save()
         c.translate(p.x, p.y)
         c.rotate(angle)
@@ -232,18 +236,19 @@ export class Sparks {
       c.moveTo(p.x, p.y)
       c.lineTo(tailX, tailY)
       c.stroke()
-      this.orb(p, s * 0.22, shot.owner !== 0)
+      this.orb(p, s * (shot.owner ? 0.22 : 0.32), shot.owner !== 0)
     }
     for (const beam of state.beams) {
       const a = v.at(beam.from),
         b = v.at(beam.to),
         angle = Math.atan2(b.y - a.y, b.x - a.x)
-      const size = s * Math.min(1, beam.life * 10),
+      const size = s * (beam.owner ? 0.88 : 1.53) * Math.min(1, beam.life * 8),
         len = Math.hypot(b.x - a.x, b.y - a.y)
+      if (len < s * 0.32) continue
       c.save()
       c.translate(a.x, a.y)
       c.rotate(angle)
-      const start = Math.min(len, s * 0.62)
+      const start = Math.min(len, s * 0.91)
       const glow = c.createLinearGradient(0, -size, 0, size)
       glow.addColorStop(0, '#ffffff00')
       glow.addColorStop(0.38, beam.owner ? '#ff7e23b3' : '#22e7ffd4')
@@ -251,7 +256,14 @@ export class Sparks {
       glow.addColorStop(0.62, beam.owner ? '#ff7e23b3' : '#22e7ffd4')
       glow.addColorStop(1, '#ffffff00')
       c.fillStyle = glow
-      c.fillRect(start, -size, len - start, 2 * size)
+      c.beginPath()
+      c.moveTo(start, 0)
+      c.lineTo(Math.min(len, start + size), -size)
+      c.lineTo(len, -size)
+      c.lineTo(len, size)
+      c.lineTo(Math.min(len, start + size), size)
+      c.closePath()
+      c.fill()
       for (const [k, color] of [
         [0.84, beam.owner ? '#ff5b2260' : '#1390ff66'],
         [0.52, beam.owner ? '#f84212' : '#109afa'],
@@ -264,14 +276,17 @@ export class Sparks {
         c.moveTo(start, 0)
         for (let x = start; x < len; x += s * 0.12) {
           const noise = Math.sin(Math.floor(t * 40) + x * 233.7)
-          c.lineTo(x, size * (k === 0 ? 1 : -1) * (0.29 + Math.sin(t * 36 + (x / s) * 5) * 0.115 + noise * 0.09))
+          c.lineTo(
+            x,
+            size * (k === 0 ? 1 : -1) * (0.29 + Math.sin(t * 36 + (x / s) * 5) * 0.115 + noise * 0.09),
+          )
         }
         c.strokeStyle = white
         c.lineWidth = size * 0.022
         c.stroke()
       }
       for (let j = 0; j < 18; j++) {
-        const distance = ((j * 0.617 + t * 3) % 1) * Math.min(len, 14 * s)
+        const distance = start + ((j * 0.617 + t * 3) % 1) * Math.min(len - start, 14 * s)
         const spread = Math.sin(j * 413) * size * 0.75
         this.line(
           distance,
@@ -282,11 +297,11 @@ export class Sparks {
           size * (0.013 + (j % 4) * 0.009),
         )
       }
-      this.orb({ x: start, y: 0 }, size * 0.52, beam.owner !== 0)
+      this.orb({ x: start, y: 0 }, size * 0.32, beam.owner !== 0)
       c.scale(0.32, 1)
       for (let k = 0; k < 3; k++)
         this.ring(
-          (start + size * (k * 1.27 + (1 - beam.life * 4) * 1.8)) / 0.32,
+          (start + size * (k * 1.27 + ((t * 3.1) % 1) * 1.27)) / 0.32,
           0,
           size * (0.58 + k * 0.11),
           white,
@@ -300,5 +315,29 @@ export class Sparks {
       this.flash(event, q)
       return true
     })
+    if (state.warp) {
+      const spot = v.at(state.warp)
+      const r = limit(s * 0.5, 14, 36)
+      const x = limit(spot.x, r + 5, w - r - 5)
+      const y = limit(spot.y, r + (h < 500 ? 54 : 70), h - r - (h < 500 ? 84 : 112))
+      const a = v.reduced ? 0 : t * 2.8
+      c.save()
+      c.translate(x, y)
+      for (let i = 0; i < 4; i++) {
+        const angle = a + (i * tau) / 4
+        this.ring(0, 0, r, '#0056b7', 5, angle, 0.83)
+        this.ring(0, 0, r, '#bfffff', 2, angle, 0.83)
+      }
+      if (spot.x !== x || spot.y !== y) {
+        c.rotate(Math.atan2(spot.y - y, spot.x - x))
+        this.line(-4, -6, 5, 0, '#0065d9', 4)
+        this.line(-4, 6, 5, 0, '#0065d9', 4)
+      } else {
+        this.ring(0, 0, 4, '#0883ed', 3)
+        this.ring(0, 0, 2, white, 3)
+      }
+      c.restore()
+    }
+    drawMap(c, v, state)
   }
 }

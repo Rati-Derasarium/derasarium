@@ -1,11 +1,11 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { createHero } from './hero'
+import { createHero, type FighterArt } from './hero'
 import type { SkyState } from './types'
 import type { View } from './view'
 
 // Distant crags and gates are a single draw. Hard edges and flat facets pick
-// up the same directional light as the combatants as the camera crosses them.
+// up directional light while the fighters keep their painted rim lighting.
 function islands() {
   const pieces: T.BufferGeometry[] = []
   function put(
@@ -63,7 +63,17 @@ function islands() {
     }
     if (!gate) return
     const beam = (offset: number, h: number, width: number, height: number, color: number, angle = 0) =>
-      put(new T.BoxGeometry(1, 1, 1), color, x + offset * r, y + h * r, z, width * r, height * r, 0.14 * r, angle)
+      put(
+        new T.BoxGeometry(1, 1, 1),
+        color,
+        x + offset * r,
+        y + h * r,
+        z,
+        width * r,
+        height * r,
+        0.14 * r,
+        angle,
+      )
     for (const sign of [-1, 1]) {
       beam(sign * 0.36, 0.44, 0.082, 0.9, 0xc74124, sign * 0.06)
       beam(sign * 0.376, 0.16, 0.12, 0.24, 0x173447)
@@ -126,7 +136,7 @@ function islands() {
   return result
 }
 
-export function createArena(canvas: HTMLCanvasElement, sky: HTMLElement, view: View) {
+export function createArena(canvas: HTMLCanvasElement, sky: HTMLElement, view: View, art: FighterArt) {
   const renderer = new T.WebGLRenderer({
     canvas,
     alpha: true,
@@ -142,7 +152,13 @@ export function createArena(canvas: HTMLCanvasElement, sky: HTMLElement, view: V
   rim.position.set(2, 3, -4)
   const land = islands()
   scene.add(key, rim, new T.HemisphereLight(0xfff8ed, 0xc4e5ff, 1.85), land)
-  const heroes = [0, 1, 2, 3].map(createHero)
+  const sheets = art.map((image) => {
+    const atlas = new T.Texture(image)
+    atlas.colorSpace = T.SRGBColorSpace
+    atlas.needsUpdate = true
+    return atlas
+  })
+  const heroes = [0, 1, 2, 3].map((id) => createHero(id, sheets, view.reduced))
   heroes.forEach((hero) => scene.add(hero.root))
   const distanceFactor = 0.5 / Math.tan(T.MathUtils.degToRad(camera.fov * 0.5))
   function size(dpr: number) {
@@ -157,16 +173,22 @@ export function createArena(canvas: HTMLCanvasElement, sky: HTMLElement, view: V
     const fog = scene.fog as T.Fog
     fog.near = distance + 1.3
     fog.far = distance + 14
-    const offX = -view.x * view.w * 0.005
-    const offY = view.y * view.h * 0.009
+    const offX = -view.x * view.w * 0.008
+    const offY = view.y * view.h * 0.014
     sky.style.transform =
-      'translate3d(' + offX + 'px,' + offY + 'px,0) scale(' + (1.18 + Math.max(0, 24 - distance) * 0.004) + ')'
+      'translate3d(' +
+      offX +
+      'px,' +
+      offY +
+      'px,0) scale(' +
+      (1.38 + Math.max(0, 24 - distance) * 0.003) +
+      ')'
     heroes.forEach(({ root }) => (root.visible = false))
     for (const f of [state.player, ...state.enemies]) {
       const hero = heroes[f.id]
       const root = hero.root
       root.visible = true
-      root.position.set(f.x, f.y, f.id === 0 ? 0.08 : 0)
+      root.position.set(f.x, f.y, 0)
       hero.pose(f, t)
       root.scale.setScalar(f.action === 'ko' ? 1 - Math.pow(f.progress, 2) : 1)
     }
@@ -183,6 +205,7 @@ export function createArena(canvas: HTMLCanvasElement, sky: HTMLElement, view: V
     })
     meshes.forEach((g) => g.dispose())
     materials.forEach((m) => m.dispose())
+    sheets.forEach((map) => map.dispose())
     renderer.dispose()
     // Wait for React to detach the canvas. A Strict Mode remount can reuse it.
     queueMicrotask(() => {

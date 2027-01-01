@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { startSky, type Finish } from '@derasarium/games/energy-fight/sky'
+import { startSky, type Finish, type FighterArt } from '@derasarium/games/energy-fight/sky'
 import { usePracticeActivity } from '../usePracticeActivity'
+import jade from './jade.webp'
+import ember from './ember.webp'
+import flare from './flare.webp'
 import pilot from './pilot.webp'
 import './skybreak.css'
 
@@ -11,9 +14,6 @@ const paths = {
   sound:
     'M2 9h4l6-5v16l-6-5H2zm13-2a7 7 0 010 10l-1.5-1.5a5 5 0 000-7zm3.5-3.5a12 12 0 010 17L17 19a10 10 0 000-14z',
   mute: 'M2 9h4l6-5v16l-6-5H2zm12 0l1.5-1.5 3 3 3-3L23 9l-3 3 3 3-1.5 1.5-3-3-3 3L14 15l3-3z',
-  punch:
-    'M4 12V7a2 2 0 014 0V5a2 2 0 014 0v1a2 2 0 014 0v2a2 2 0 014 0v7l-4 4v3H8v-3l-5-5a1.7 1.7 0 012.4-2.4l3 2.4V12z',
-  kick: 'M3 4l6-2 4 7 8-3 2 3-9 6-5-2 2 8-4 1z',
   blink: 'M1 4h6l7 8-7 8H1l7-8zm10 0h5l7 8-7 8h-5l7-8z',
   fire: 'M13 1L3 14h7l-1 9 12-14h-8z',
   foe: 'M2 4l6 3 4-4 4 4 6-3-2 6 1 5-6 6H9l-6-6 1-5zm4 6l1 4 4 1-1-3zm12 0l-4 2-1 3 4-1z',
@@ -26,9 +26,7 @@ function Icon({ name }: { name: keyof typeof paths }) {
   )
 }
 const actions = [
-  ['blink', 'Blink', 'K'],
-  ['punch', 'Punch', 'F'],
-  ['kick', 'Kick', 'G'],
+  ['blink', 'Teleport', 'K'],
   ['fire', 'Blast', 'J'],
 ] as const
 
@@ -37,7 +35,7 @@ function Guide() {
     <div className="sb-guide">
       <div>
         <b>Fly</b>
-        <span>Left stick or WASD</span>
+        <span>Use the stick or WASD. The map shows your position in green.</span>
       </div>
       <div>
         <b>Aim</b>
@@ -45,15 +43,17 @@ function Guide() {
       </div>
       <div>
         <b>Blast</b>
-        <span>Tap or click for a burst. Hold until gold, then release for a beam. Space or J works too.</span>
+        <span>Tap or click for a fireball. Space or J also fires.</span>
       </div>
       <div>
-        <b>Blink</b>
-        <span>K or Shift jumps to a shot, along a beam, or in your flight direction.</span>
+        <b>Teleport</b>
+        <span>
+          Use Teleport, K or Shift to jump to your ball, its blue marker or along a beam. Otherwise, dash.
+        </span>
       </div>
       <div>
-        <b>Melee</b>
-        <span>Face a rival. Punch with F and launch them with G.</span>
+        <b>Beam</b>
+        <span>Hold Blast for 1.6 seconds until gold. Release and aim to sweep the beam.</span>
       </div>
     </div>
   )
@@ -70,6 +70,27 @@ export function Skybreak({
   invite?: () => void
 }) {
   const [mode, setMode] = useState<Mode>('intro')
+  const [art, setArt] = useState<FighterArt>()
+  useEffect(() => {
+    let cancelled = false
+    const load = async (url: string) => {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      return image
+    }
+    Promise.all([load(jade), load(ember), load(flare)]).then(
+      (frames) => {
+        if (!cancelled) setArt(frames)
+      },
+      () => {
+        if (!cancelled) setMode('fallback')
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const [sound, setSound] = useState(true)
   const [report, setReport] = useState<Finish | null>(null)
   const host = useRef<HTMLDivElement>(null)
@@ -79,7 +100,7 @@ export function Skybreak({
   const soundRef = useRef(sound)
   const { start, end } = activity
   useLayoutEffect(() => {
-    if (!playing || !host.current) return
+    if (!playing || !host.current || !art) return
     const failed = () => {
       end(false)
       setMode('fallback')
@@ -87,6 +108,7 @@ export function Skybreak({
     try {
       const controller = startSky(
         host.current,
+        art,
         soundRef.current,
         (result) => {
           setReport(result)
@@ -104,7 +126,7 @@ export function Skybreak({
     } catch {
       failed()
     }
-  }, [playing, start, end])
+  }, [art, playing, start, end])
   useLayoutEffect(() => {
     game.current?.pause(mode === 'paused')
   }, [mode])
@@ -177,8 +199,8 @@ export function Skybreak({
           </div>
           <b className="sb-combo" data-sky="combo" />
           <div className="sb-hint" data-sky="hint">
-            <span>Touch the sky to shoot · Hold for a beam</span>
-            <span>Click to shoot · Hold for a beam</span>
+            <span>Tap to fire · Hold 1.6s for a beam</span>
+            <span>Click to fire · Hold 1.6s for a beam</span>
           </div>
           <div className="sb-controls">
             <div data-key="pad" role="img" aria-label="Drag to fly">
@@ -192,7 +214,7 @@ export function Skybreak({
               {actions.map(([name, label, key]) => (
                 <button type="button" key={name} data-key={name} aria-label={label} aria-keyshortcuts={key}>
                   <Icon name={name} />
-                  <span>{label}</span>
+                  <span data-sky={name + '-label'}>{label}</span>
                   <kbd>{key}</kbd>
                 </button>
               ))}
@@ -229,9 +251,9 @@ export function Skybreak({
                 ? report.kills + ' of 3 defeated · ' + report.hp + ' HP · ' + report.seconds + 's left'
                 : 'Defeat three rivals in 30 seconds.'}
             </p>
-            <button type="button" className="sb-go" onClick={begin}>
+            <button type="button" className="sb-go" disabled={!art} onClick={begin}>
               <Icon name="go" />
-              {report ? 'Fight again' : 'Start fight'}
+              {!art ? 'Loading…' : report ? 'Fight again' : 'Start fight'}
             </button>
             <div className="sb-modes">
               {report ? (
@@ -250,8 +272,8 @@ export function Skybreak({
           <section className="sb-panel" aria-label="Fight options">
             {mode === 'fallback' ? (
               <>
-                <h2>3D unavailable</h2>
-                <p>Skybreak needs WebGL 2. You can still play the classic arenas.</p>
+                <h2>Arena unavailable</h2>
+                <p>Skybreak needs its artwork and WebGL 2. You can still play the classic arenas.</p>
                 <button className="sb-go" onClick={classic}>
                   Play Classic
                 </button>
@@ -260,14 +282,18 @@ export function Skybreak({
               <>
                 <h2>{mode === 'help' ? 'Flight controls' : 'Paused'}</h2>
                 <Guide />
-                <button className="sb-go" onClick={mode === 'paused' ? () => setMode('playing') : begin}>
+                <button
+                  className="sb-go"
+                  disabled={!art}
+                  onClick={mode === 'paused' ? () => setMode('playing') : begin}
+                >
                   <Icon name="go" />
                   {mode === 'help' ? 'Start fight' : 'Resume fight'}
                 </button>
               </>
             )}
-            <button className="sb-back" onClick={leave}>
-              Main menu
+            <button className="sb-back" onClick={mode === 'fallback' && !art ? exit : leave}>
+              {mode === 'fallback' && !art ? 'Exit' : 'Main menu'}
             </button>
           </section>
         </div>

@@ -1,14 +1,22 @@
 import { createArena } from './arena'
-import { createFight, stepFight } from './combat'
+import { BLINK_COOLDOWN, createFight, stepFight } from './combat'
 import { Controls } from './controls'
 import { Sparks } from './effects'
 import { View } from './view'
 import { ImpactSound } from './sound'
+import type { FighterArt } from './hero'
+export type { FighterArt } from './hero'
 import type { SkyState } from './types'
 
 export type Finish = { result: NonNullable<SkyState['result']>; kills: number; seconds: number; hp: number }
 const tick = 1 / 60
-export function startSky(host: HTMLElement, sound: boolean, end: (report: Finish) => void, failed: () => void) {
+export function startSky(
+  host: HTMLElement,
+  art: FighterArt,
+  sound: boolean,
+  end: (report: Finish) => void,
+  failed: () => void,
+) {
   const elem = (name: string) => host.querySelector<HTMLElement>('[data-sky="' + name + '"]')!
   const world = elem('world') as HTMLCanvasElement
   const front = elem('front') as HTMLCanvasElement
@@ -19,9 +27,10 @@ export function startSky(host: HTMLElement, sound: boolean, end: (report: Finish
     charge = elem('charge')
   const blink = host.querySelector<HTMLElement>('[data-key="blink"]')!
   const beam = host.querySelector<HTMLElement>('[data-key="fire"]')!
+  const fireLabel = elem('fire-label')
   const state = createFight()
   const view = new View()
-  const arena = createArena(world, elem('sky'), view)
+  const arena = createArena(world, elem('sky'), view, art)
   const controls = new Controls(host, front, state, view)
   const sparks = new Sparks(front, view)
   const audio = new ImpactSound()
@@ -66,7 +75,11 @@ export function startSky(host: HTMLElement, sound: boolean, end: (report: Finish
     health.style.transform = 'scaleX(' + f.hp / f.maxHp + ')'
     charge.style.transform = 'scaleX(' + f.charge + ')'
     beam.classList.toggle('is-charged', f.charge >= 1)
-    blink.style.setProperty('--ready', String(1 - state.blinkCooldown / 0.48))
+    const ray = state.beams.some((b) => b.owner === 0)
+    beam.classList.toggle('is-beaming', ray)
+    label(fireLabel, ray ? 'Beam' : f.charge >= 1 ? 'Release' : 'Blast')
+    blink.classList.toggle('is-linked', Boolean(state.warp || ray) && !state.blinkCooldown)
+    blink.style.setProperty('--ready', String(1 - state.blinkCooldown / BLINK_COOLDOWN))
     host.dataset.hp = String(f.hp)
   }
   function run(ms: number) {
@@ -94,8 +107,8 @@ export function startSky(host: HTMLElement, sound: boolean, end: (report: Finish
       acc -= tick
       for (const event of state.events) {
         sparks.add(event, elapsed)
-        audio.play(event.type)
-        if (!view.reduced && event.type === 'hit') impactHold = 0.038
+        audio.play(event.type, event.owner)
+        if (!view.reduced && event.type === 'hit' && !state.beams.length) impactHold = 0.038
         if (!view.reduced && event.type === 'ko') impactHold = 0.092
       }
     }
@@ -128,6 +141,7 @@ export function startSky(host: HTMLElement, sound: boolean, end: (report: Finish
     pause(value: boolean) {
       if (ended || destroyed || value === paused) return
       paused = value
+      audio.active = sound && !paused
       controls.enabled = !paused
       controls.clear()
       last = acc = 0
@@ -135,7 +149,8 @@ export function startSky(host: HTMLElement, sound: boolean, end: (report: Finish
       else handle = requestAnimationFrame(run)
     },
     sound(value: boolean) {
-      audio.active = value
+      sound = value
+      audio.active = value && !paused
       if (value) audio.unlock()
     },
     destroy() {

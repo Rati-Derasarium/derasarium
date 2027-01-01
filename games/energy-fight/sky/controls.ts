@@ -2,7 +2,7 @@ import type { Point, SkyInput, SkyState } from './types'
 import { cancelSkyInput } from './combat'
 import type { View } from './view'
 
-type Button = 'punch' | 'kick' | 'blink' | 'fire'
+type Button = 'blink' | 'fire'
 type Pointer = Point & { action: Button | 'pad' | 'stage'; el: HTMLElement }
 const bindings: Record<string, Button> = {
   Space: 'fire',
@@ -10,8 +10,6 @@ const bindings: Record<string, Button> = {
   KeyK: 'blink',
   ShiftLeft: 'blink',
   ShiftRight: 'blink',
-  KeyF: 'punch',
-  KeyG: 'kick',
 }
 const moveKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
 const delta = (to: Point, from: Point) => ({ x: to.x - from.x, y: from.y - to.y })
@@ -122,7 +120,7 @@ export class Controls {
     }
     wire(stage, 'stage')
     wire(pad, 'pad')
-    for (const key of ['fire', 'blink', 'punch', 'kick'] as const)
+    for (const key of ['fire', 'blink'] as const)
       wire(host.querySelector<HTMLElement>('[data-key="' + key + '"]')!, key)
     stage.addEventListener('contextmenu', (e) => e.preventDefault(), options)
     stage.addEventListener(
@@ -175,7 +173,11 @@ export class Controls {
     const arrows = { x: key('ArrowRight') - key('ArrowLeft'), y: key('ArrowUp') - key('ArrowDown') }
     const move = { x: key('KeyD') - key('KeyA'), y: key('KeyW') - key('KeyS') }
     const aim =
-      arrows.x || arrows.y ? arrows : this.mouse ? delta(this.mouse, this.view.at(this.state.player)) : this.drag
+      arrows.x || arrows.y
+        ? arrows
+        : this.mouse
+          ? delta(this.mouse, this.view.at(this.state.player))
+          : this.drag
     const active = new Set(this.edges)
     for (const p of this.pointers.values())
       if (p.action !== 'pad') active.add(p.action === 'stage' ? 'fire' : p.action)
@@ -187,8 +189,6 @@ export class Controls {
       move: move.x || move.y ? move : this.pad,
       aim,
       fire: active.has('fire'),
-      kick: active.has('kick'),
-      punch: active.has('punch'),
       blink: active.has('blink'),
     }
   }

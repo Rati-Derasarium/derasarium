@@ -4,11 +4,12 @@ Open `/games/energy-fight/competitions` for solo play, matchmaking, a friend inv
 
 ## Skybreak
 
-This solo browser prototype uses WebGL 2. Start the fight and make your first move to start a 30-second clock. Knock out one scout and then two rivals. Losing all health or running out of time ends the attempt. Fight again starts a new encounter. Classic remains available if 3D is unavailable.
+This 2.5D solo browser prototype puts illustrated fighters in a 3D WebGL 2 arena. Start the fight and make your first move to start a 30-second clock. Knock out one scout and then two rivals. Losing all health or running out of time ends the attempt. Fight again starts a new encounter. Classic remains available if 3D is unavailable.
 
-- Fly with WASD or the stick. Point with the mouse, use the arrow keys, touch the target, or drag the Blast button to choose a direction.
-- Tap, click or use Space or J to fire a traveling blast. Hold until the charge bar fills and release for a piercing beam. Shots keep their launch direction.
-- Blink with Shift or K to jump to your newest shot, move along a live beam, or dash in your movement or aim direction. Punch with F and kick with G. Aim at a nearby rival to rush into a combo.
+- Fly with WASD or the stick across the full 36 × 20 arena. The map shows your position in green, your rivals in orange and the teleport target in blue. Point with the mouse, use the arrow keys, touch the target, or drag the Blast button to choose a direction.
+- Tap, click or use Space or J to fire a traveling ball. It bursts on impact and hurts nearby rivals.
+- Hold for 1.6 seconds until the Blast button turns gold. Release to fire a continuous piercing beam for 1.2 seconds. Aim during that time to sweep it across rivals.
+- Press Teleport, Shift or K to jump to the newest ball in flight and burst it on arrival. Its blue marker remains available for 1.15 seconds after a natural impact. A teleport consumes that target. Without a target, Teleport moves you along a live beam or dashes in your flight or aim direction.
 - Pause with Escape or the pause button. Losing focus pauses the encounter and cancels held inputs.
 
 Skybreak runs locally and does not affect progression, matchmaking, results or balances. Online matches and invitations still use the classic rules. Run `node --import tsx scripts/skybreak-playtest.ts` for the standalone simulation tests.
